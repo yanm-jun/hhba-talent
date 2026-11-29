@@ -16,9 +16,10 @@ export function v4JobMetricSample({started,finished=Date.now(),lane,status,error
   executions:1,elapsed_ms_total:duration,elapsed_ms_max:duration,
   verified_jds:confirmed&&evidence.verified_jd===true?1:0,
   scored_jobs:confirmed&&evidence.scored===true?1:0,
-  completed_reports:confirmed&&evidence.report===true?1:0};
+  completed_reports:confirmed&&evidence.report===true?1:0,
+  reference_reports:confirmed&&evidence.reference_report===true?1:0};
 }
-const columns=['day','lane','outcome','error_code','executions','elapsed_ms_total','elapsed_ms_max','verified_jds','scored_jobs','completed_reports'];
+const columns=['day','lane','outcome','error_code','executions','elapsed_ms_total','elapsed_ms_max','verified_jds','scored_jobs','completed_reports','reference_reports'];
 export async function recordV4JobOps(db,sample){
  if(!db?.prepare||!sample)return false;
  try{
@@ -41,7 +42,7 @@ export async function readV4JobOps(db,since,until){
     retries:sum(arr.filter(r=>r.outcome==='RETRY'),'executions'),
     stale:sum(arr.filter(r=>r.outcome==='STALE'),'executions'),
     failed:sum(arr.filter(r=>r.outcome==='FAILED'),'executions'),
-    verifiedJds:sum(arr,'verified_jds'),scoredJobs:sum(arr,'scored_jobs'),completedReports:sum(arr,'completed_reports'),
+    verifiedJds:sum(arr,'verified_jds'),scoredJobs:sum(arr,'scored_jobs'),completedReports:sum(arr,'completed_reports'),referenceReports:sum(arr,'reference_reports'),
     averageMs:all?Math.round(time/all):null,maxMs:Math.max(0,...arr.map(r=>count(r.elapsed_ms_max)))};
   };
   const stages=[...new Set(rows.map(x=>x.lane))].map(lane=>({lane,...calc(rows.filter(x=>x.lane===lane))}));
