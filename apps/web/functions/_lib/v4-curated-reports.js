@@ -159,10 +159,13 @@ export function rankCandidateUrls(payload,rows){
  const valid=ordered.filter(u=>keys.has(u)&&!seen.has(u)&&(seen.add(u),true));
  return valid.length===keys.size?valid:null;
 }
-// Only the new 20-source task uses early AI reference research. Existing
-// 30/50-report checkpoints retain their original paid research contract.
+// The 20-report source-pool keeps its reference-first execution mode while
+// its concrete candidate threshold grows to replace unsuitable vacancies.
+// Do not silently switch expanded 22/30+ candidate waves back into expensive
+// official-JD-first work. Previously pinned 30/50-report tasks are unchanged.
 export const v4ReportFirstTask=checkpoint=>checkpoint?.search_mode==='source_pool'&&
- checkpoint?.source_stop_target===SOURCE_STOP_TARGET&&checkpoint?.final_target===FINAL_TARGET;
+ Number.isSafeInteger(checkpoint?.source_stop_target)&&checkpoint.source_stop_target>=SOURCE_STOP_TARGET&&
+ checkpoint?.final_target===FINAL_TARGET;
 // A reference research report is readable, but it is NOT a verified vacancy,
 // NOT a qualified final recommendation and NOT proof of an employer's JD.
 export function completedReferenceReport(job){
