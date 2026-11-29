@@ -1,0 +1,107 @@
+# HHBA V5 — 独立后端开发与验收规程
+
+## 唯一业务目标
+
+用户明确同意 AI 处理简历后，系统使用官方或可信公开招聘来源发现**真实具体职位**。每个有足够求职相关性的岗位立刻获得一份完整、有简历原文证据的 AI 参考 JD 匹配报告；用户可实时阅读。有效报告数量达到 **20 份**时完成本次任务。具体职位不匹配、链接被确认关闭或报告缺少原文证据均不计入 20 份。仍不足 20 份就继续寻找其他真实来源；**20 不是候选数量或模型联网次数上限**。
+
+* AI 参考 JD 必须写明“并非招聘单位实际要求”；页面只在取得独立证据后才能宣称“企业官方已核验”。
+* 不使用商业招聘聚合平台，不编造企业、JD、经历或录用概率。
+* 简历正文只发送至用户授权的 AI 供应商，不发送至公开网络搜索；联网搜索只使用非个人化职业摘要。
+* 默认推理深度采用已有 API 配置的 medium，可通过环境变量配置；不对 AI 设置固定行业、策略、搜寻批数或候选池容量。
+* 不改变已有 Cloudflare 免费计划，不新增 Railway/付费服务。
+
+## 与 V4 的隔离边界
+
+V5 是新后端，不复用 V4 的分阶段研究队列、两套 leased Worker、报告截断、checkpoint、任务表或 AI 业务判断器。
+
+- 独立 API：`/api/match-v5/*`
+- 独立核心：`apps/web/functions/_lib/v5-*.js`
+- 独立 D1 表：`hhba_v5_tasks`（仅匿名所有权摘要、任务状态、租约和错误码）
+- 独立 R2 命名空间：`v5-secure-tasks/<uuid>`，AES-GCM 加密 CV、候选及报告
+- 独立 Workflow 控制：`services/match-background/runner-v5.mjs`，只使用既有私有 Worker 的新路由；每次只执行一个 V5 任务步骤。
+- 可复用的底座：现有候选用户登录（Bearer session）、Cloudflare D1/R2、私有 Worker 服务绑定及 OpenAI 中转凭据。*复用底座并非保留 V4 匹配流程*。
+
+V5 仅在 `HHBA_V5_ENABLED=1` 且加密存储及 OpenAI 接口准备就绪时启用，默认关闭。旧前端及正在执行的 V4 用户任务不被替换、清空或迁移。
+
+## V5 后台状态机
+
+```text
+Start (consent + candidate session)
+    |
+    v
+PROFILE — one private, non-web AI resume understanding call
+    |
+    v
+SEARCH — independent AI web research of real corporate vacancies
+    |
+    +--> No new jobs -> durable, increasing idle wait -> SEARCH again
+    |
+    +--> New concrete candidate -> REPORT
+                                  |
+                                  +--> public source check (not JD verification)
+                                  +--> confirmed 404/410 -> exclude -> next
+                                  +--> unknown/JS protected -> note unverified
+                                  |
+                                  v
+                       AI reference JD + CV evidence comparison
+                                  |
+                                  +--> Declined -> next candidate
+                                  +--> Evidence validation fails -> retry
+                                  +--> Valid -> encrypted R2 save, progress +=1
+                                  |
+                                  v
+                         If <20, next candidate or SEARCH
+                         If 20, COMPLETE
+```
+
+No V4-style `WAIT_JOBS` or JD verification gate. No global ranking waits. The explicit count reflects **20 genuine completed content-validated reference reports**, not 20 raw URLs.
+
+## API
+
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| GET | `/api/match-v5/status` | Coarse readiness only, no secrets |
+| POST | `/api/match-v5/start` | Candidate Bearer + same-origin + JSON, consent + recovery_consent |
+| GET | `/api/match-v5/active` | Candidate Bearer |
+| GET | `/api/match-v5/task?id=<uuid>` | Candidate Bearer, read-only |
+| POST | `/api/match-v5/step` | Candidate Bearer, atomic one-step recovery |
+| POST | `/api/match-v5/cancel` | Candidate Bearer, privacy deletion |
+| POST | `/api/match-v5/background-step` | Workflow HMAC capability only; no public bearer |
+
+Example start request body:
+
+```json
+{
+  "resume_text": "经用户授权、已抽取的简历正文",
+  "role": "区域督导",
+  "city": "济南",
+  "consent": true,
+  "recovery_consent": true
+}
+```
+
+Response contains `task_id`, target `20`, and `background_scheduled`. Read-only `task` replies include `candidates_found`, `qualified_reports`, `reports` and the actual stage/error. UI must compare against these counters; never substitute AI sampling or arbitrary simulated numbers. Completed reports can be shown before all 20 finish.
+
+## Deployment (NOT automatic in this PR)
+
+1. PR CI must pass: `node --test apps/web/scripts/v5-*.test.mjs`, native web build, and existing V4 regression.
+2. Create V5 private table in the same authorized D1 using `apps/web/d1/20261129_v5_backend.sql`. It has no V4 schema mutations.
+3. Deploy modified `hhba-match-background` Worker containing `runner-v5.mjs` and new private `/v5/start` route. Preserve existing `MATCH_WORKFLOW`, `MATCH_REGISTRY`, service binding, `workers.dev` disabled and legacy V4 handlers.
+4. Confirm Pages and Worker readiness in preview; V5 needs the existing 32+ character `HHBA_RESUME_AGENT_CHECKPOINT_SECRET`, `HHBA_PRIVATE_RESUMES`, `HHBA_PNVS_AUTH_DB`, OpenAI relay bindings and `HHBA_MATCH_BACKGROUND`.
+5. Enable `HHBA_V5_ENABLED=1` in **preview only**, use a consented authorized test resume to verify profile/search/source probe/report/automatic next step; repeat with browser navigation and session cancellation.
+6. Enable for a controlled user segment *only after* measured end-to-end 20 reports and UI delivery, monitor failure streaks, cost, uptime and verified/unverified source labels.
+7. Retire V4 background execution only after V5 succeeds in production; do not delete historical checkpoints or users.
+
+## Acceptance
+
+- Same resume twice returns one task, no duplicate paid model calls.
+- Different applicant cannot view the encrypted report.
+- Source closed -> excluded (a blocked HEAD alone does not mean closed).
+- Failed model call never increments report count.
+- 20 legitimate completed reference reports -> COMPLETE; 20 unsuitable candidate links do not.
+- No raw CV in D1, Worker payloads or logs; R2 ciphertext unreadable without environment secret.
+- Single D1 lease and renewal prevent simultaneous paid work; retry after interruptions without dropping previous reports.
+- Real user page actually shows first completed report before all 20 finish.
+- Live metrics distinguish total submissions, reports completed, source verified and user-visible reports.
+
+**Out of scope for first isolated backend PR:** replacing production V4 front-end transport, billing, verified official JD enrichment, and full deployed real-user performance test. These require separate explicit acceptance, not a CI green check.
