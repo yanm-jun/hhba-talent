@@ -12,11 +12,13 @@ function ReadableReport({report}:{report:SavedV4ReportDetail}){
    {reference?'AI 参考 JD，尚未核实企业实际任职要求与在招状态。':'独立研究的岗位匹配报告。匹配分不是录用概率。'}</p>
   {job.score_basis&&<p><strong>评分依据：</strong>{job.score_basis}</p>}
   {job.recommendation_reason&&<section><h5>岗位匹配理由</h5><p>{job.recommendation_reason}</p></section>}
+  {job.official_jd&&job.jd_source_status==='VERIFIED_JD'&&<section><h5>独立核验的企业官方 JD</h5><p className="hhba-saved-report-pre">{job.official_jd}</p></section>}
   {job.reference_jd&&<section><h5>参考岗位详情（非企业官方 JD）</h5>
    <p className="hhba-saved-report-pre">{job.reference_jd}</p>
    {job.reference_jd_basis&&<small>参考依据：{job.reference_jd_basis}</small>}</section>}
   {job.jd_research?.facts?.length?<section><h5>公开招聘研究证据</h5>
    {job.jd_research.facts.map((fact,i)=><p key={i}>“{fact.quote}” · {fact.url.startsWith('https://')?<a href={fact.url} target="_blank" rel="noopener noreferrer">来源</a>:null}</p>)}</section>:null}
+  {job.resume_quote&&<p><strong>简历原文证据：</strong>{job.resume_quote}</p>}
   {detail?.score_explanation&&<section><h5>综合评分解释</h5><p>{detail.score_explanation}</p></section>}
   {detail?.comparisons?.length?<section><h5>经历与岗位逐项对照</h5>
    {detail.comparisons.map((compare,i)=><div key={i} className="hhba-saved-report-compare">
