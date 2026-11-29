@@ -3,7 +3,7 @@
 import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
-import {v5Acquire,v5Commit,v5ReadState,v5Release,v5TaskRow} from './v5-store.js';
+import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 const projectedNext=state=>state.candidates.find(eligibleJob)||null;
@@ -13,6 +13,13 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
  const claim=await v5Acquire(env,id,owner);
  if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
  let committed=false;
+ // The model can spend minutes waiting on network I/O. Keep the SINGLE D1
+ // owner alive rather than allowing a second Worker to repeat a paid request.
+ let renewing=false;
+ const heartbeat=setInterval(()=>{
+  if(renewing)return;renewing=true;
+  void v5RenewLease(env,claim).catch(()=>false).finally(()=>{renewing=false;});
+ },45000);
  try{
   const state=await v5ReadState(env,id),now=Date.now();
   if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.reports.length};
@@ -82,9 +89,14 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    qualified_reports:state.reports.length,candidates_found:state.candidates.length,
    next_step_after:state.next_step_after||0};
  }catch(e){
-  console.warn('HHBA_V5_STEP',JSON.stringify({error:sanitizeCode(e)}));
-  return {status:'RETRY',error:sanitizeCode(e),retry_after:45};
- }finally{if(!committed)await v5Release(env,claim).catch(()=>{});}
+  const code=sanitizeCode(e);
+  await v5RecordFailure(env,claim,code).catch(()=>{});
+  console.warn('HHBA_V5_STEP',JSON.stringify({error:code}));
+  return {status:'RETRY',error:code,retry_after:Math.min(600,45*Math.pow(2,Math.min(4,Number(task.failure_streak)||0)))};
+ }finally{
+  clearInterval(heartbeat);
+  if(!committed)await v5Release(env,claim).catch(()=>{});
+ }
 }
 export async function v5Progress(env,id,owner){
  const row=await v5TaskRow(env,id,owner);
@@ -92,5 +104,6 @@ export async function v5Progress(env,id,owner){
  const state=await v5ReadState(env,id);
  const snapshot=publicSnapshot(state);
  return {...snapshot,status:row.state==='COMPLETE'?'COMPLETE':snapshot.status,
-  next_step_after:state.next_step_after||0};
+  next_step_after:state.next_step_after||0,
+  last_error_code:row.last_error_code||null,failure_streak:row.failure_streak||0};
 }
