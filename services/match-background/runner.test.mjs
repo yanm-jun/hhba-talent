@@ -480,3 +480,18 @@ test('busy or cooling-down jobs do not enter an idle-only event wait',async()=>{
  assert.deepEqual(waits,['initial-reporting']);
  assert.deepEqual(sleeps.map(x=>x[1]),['45 seconds','45 seconds']);
 });
+
+test('master workflow does not waste 400 phases polling an unchanged independent-job backlog',async()=>{
+ const states=Array.from({length:10},()=>({status:'CONTINUE',waiting_for_jobs:true}));
+ states.push({status:'COMPLETE'});
+ const sleeps=[];let calls=0;
+ const step={async do(_name,_options,fn){return fn();},async sleep(_name,duration){sleeps.push(duration);}};
+ const output=await driveBackgroundMatch(step,ticket,async()=>{
+  calls++;return event('complete',states.shift());
+ },{maxSteps:15});
+ assert.deepEqual(output,{status:'COMPLETE'});
+ assert.equal(calls,11);
+ assert.deepEqual(sleeps.slice(0,3),['30 seconds','30 seconds','2 minutes']);
+ assert.equal(sleeps[8],'5 minutes');
+ assert.equal(sleeps.length,10);
+});
