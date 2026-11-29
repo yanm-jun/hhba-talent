@@ -42,7 +42,11 @@ function fakeProvider(){
  const fetcher=async(url,opts)=>{
   assert.match(url,/\/responses$/);
   const body=JSON.parse(opts.body);requests.push(body);
-  const data=body.tools?.length?{jobs:[{company:'示例企业',title:'区域督导',location:'济南',
+  const data=body.instructions?.includes('履历理解顾问')?
+   {career_summary:'具有区域督导和门店管理培训相关经验，熟悉CRM数据分析和活动复盘。',
+    role_directions:['区域督导','门店运营管理'],skills:['团队培训','CRM数据分析'],
+    industry_experience:['区域零售销售']}:
+   body.tools?.length?{jobs:[{company:'示例企业',title:'区域督导',location:'济南',
     source_url:'https://careers.example.cn/jobs/v5-director',
     source_snippet:'区域销售与门店培训工作'}],research_summary:'企业官网候选'}:{
      decision:'RECOMMEND',match_score:86,resume_quote:'负责门店销售流程监督',
@@ -64,6 +68,8 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.ok(blobs.get('v5-secure-tasks/'+id));
  assert.equal(new TextDecoder().decode(blobs.get('v5-secure-tasks/'+id)).includes(resume),false,'private CV is encrypted');
  const provider=fakeProvider();
+ const profile=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(profile.status,'CONTINUE');assert.equal(profile.stage,'SEARCH');
  const search=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
  assert.equal(search.status,'CONTINUE');assert.equal(search.stage,'REPORT');
  assert.equal(search.candidates_found,1);
@@ -74,10 +80,12 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
  assert.equal(result.reports[0].source_status,'NOT_VERIFIED');
  assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
- assert.equal(provider.requests.length,2);
- assert.equal(provider.requests[0].tools[0].type,'web_search');
- assert.equal(provider.requests[1].tool_choice,'none');
- assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,2);
+ assert.equal(provider.requests.length,3);
+ assert.equal(provider.requests[0].tool_choice,'none');
+ assert.equal(provider.requests[1].tools[0].type,'web_search');
+ assert.equal(provider.requests[2].tool_choice,'none');
+ assert.equal(provider.requests[1].input.includes(resume),false,'web search must not receive the private CV');
+ assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,3);
  const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
  sqlite.close();
 });
