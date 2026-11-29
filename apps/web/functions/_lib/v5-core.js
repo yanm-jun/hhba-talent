@@ -1,0 +1,98 @@
+// HHBA V5 — pure, replayable business decisions. No V4 phase or queue imports.
+export const V5_TARGET=20;
+const board=/^(?:www\.)?(?:linkedin\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+|zhipin\.com|bosszhipin\.com|liepin\.com|zhaopin\.com|51job\.com|lagou\.com|kanzhun\.com|jobui\.com|jobstreet\.[a-z.]+|reed\.co\.uk|seek\.com\.au|ziprecruiter\.com|jooble\.[a-z.]+|google\.com|bing\.com|baidu\.com)$/i;
+export const plain=(x,n=500)=>typeof x==='string'?x.trim().slice(0,n):'';
+export const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+export function jobUrl(input){
+ try{
+  const u=new URL(plain(input,1800));
+  if(u.protocol!=='https:'||u.username||u.password||board.test(u.hostname)||u.hostname.endsWith('.linkedin.com')||
+   u.hostname.endsWith('.indeed.com')||u.hostname.endsWith('.zhipin.com'))return null;
+  if(!u.hostname.includes('.')||!u.pathname)return null;
+  for(const k of [...u.searchParams.keys()])if(/^utm_|^(?:fbclid|gclid|ref|tracking)$/i.test(k))u.searchParams.delete(k);
+  u.hash='';return u.toString();
+ }catch{return null;}
+}
+export function normalizeJob(raw){
+ const company=plain(raw?.company,120),title=plain(raw?.title,150),location=plain(raw?.location,120);
+ const source_url=jobUrl(raw?.source_url||raw?.official_url||raw?.url);
+ if(company.length<2||title.length<2||!location||!source_url)return null;
+ return {id:source_url,company,title,location,source_url,
+  source_status:'NOT_VERIFIED',reference_status:'PENDING',
+  source_snippet:plain(raw?.source_snippet||raw?.description,1700),
+  evidence_origin:plain(raw?.evidence_origin,100)||'AI_WEB_SEARCH',
+  discovered_at:new Date().toISOString()};
+}
+export const eligibleJob=j=>j&&j.reference_status==='PENDING'&&!j.excluded;
+export function addResearchBatch(state,rawJobs){
+ const list=Array.isArray(rawJobs)?rawJobs:[],existing=new Set(state.candidates.map(x=>x.id)),identities=new Set(state.candidates.map(j=>[j.company,j.title,j.location].join('|').toLowerCase()));
+ let added=0,rejected=0;
+ for(const raw of list){
+  const job=normalizeJob(raw);if(!job){rejected++;continue;}
+  const id=[job.company,job.title,job.location].join('|').toLowerCase();
+  if(existing.has(job.id)||identities.has(id)){rejected++;continue;}
+  state.candidates.push(job);existing.add(job.id);identities.add(id);added++;
+ }
+ state.search_rounds=(state.search_rounds||0)+1;
+ state.last_batch={found:list.length,added,rejected,at:Date.now()};
+ if(added){state.empty_searches=0;state.stage='REPORT';}
+ else{state.empty_searches=(state.empty_searches||0)+1;state.stage='SEARCH';}
+ return {added,rejected};
+}
+export function acceptsReport(raw,resume,job){
+ if(raw?.decision==='DECLINE'){
+  return {kind:'DECLINE',reason:plain(raw.reason,1000)||'岗位与当前简历证据不适配'};
+ }
+ if(raw?.decision!=='RECOMMEND')return {kind:'INVALID',reason:'DECISION'};
+ const quote=plain(raw.resume_quote,300),jd=plain(raw.reference_jd,12000),jdQuote=plain(raw.jd_quote,400);
+ const score=raw.match_score,comparisons=raw.comparisons;
+ if(quote.length<5||!resume.includes(quote))return {kind:'INVALID',reason:'RESUME_EVIDENCE'};
+ if(jd.length<100||jdQuote.length<8||!jd.includes(jdQuote))return {kind:'INVALID',reason:'REFERENCE_JD_EVIDENCE'};
+ if(!Number.isInteger(score)||score<0||score>100)return {kind:'INVALID',reason:'SCORE'};
+ if(!Array.isArray(comparisons)||comparisons.length<2)return {kind:'INVALID',reason:'COMPARISONS'};
+ const findings=comparisons.map(x=>({
+  requirement:plain(x?.requirement,500),resume_evidence:plain(x?.resume_evidence,350),
+  analysis:plain(x?.analysis,1100),status:['MATCH','PARTIAL','GAP'].includes(x?.status)?x.status:'GAP'
+ }));
+ if(findings.some(x=>!x.requirement||!x.analysis||
+  x.status==='MATCH'&&(!x.resume_evidence||!resume.includes(x.resume_evidence))))return {kind:'INVALID',reason:'COMPARISON_EVIDENCE'};
+ const reason=plain(raw.reason,2000),strengths=Array.isArray(raw.strengths)?raw.strengths.map(x=>plain(x,500)).filter(Boolean):[],
+  gaps=Array.isArray(raw.gaps)?raw.gaps.map(x=>plain(x,500)).filter(Boolean):[],
+  advice=Array.isArray(raw.advice)?raw.advice.map(x=>plain(x,600)).filter(Boolean):[];
+ if(!reason||!strengths.length||!advice.length)return {kind:'INVALID',reason:'REPORT_DETAIL'};
+ return {kind:'ACCEPT',report:{
+  kind:'V5_AI_REFERENCE_REPORT',source_status:job.source_status,source_url:job.source_url,
+  company:job.company,title:job.title,location:job.location,
+  reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:jd,
+  reference_disclaimer:'AI 根据岗位方向整理的参考 JD，不是企业核实的实际招聘要求。',
+  jd_quote:jdQuote,resume_quote:quote,match_score:score,reason,
+  comparisons:findings,strengths,gaps,advice,created_at:new Date().toISOString()
+ }};
+}
+export function putReport(state,jobId,assessment){
+ const job=state.candidates.find(x=>x.id===jobId);
+ if(!job||job.reference_status!=='PENDING')return false;
+ if(assessment.kind==='ACCEPT'){
+  job.reference_status='COMPLETE';
+  if(!state.reports.some(x=>x.source_url===jobId))state.reports.push(assessment.report);
+ }else if(assessment.kind==='DECLINE'){job.reference_status='DECLINED';job.reject_reason=assessment.reason;}
+ else{job.attempts=(job.attempts||0)+1;job.last_error=assessment.reason;
+  if(job.attempts>=2){job.reference_status='NEEDS_REVIEW';}
+ }
+ state.stage=state.reports.length>=V5_TARGET?'COMPLETE':
+  state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+ if(state.stage==='COMPLETE')state.status='COMPLETE';
+ return true;
+}
+export const publicSnapshot=state=>({
+ id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
+ candidates_found:state.candidates.length,search_rounds:state.search_rounds,
+ jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
+ qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
+ reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,V5_TARGET),
+ updated_at:state.updated_at,blocked_reason:state.blocked_reason||null
+});
+export const newV5State=(id,resume,role,city)=>({
+ version:5,id,status:'RUNNING',stage:'SEARCH',resume,role,city,created_at:Date.now(),updated_at:Date.now(),
+ search_rounds:0,empty_searches:0,candidates:[],reports:[],blocked_reason:null
+});
