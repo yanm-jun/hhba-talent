@@ -118,6 +118,24 @@ export function referenceMaterialErrors(value,job){
  return [...reportCoverageErrors({...value,suitable:true,quality_review:review,comparisons:[{}]},reference,{reference:true}),...referenceSourceErrors(value,job)];
 }
 
+// Resume a *previously audited* public reference dossier without asking
+// OpenAI to regenerate it on each failed personalized score attempt. Both
+// the independent job's encrypted sidecar and its source revision are fenced
+// by the caller. Revalidate the original source quotes/role-title evidence
+// against the same job before passing anything into a new prompt.
+export function reviewedReferenceMaterial(job){
+ if(job?.reference_material_reviewed!==true||
+  job?.reference_jd_kind!=='AI_GENERATED_REFERENCE')return null;
+ const value={
+  reference_jd:job.reference_jd,
+  reference_basis:job.reference_jd_basis,
+  reference_coverage:job.reference_coverage,
+  reference_source_anchors:job.reference_source_anchors,
+  reference_material_review:job.reference_material_review
+ };
+ return referenceMaterialErrors(value,job).length===0?value:null;
+}
+
 export function rankCandidateUrls(payload,rows){
  const ordered=Array.isArray(payload?.ordered_urls)?payload.ordered_urls:[];
  const keys=new Set(rows.map(([url])=>url)),seen=new Set();
