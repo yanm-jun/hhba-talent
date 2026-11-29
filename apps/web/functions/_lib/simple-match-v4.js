@@ -1225,7 +1225,11 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   // Only the original task's checkpoint grows; all previously validated
   // reference/official reports and revisions remain intact.
   const referenceReady=combined.filter(j=>completedReferenceReport(j)||completedReferenceReport(j?.reference_report)).length;
-  const adaptiveSourceTarget=v4AdaptiveSourceTarget({sourceDriven,sourceStopTarget,candidateCount:concreteCount(),referenceCount:referenceReady,finalTarget});
+  // Only independent first-look report jobs can guarantee that a completed
+  // reference count is available before requesting more candidate waves.
+  // Legacy direct-search consumers keep their existing completion contract.
+  const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild?
+   v4AdaptiveSourceTarget({sourceDriven,sourceStopTarget,candidateCount:concreteCount(),referenceCount:referenceReady,finalTarget}):null;
   const needsReview=(!sourceStopReached()||adaptiveSourceTarget!==null)&&
    (!!globalRankError||final.length<finalTarget||(!sourceDriven&&concreteCount()<candidateTarget)||unresolved.length>0||[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
   if(!pipelineChild&&needsReview&&candidateSetSignature!==backfillSignature&&!reviewedOutcomes.has(candidateSetSignature)&&(!researchError||['AI_RESEARCH_NO_NEW_EVIDENCE','AI_RESEARCH_COMPLETION_UNCONFIRMED','AI_PROVIDER_INCOMPLETE','AI_WEB_SEARCH_NOT_USED'].includes(researchError))){
