@@ -8,7 +8,7 @@ import {v4PublicJobUrl,v4ReadEmployerJob,v4EmployerAuthorization,createEmployerP
 import {directOfficialJobEvidence} from './official-job-evidence.js';
 import {sha256Hex} from './real-auth.js';
 import {recruitmentSourceKind,isCommercialRecruitmentBoard,commercialBoardDomains} from './match-employer-source.js';
-import {v4TaskTargets,v4SourceStopReached,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
+import {v4TaskTargets,v4SourceStopReached,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
 import {findMainlandCity} from './mainland-job-location.js';
 import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead} from './v4-research-tools.js';
 import {jdArchiveConfigured,saveVerifiedJobJd,saveV4PublicJobJd} from './job-jd-archive.js';
@@ -571,8 +571,8 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
   if(coverage.length){report.ok=false;report.errors=[...new Set([...(report.errors||[]),...coverage])];note('JD_REFERENCE_COVERAGE_REVIEW');}
   // A separate material review can pass while the evidence score is being repaired.
   // Retain the last independently checked material, not a failing later draft.
+  const independentlyAudited=fullResearch&&referenceMaterialErrors(value,job).length===0;
   const material=()=>{
-
    let reviewedBasis=basis;
    if(fullResearch){
     const anchors=value.reference_source_anchors;
@@ -584,9 +584,18 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
     };
     reviewedBasis=[basis,explain('duties','职责整理依据'),explain('capabilities','能力方向依据')].join('\n');
    }
-   return {reference_jd:reference,reference_jd_basis:reviewedBasis,reference_jd_kind:'AI_GENERATED_REFERENCE'};
+   return {reference_jd:reference,reference_jd_basis:reviewedBasis,reference_jd_kind:'AI_GENERATED_REFERENCE',
+    ...(independentlyAudited?{
+     // The audit has compared the exact JD spans and public-source anchors
+     // to this job's immutable, revision-fenced source. Persist the proof in
+     // its encrypted continuation for a later score-only recovery pass.
+     reference_material_reviewed:true,
+     reference_coverage:value.reference_coverage,
+     reference_source_anchors:value.reference_source_anchors,
+     reference_material_review:value.reference_material_review||value.quality_review
+    }:{})};
   };
-  if(fullResearch&&!referenceMaterialErrors(value,job).length){retainedMaterial=material();Object.assign(job,retainedMaterial);onMaterial();}
+  if(independentlyAudited){retainedMaterial=material();Object.assign(job,retainedMaterial);onMaterial();}
   if(report.ok){
    Object.assign(job,material());
    Object.assign(job,{match_score:value.score,reference_score:value.score,evidence_score_status:'AI_REFERENCE_JD_SCORED',score_evidence_status:undefined,curated_suitable:true,score_basis:'AI 参考JD适配分（依据真实简历与推断职责，不是官方JD匹配分或录用概率）',recommendation_reason:text(value.reason),matched:texts(value.matched),not_evidenced:texts(value.gaps),research_detail:report.report,report_status:'COMPLETE'});
@@ -738,9 +747,14 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   onProgress('writing');
   onActivity('writing','已发现具体岗位，优先编写岗位详情与完整匹配研究；招聘来源独立核实。');
   const note=code=>{const diagnostics=checkpoint.diagnostics||(checkpoint.diagnostics={});diagnostics[code]=(diagnostics[code]||0)+1;};
+  // Reuse previously audited public material, but never an unchecked AI
+  // draft. The independent encrypted job sidecar already carries the prior
+  // response and resume state; source-fenced proof prevents cross-job reuse.
+  const publicMaterial=reviewedReferenceMaterial(candidate);
+  if(publicMaterial)note('JD_REFERENCE_AUDITED_MATERIAL_REUSED');
   await scoreIncompleteJd(fetcher,provider,resume,roleHint,candidate,{
    signal,browser:env.BROWSER,ledger:checkpoint.publicEvidence||[],note,
-   taskNotes:[],fullResearch:true,onMaterial:()=>onPartial([candidate])
+   taskNotes:[],fullResearch:true,publicMaterial,onMaterial:()=>onPartial([candidate])
   });
   if(completedReferenceReport(candidate))note('FIRST_REFERENCE_REPORT_COMPLETE');
   const next={...current(),reference_complete:true};

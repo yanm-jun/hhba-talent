@@ -314,3 +314,82 @@ test('reference recovery ignores a previous reference_complete flag until a vali
  assert.match(worker,/state='PENDING',lease_owner=NULL,lease_until_ms=0/,
   'legacy false-completions are returned to their original pending reservation');
 });
+
+
+test('previously reviewed AI JD is reused on the next report attempt without repeating research',async()=>{
+ const {v4Match,v4Provider}=await import('../functions/_lib/simple-match-v4.js');
+ const {completedReferenceReport,reviewedReferenceMaterial}=await import('../functions/_lib/v4-curated-reports.js');
+ const resume='我负责区域门店运营和销售人员培训，也参与销售数据分析。';
+ const reference='岗位职责：负责区域门店运营和销售业务协调，整理经营数据并跟踪改善。\\n能力方向：需准备运营数据分析、团队沟通与业务协同的真实案例。';
+ const review={status:'complete',explanation:'已区分推测方向与雇主公布的真实要求。',missing:[]};
+ const material={
+  reference_jd:reference,
+  reference_basis:'只根据岗位名称推导职责与可迁移的能力方向，均非企业明确要求。',
+  reference_coverage:{duties_quote:'负责区域门店运营',capabilities_quote:'运营数据分析'},
+  reference_source_anchors:{
+   duties:{kind:'title_direction',url:'',quote:'区域督导'},
+   capabilities:{kind:'title_direction',url:'',quote:'区域督导'}
+  },
+  reference_material_review:review
+ };
+ const assessed={
+  suitable:true,score:85,reason:'简历中明确有区域门店运营和培训经历，与推导职责相关，但岗位未经官方核验。',
+  resume_quote:'区域门店运营',jd_quote:'负责区域门店运营',
+  comparisons:[{jd_quote:'负责区域门店运营',resume_quote:'区域门店运营',status:'supported',
+   analysis:'有直接相关的门店经营经验，仍须核对具体雇主要求。'}],
+  strengths:'已有运营管理经验。',risks:'岗位真实性和任职要求仍需核查。',
+  career_development:'提升经营数据分析能力。',
+  optimization_advice:'使用真实门店业绩、职责和项目案例。',
+  competition:'与竞争者比较时需补充可核实成果。',
+  quality_review:{status:'complete',explanation:'岗位资料已区分推断；匹配分析包含真实简历和JD引文。',missing:[]}
+ };
+ const cp={phase:'reference',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[url,candidate()]],matches:[],publicEvidence:[],profile:{skills:[]}};
+ const firstResponse={...material,...assessed,score:null};
+ let firstCalls=0;
+ const firstFetcher=async(u,opts)=>{
+  if(!String(u).includes('/responses'))throw Error('no unverified job website should be fetched');
+  firstCalls++;
+  return Response.json({status:'completed',
+   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(firstResponse)}]}]});
+ };
+ const provider=v4Provider({HHBA_AGENT_RELAY_API_KEY:'TEST_ONLY_FAKE_KEY_0123456789'});
+ provider.stream=false;
+ const first=await v4Match(firstFetcher,provider,resume,'',{
+  curated:true,officialOnly:true,stepMode:true,pipelineChild:true,
+  env:{HHBA_MATCH_V4_READY:'1'},checkpoint:cp
+ });
+ assert.equal(first.status,'CONTINUE');
+ assert.equal(firstCalls,2,'two identical invalid score attempts end without a model-call hot loop');
+ const stored=first.checkpoint.matches[0];
+ assert.equal(stored.report_status,'UNAVAILABLE','a missing score remains explicitly incomplete');
+ assert.equal(stored.reference_material_reviewed,true,'independently audited material is checkpointed');
+ assert.equal(stored.match_score,null);
+ assert.equal(reviewedReferenceMaterial(stored).reference_jd,reference);
+ assert.equal(reviewedReferenceMaterial({...stored,reference_coverage:{duties_quote:'unquoted',capabilities_quote:'unquoted'}}),null,
+  'tampered material must be re-audited rather than reused');
+ assert.equal(reviewedReferenceMaterial({...stored,reference_material_reviewed:false}),null,
+  'unverified model text cannot be accepted as durable evidence');
+ const secondResponse={...assessed}; // Intentionally omits any rebuilt JD or source anchors
+ let secondCalls=0;
+ const secondFetcher=async(u,opts)=>{
+  if(!String(u).includes('/responses'))throw Error('must score saved material, not browse another JD');
+  secondCalls++;
+  const sent=JSON.parse(opts.body);
+  const prompt=JSON.stringify(sent);
+  assert.match(prompt,/public_reference_material/,'the second model call must receive previously approved public JD');
+  assert.match(prompt,/负责区域门店运营/);
+  return Response.json({status:'completed',
+   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(secondResponse)}]}]});
+ };
+ const resumed=await v4Match(secondFetcher,provider,resume,'',{
+  curated:true,officialOnly:true,stepMode:true,pipelineChild:true,
+  env:{HHBA_MATCH_V4_READY:'1'},checkpoint:first.checkpoint
+ });
+ assert.equal(secondCalls,1,'score-only recovery must not regenerate JD or re-query the employer');
+ assert.equal(resumed.status,'CONTINUE');
+ const ready=resumed.checkpoint.matches[0];
+ assert.ok(completedReferenceReport(ready),JSON.stringify(ready));
+ assert.equal(ready.reference_jd,reference,'original reviewed JD remains exact');
+ assert.equal(ready.reference_vacancy_verified,undefined,'score improvement cannot invent a verified vacancy');
+});
