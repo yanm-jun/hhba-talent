@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ChevronDown,FileText,FolderOpen,Link2,RefreshCw,ShieldCheck} from 'lucide-react';
+import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck} from 'lucide-react';
 import {Link} from '../router';
 import {getSavedV4Report,linkSavedV4Reports,
  type SavedV4ReportDetail,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
@@ -16,7 +16,7 @@ function ReadableReport({report}:{report:SavedV4ReportDetail}){
    <p className="hhba-saved-report-pre">{job.reference_jd}</p>
    {job.reference_jd_basis&&<small>参考依据：{job.reference_jd_basis}</small>}</section>}
   {job.jd_research?.facts?.length?<section><h5>公开招聘研究证据</h5>
-   {job.jd_research.facts.map((fact,i)=><p key={i}>“{fact.quote}” · <a href={fact.url} target="_blank" rel="noopener noreferrer">来源</a></p>)}</section>:null}
+   {job.jd_research.facts.map((fact,i)=><p key={i}>“{fact.quote}” · {fact.url.startsWith('https://')?<a href={fact.url} target="_blank" rel="noopener noreferrer">来源</a>:null}</p>)}</section>:null}
   {detail?.score_explanation&&<section><h5>综合评分解释</h5><p>{detail.score_explanation}</p></section>}
   {detail?.comparisons?.length?<section><h5>经历与岗位逐项对照</h5>
    {detail.comparisons.map((compare,i)=><div key={i} className="hhba-saved-report-compare">
@@ -61,7 +61,7 @@ export function SavedMatchReportCard({summary}:{summary:SavedV4ReportSummary}){
     detail?<ReadableReport report={detail}/>:null}</div>}
  </div>;
 }
-export function SavedMatchReportFolder({resumeId,reports,histories,loading,error}:{
+export function SavedMatchReportFolder({reports,histories,loading,error}:{
  resumeId:string;reports:SavedV4ReportSummary[];histories:MatchHistorySummary[];
  loading?:boolean;error?:string;
 }){
