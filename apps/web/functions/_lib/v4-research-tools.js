@@ -35,6 +35,18 @@ export function v4ContextFeedback(value,{rejected=false,more=false}={}){
  const grown=state.rejectedAt?Math.floor((state.budget+state.rejectedAt)/2):Math.ceil(state.budget*1.5);
  return {...state,budget:Math.max(state.budget,grown)};
 }
+// A proxy 524 commonly means a long, already-paid web-search response never
+// returned. The original candidates and evidence stay in R2. Retry ONE
+// incremental transport phase with a paged context, then let later successful
+// phases widen automatically. This is not a search-round, role, or total-job cap.
+export function v4DiscoveryHttp524Recovery(context,{round=0}={}){
+ const previous=v4ContextState(context);
+ const budget=Math.max(1024,Math.min(18000,Math.floor(previous.budget/2)));
+ const next={budget,rejectedAt:Math.max(previous.budget,budget+1)};
+ return {researchContext:next,researchContextBudget:budget,discoveryWidth:1,
+  searchResumePaged:true,
+  recoveryHint:'上一轮联网检索被上游网关 524 超时中断。请继续自主研究真实企业和真实招聘来源。本轮优先将已经查到并能引用的具体岗位证据整理成完整 JSON 并尽快返回，尚未查完的方向、来源和细节放在后续轮次继续研究；不减少总研究轮次、候选规模或最终20份合格报告目标，不重复已经成功的发现。可使用分页记忆回查完整历史。第'+Math.max(1,Number(round)||1)+'轮恢复。'};
+}
 export function v4RotatingMemoryPage(items,cursor,budget){
  return v4ResearchMemoryPage(items,Number.isSafeInteger(cursor)&&cursor>=0&&cursor<items.length?cursor:0,budget);
 }

@@ -10,7 +10,7 @@ import {sha256Hex} from './real-auth.js';
 import {recruitmentSourceKind,isCommercialRecruitmentBoard,commercialBoardDomains} from './match-employer-source.js';
 import {v4TaskTargets,v4SourceStopReached,v4AdaptiveSourceTarget,v4PlanReferenceReplenishment,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
 import {findMainlandCity} from './mainland-job-location.js';
-import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead} from './v4-research-tools.js';
+import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead,v4DiscoveryHttp524Recovery} from './v4-research-tools.js';
 import {jdArchiveConfigured,saveVerifiedJobJd,saveV4PublicJobJd} from './job-jd-archive.js';
 import {groundJdResearch,mergeJdResearch,mergeJobEvidence,nextVerificationBatch} from './v4-jd-research.js';
 import {initialDiscoveryWidth,nextDiscoveryWidth,admittedDiscoveryWidth,discoveryLaneContext,runDiscoveryWave,combineDiscovery,runReadyWork} from './v4-parallel-discovery.js';
@@ -1542,6 +1542,25 @@ export async function v4Match(fetcher,provider,resume,roleHint,
     else if(researchToolResult?.type==='text_page'&&researchToolResult.collection==='resume')researchToolResult=resumePageRef(researchToolResult.offset,researchContextBudget);
     else if(typeof researchToolResult?.text==='string'&&researchToolResult.text.length>researchContextBudget){researchToolResult={type:'read_page',ok:false,url:researchToolResult.url,error:'CONTEXT_PAGE_TOO_LARGE',suggested_mode:researchToolResult.mode,offset:researchToolResult.offset};}
     note('AI_CONTEXT_REPAGED');recoveryHint='接口报告上下文容量不足，已缩小单次传输页；完整候选和原始研究状态仍保留，可按页读取。';continue;
+   }
+   // A long provider-side web search can return Cloudflare HTTP 524 even
+   // though our own Pages request and session lease are healthy. Repeating
+   // the SAME huge prompt after every durable Workflow retry wastes tokens
+   // and never advances the twenty-report target. Persist an incremental
+   // research plan BEFORE propagating the retryable upstream failure; the
+   // Workflow still performs its ordinary durable exponential backoff.
+   if(curated&&stepMode&&code==='AI_PROVIDER_UPSTREAM_ERROR'&&e?.upstreamKind==='HTTP_524'){
+    const plan=v4DiscoveryHttp524Recovery(researchContext,{round});
+    researchContext=plan.researchContext;
+    researchContextBudget=plan.researchContextBudget;
+    discoveryWidth=plan.discoveryWidth;
+    searchResumePaged=plan.searchResumePaged;
+    recoveryHint=plan.recoveryHint;
+    providerRecovery='AI_PROVIDER_HTTP_524';
+    note('AI_DISCOVERY_524_RECOVERY_SAVED');
+    onActivity('searching','上游联网研究超时，已保存发现的候选和匹配成果。改为增量研究并在后台自动恢复。');
+    onRecoveryState(()=>continuation('research').checkpoint);
+    throw e;
    }
    // A partially streamed research round is already in the encrypted checkpoint.
    // Recover automatically rather than discarding evidence on upstream silence.
