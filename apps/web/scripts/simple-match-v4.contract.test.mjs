@@ -1404,13 +1404,13 @@ test('an incomplete Cloudflare background stream resumes the same checkpoint usi
 });
 
 
-test('new V4 source-pool stops at 20; old 30 and 50 tasks keep their checkpoint contracts',async()=>{
+test('new V4 research counts 20 concrete jobs rather than search snippets; older jobs preserve their contracts',async()=>{
  const {CANDIDATE_TARGET,FINAL_TARGET,SOURCE_STOP_TARGET,PREVIOUS_CANDIDATE_TARGET,PREVIOUS_FINAL_TARGET,LEGACY_CANDIDATE_TARGET,LEGACY_FINAL_TARGET,v4TaskTargets,v4SourceStopReached}=await import('../functions/_lib/v4-curated-reports.js');
  assert.deepEqual([CANDIDATE_TARGET,FINAL_TARGET,SOURCE_STOP_TARGET],[null,20,20]);
  assert.deepEqual([PREVIOUS_CANDIDATE_TARGET,PREVIOUS_FINAL_TARGET],[300,30]);
  assert.deepEqual([LEGACY_CANDIDATE_TARGET,LEGACY_FINAL_TARGET],[500,50]);
  assert.deepEqual(v4TaskTargets(null),{candidateTarget:null,finalTarget:20,sourceDriven:true,sourceStopTarget:20});
- for(const [sourceCount,candidateCount,expected] of [[19,19,false],[20,0,true],[0,20,true],[21,25,true]])assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:20,sourceCount,candidateCount}),expected);
+ for(const [sourceCount,candidateCount,expected] of [[19,19,false],[20,0,false],[500,19,false],[0,20,true],[21,25,true]])assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:20,sourceCount,candidateCount}),expected);
  assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:null,sourceCount:500,candidateCount:500}),false);
  assert.equal(v4SourceStopReached({sourceDriven:false,sourceStopTarget:20,sourceCount:50,candidateCount:50}),false);
  const newPool={phase:'research',round:1,search_mode:'source_pool',final_target:20,source_stop_target:20};
@@ -1427,7 +1427,7 @@ test('new V4 source-pool stops at 20; old 30 and 50 tasks keep their checkpoint 
  assert.match(source,/checkpoint:\{phase,search_mode:sourceDriven\?'source_pool':'candidate_target',candidate_target:candidateTarget,final_target:finalTarget,source_stop_target:sourceStopTarget,/);
  assert.match(source,/search_mode:sourceDriven\?'source_pool':'candidate_target'/);
  assert.match(source,/search_source_count:observedSearchSources.size/);
- assert.match(source,/达到20条检索来源或20个候选的停止目标/);
+ assert.match(source,/已找到20个具体岗位候选/);
  assert.match(source,/if\(sourceStopReached\(\)\)/);
  assert.match(source,/const needsReview=!sourceStopReached\(\)/);
  assert.match(source,/can_continue:allowContinue&&!sourceStopReached\(\)/);
