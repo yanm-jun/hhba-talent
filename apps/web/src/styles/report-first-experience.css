@@ -118,3 +118,15 @@
 .hhba-rf-fallback p{font-size:12px;line-height:1.75;color:#566b82;margin:0 0 13px}
 .hhba-rf-fallback button{cursor:pointer;background:#1c5cae;color:#fff;border:0;border-radius:9px;padding:11px 16px;font-size:12px;font-weight:700}
 .hhba-rf-fallback button:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
+
+
+/* A reviewed job-material milestone is not a completed matching report. */
+.hhba-rf-material-preview{width:100%;text-align:left;box-sizing:border-box;border:1px solid #dce6f5;background:#fff;border-radius:14px;padding:16px;margin-top:18px;color:#213951;box-shadow:0 8px 24px rgba(20,50,80,.06)}
+.hhba-rf-material-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}
+.hhba-rf-material-head span{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:740;color:#235ba3}
+.hhba-rf-material-head small{font-size:11px;color:#917746}
+.hhba-rf-material-preview>h3{font-size:17px;margin:0 0 4px;font-weight:740}
+.hhba-rf-material-company{font-size:12px;color:#657891;margin:0 0 12px}
+.hhba-rf-material-disclaimer{font-size:11px;color:#73859a;line-height:1.7;margin:12px 0 0}
+.hhba-rf-material-preview .hhba-rf-section{margin-top:12px}
+@media(max-width:520px){.hhba-rf-material-preview{padding:13px;border-radius:11px}}
