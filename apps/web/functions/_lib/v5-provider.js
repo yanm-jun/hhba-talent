@@ -1,0 +1,69 @@
+// HHBA V5 dedicated OpenAI Responses adapter. One bounded request per durable
+// invocation. No V4 orchestration, source ranking or legacy keyword weights.
+const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
+const DEFAULT_MODEL='gpt-6.2-sol';
+export const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
+export function v5Provider(env){
+ let base;try{
+  const url=new URL(env?.HHBA_AGENT_RELAY_BASE_URL||DEFAULT_BASE);
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash) return null;
+  base=url.href.replace(/\/$/,'');
+ }catch{return null;}
+ const key=env?.HHBA_AGENT_RELAY_API_KEY||
+  (base===DEFAULT_BASE?env?.HHBA_MATCH_OPENAI_API_KEY:null);
+ if(typeof key!=='string'||key.trim().length<16)return null;
+ return {base,key:key.trim(),model:env?.HHBA_AGENT_RELAY_MODEL||DEFAULT_MODEL,
+  effort:env?.HHBA_AGENT_REASONING_EFFORT||'medium'};
+}
+export function v5ParseJson(output){
+ const raw=(output?.output||[]).filter(x=>x?.type==='message')
+  .flatMap(x=>(x.content||[]).filter(z=>z.type==='output_text').map(z=>z.text||'')).join('\n').trim();
+ const i=raw.indexOf('{'),j=raw.lastIndexOf('}');
+ if(i<0||j<=i)throw failure('AI_V5_INVALID_JSON',422);
+ try{
+  const parsed=JSON.parse(raw.slice(i,j+1));
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('object');
+  return parsed;
+ }catch{throw failure('AI_V5_INVALID_JSON',422);}
+}
+export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
+ const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
+ let response;
+ try{
+  response=await fetcher(p.base+'/responses',{method:'POST',redirect:'manual',headers:{
+   'authorization':'Bearer '+p.key,'content-type':'application/json','accept':'application/json'},
+   body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:false})
+  });
+ }catch{throw failure('AI_V5_UPSTREAM_NETWORK');}
+ if(response.status>=300&&response.status<400)throw failure('AI_V5_UPSTREAM_REDIRECT',502);
+ if(!response.ok){
+  if([401,403].includes(response.status))throw failure('AI_V5_PROVIDER_AUTH',503);
+  if(response.status===429)throw failure('AI_V5_PROVIDER_RATE_LIMIT',429);
+  if(response.status>=500)throw failure('AI_V5_PROVIDER_UPSTREAM',503);
+  throw failure('AI_V5_PROVIDER_REQUEST_INVALID',502);
+ }
+ let data;try{data=await response.json();}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
+ if(data.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
+ return {json:v5ParseJson(data),usage:data.usage||null,stage};
+}
+export function discoveryPrompt(state){
+ return {
+  instructions:'你是 HHBA V5 的求职研究员。目标：找到与用户真实经历有关的、仍有公开招聘入口的具体企业岗位，优先企业官网。务必调用联网检索，禁止编造公司、职位、招聘链接，不收录 Boss直聘/智联/猎聘/LinkedIn/Indeed 等第三方平台。可自主决定研究方向和深度，不得把用户简历的私人信息发给搜索引擎。输出一个 JSON 对象 {jobs:[{company,title,location,source_url,source_snippet,evidence_origin}],research_summary,more_research_needed}；只返回有可信来源 URL 的具体职位；无法确认时返回空数组并明确原因。请避开之前发现的候选；地域偏好优先，其次可研究适合的其他城市。招聘来源尚未独立确认，不得声称招聘真实有效或已经核验。',
+  input:JSON.stringify({career_experience:state.resume,desired_roles:state.role,
+    preferred_city:state.city,discovered_jobs:state.candidates.map(j=>({
+     company:j.company,title:j.title,location:j.location,url:j.source_url})),
+    previous_direction:state.search_context||null,
+    research_round:state.search_rounds+1}),
+  tools:[{type:'web_search'}],tool_choice:'auto',include:['web_search_call.action.sources']
+ };
+}
+export function reportPrompt(state,job){
+ return {
+  instructions:'你是 HHBA V5 的专业职业匹配顾问。只分析输入的真实简历证据和所提供的岗位线索。即使无法获取企业原始 JD，也应编写详细但明确标注为 AI 推测的参考 JD，不得编造企业实际要求或招聘资格。必须从简历原文逐字摘取可核对的 resume_quote、从新编参考JD中逐字摘取 jd_quote。逐项比较岗位能力和真实工作经历：给出至少两项 comparisons 每项含 requirement、resume_evidence（必须为简历原文中的片段；找不到可为空）、status(MATCH/PARTIAL/GAP)、analysis；同时输出 strengths、gaps、advice、reason。match_score 为 0 到100 的证据参考分数，不得当作录用概率。若岗位与简历显著不符或没有足够真实经历可判断，返回 {decision:"DECLINE",reason:"具体不适配原因"}；否则返回完整 JSON {decision:"RECOMMEND",match_score,resume_quote,reference_jd,jd_quote,reason,comparisons,strengths,gaps,advice}。reference_jd 不少于100字，详述职责、技能、典型任务、协作、风险，未知的条件须注明参考非官方。禁止虚构简历成果。',
+  input:JSON.stringify({resume_text:state.resume,career_goal:state.role,preferred_city:state.city,
+   position:{company:job.company,title:job.title,location:job.location,
+    source_url:job.source_url,source_snippet:job.source_snippet,
+    source_status:'UNVERIFIED_REQUIREMENTS'}}),
+  tool_choice:'none'
+ };
+}
