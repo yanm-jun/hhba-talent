@@ -60,7 +60,7 @@ const preview=request=>{
 const allowedHost=request=>{
  const u=new URL(request.url);
  return preview(request)||(u.protocol==='https:'&&
-  ['hhba.work','www.hhba.work'].includes(u.hostname));
+  ['hhba.work','www.hhba.work','hhba-talent.pages.dev'].includes(u.hostname));
 };
 const enabled=(env,request)=>allowedHost(request)&&env?.HHBA_MATCH_V4_READY==='1'&&
  Boolean(v4Provider(env))&&
