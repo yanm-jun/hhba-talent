@@ -335,3 +335,29 @@ test('new 20-source task enqueues a reference dossier before source verification
  const replay=await desiredV4JobWork(taskKey,0,withReport);
  assert.equal(replay.find(x=>x.lane==='reporting')?.state,'COMPLETED','a completed reference is not generated repeatedly');
 });
+
+test('report-first and official report cannot overwrite each other after global ranking',async()=>{
+ const {db,local}=fixture();
+ const first={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[url,source()]],processedEarlier:[],processedEvidence:[],matches:[]};
+ const created=await reconcileV4JobWork(db,taskKey,5,first,{now:1000});
+ assert.equal(created.work,2);
+ const reference=await claimV4JobWork(db,taskKey,5,'reporting',{owner:'reference-in-progress',now:1001});
+ assert.ok(reference);
+ const ranked={...first,phase:'reporting',globalRankState:{done:true},globalOrder:[url],matches:[scored()]};
+ const planned=await desiredV4JobWork(taskKey,5,ranked);
+ const reports=planned.filter(x=>x.lane==='reporting');
+ assert.equal(reports.length,2,'both the early reference and formal report have independent leases');
+ assert.notEqual(reports[0].job_key,reports[1].job_key);
+ assert.ok(reports.some(x=>x.job_key===reference.job_key&&x.revision===reference.revision),
+  'the existing paid reference job must retain its exact key and revision');
+ await reconcileV4JobWork(db,taskKey,5,ranked,{now:1002});
+ const persisted=local.prepare("SELECT job_key,revision,state,lease_owner FROM hhba_v4_job_work_queue WHERE lane='reporting' ORDER BY job_key").all();
+ assert.equal(persisted.length,2);
+ assert.equal(persisted.find(x=>x.job_key===reference.job_key).lease_owner,'reference-in-progress',
+  'formal ranking must not invalidate an active first-reference lease');
+ assert.equal(await finishV4JobWork(db,reference,{now:1003}),true);
+ const formal=await claimV4JobWork(db,taskKey,5,'reporting',{owner:'formal-report',now:1004});
+ assert.ok(formal);
+ assert.notEqual(formal.job_key,reference.job_key);
+});
