@@ -72,7 +72,9 @@ test('provider defaults preserve private relay origin and never forward key else
  assert.equal(v5Provider({...opts,HHBA_AGENT_RELAY_BASE_URL:'https://elsewhere.example/v1'}),null);
  assert.equal(v5Provider({...opts,HHBA_AGENT_RELAY_BASE_URL:'http://unsafe.example'}),null);
  const state=newV5State(id,resume,'督导','济南');
+ state.search_profile={career_summary:'已具备门店和区域运营管理经验',skills:['培训管理']};
  assert.deepEqual(discoveryPrompt(state).tools,[{type:'web_search'}]);
+ assert.ok(!discoveryPrompt(state).input.includes(resume),'raw resume must not be sent to public web-search stage');
  assert.equal(reportPrompt(state,normalizeJob(candidate(1))).tool_choice,'none');
  assert.deepEqual(v5ParseJson({output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}]}),{jobs:[]});
 });
