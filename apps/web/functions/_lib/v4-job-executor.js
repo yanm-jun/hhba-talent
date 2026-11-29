@@ -208,7 +208,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   return {status:done?'DONE':'CONTINUE',lane,
    ...(done?{evidence:{verified_jd:lane==='verification'&&result?.jd_source_status==='VERIFIED_JD',
      scored:lane==='verification'&&Number.isInteger(result?.match_score),
-     report:lane==='reporting'&&doneReport(result),
+     report:lane==='reporting'&&qualifiedReport(result),
      reference_report:lane==='reporting'&&completedReferenceReport(result),
      screened_out:lane==='reporting'&&screenedOut(result)}}:{})};
  }catch(e){
