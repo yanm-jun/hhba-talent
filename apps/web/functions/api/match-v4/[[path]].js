@@ -551,6 +551,12 @@ async function executeBackgroundJob(env,data){
     cached:result.cached,evidence:result.evidence});
    // The Workflow receives ONLY sanitized control fields, never private JD.
    const {evidence,cached,...publicStatus}=result;
+   // A healthy master Workflow uses the already-authorized /background-step
+   // transport to advance one abandoned job when dedicated Workflow fetches
+   // have stopped. Keep its WAIT_JOBS protocol unchanged; only the job's
+   // original atomic revision-fenced lease can deliver the report.
+   if(data.masterFallback===true&&['DONE','CONTINUE','RETRY','EMPTY','STALE','FINISHED'].includes(result.status))
+    return {ok:true,body:{status:'CONTINUE',waiting_for_jobs:true}};
    return {ok:true,body:publicStatus};
   }catch(e){
    const code=typeof e?.code==='string'&&/^AI_[A-Z0-9_]{4,90}$/.test(e.code)?e.code:'AI_BACKGROUND_EXECUTION_FAILED';
@@ -612,6 +618,27 @@ async function backgroundStep(env,request,waitUntil){
  // single master lease through /background-step. Only independent job workers
  // may execute verification/reporting when the job executor is enabled.
  if(v4JobExecutorEnabled(env)&&['verification','reporting'].includes(lane))return fail('AI_JOB_LANE_REQUIRES_JOB_STEP',409);
+ // Production fallback: the master Workflow's existing /background-step
+ // transport is healthy while independent /background-job-step Workflows
+ // repeatedly fail BEFORE reaching the D1 job queue. If all per-job leases
+ // have expired and the original checkpoint is awaiting those workers, run
+ // exactly one due job in this request, without taking the master task lease.
+ // The normal independent executor still owns the atomic revision-fenced
+ // claim, encrypted sidecar, evidence validation and completion metrics.
+ if(v4JobExecutorEnabled(env)&&(!lane||lane==='discovery')){
+  try{
+   const {task,taskKey}=await loadBackgroundMatch(env,ticket);
+   const runtime=await v4IndependentJobRuntime(env,taskKey,task.generation);
+   if(runtime?.recovery_lane){
+    const saved=await readMatchTask(env,taskKey);
+    if(saved?.generation===task.generation&&!saved.result&&
+       ['verification','reporting'].includes(saved.checkpoint?.phase)){
+     console.info('HHBA_V4_MASTER_DIRECT_REPORT_RECOVERY',JSON.stringify({lane:runtime.recovery_lane}));
+     return executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true,masterFallback:true});
+    }
+   }
+  }catch{console.warn('HHBA_V4_MASTER_DIRECT_RECOVERY_DEFERRED');}
+ }
  let input;
  try{
   const {session,task,taskKey}=await loadBackgroundMatch(env,ticket);
