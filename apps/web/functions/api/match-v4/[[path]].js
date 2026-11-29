@@ -542,6 +542,15 @@ async function backgroundJobStep(env,request){
  if(typeof data?.ticket!=='string'||! /^[a-f0-9]{64}$/.test(data.ticket)||!['verification','reporting'].includes(data.lane))return fail('INVALID_REQUEST',400);
  return executeBackgroundJob(env,data);
 }
+export function v4MasterFallbackControl(status){
+ // Distinguish useful job completion from a true retry or idle queue.
+ // No extra simultaneous model calls: the next invocation acquires its own
+ // atomic D1 claim. A failed/empty task rests with the usual recovery cadence.
+ if(['DONE','CONTINUE','STALE'].includes(status))return {status:'CONTINUE'};
+ if(['RETRY','EMPTY','FINISHED','DISABLED'].includes(status))
+  return {status:'CONTINUE',waiting_for_jobs:true};
+ return null;
+}
 async function executeBackgroundJob(env,data){
  const execute=async()=>{
   const started=Date.now();let observed=null;
@@ -556,14 +565,8 @@ async function executeBackgroundJob(env,data){
    // have stopped. Keep its WAIT_JOBS protocol unchanged; only the job's
    // original atomic revision-fenced lease can deliver the report.
    if(data.masterFallback===true){
-    // A completed/excluded candidate is not the goal: immediately dispatch
-    // another ORIGINAL job on the next durable Workflow step. One Pages
-    // request processes at most one job and its atomic lease prevents races.
-    // Only a genuinely busy/empty queue needs a durable idle sleep.
-    if(['DONE','CONTINUE','STALE'].includes(result.status))
-     return {ok:true,body:{status:'CONTINUE'}};
-    if(['RETRY','EMPTY','FINISHED','DISABLED'].includes(result.status))
-     return {ok:true,body:{status:'CONTINUE',waiting_for_jobs:true}};
+    const control=v4MasterFallbackControl(result.status);
+    if(control)return {ok:true,body:control};
    }
    return {ok:true,body:publicStatus};
   }catch(e){
