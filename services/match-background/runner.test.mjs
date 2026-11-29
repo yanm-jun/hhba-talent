@@ -111,9 +111,11 @@ function registry(){
  const db={prepare(sql){return {bind(...v){return {async run(){
   let changes=0;
   if(sql.startsWith('INSERT')){
-   const row=rows.get(v[0]);rows.set(v[0],{instance_id:v[0],next_check:row?.next_check??v[1],expires_at:v[2]});changes=1;
+   const row=rows.get(v[0]);rows.set(v[0],{instance_id:v[0],next_check:row?.next_check??v[1],expires_at:v[2],stage_lane:v[3]||row?.stage_lane||null});changes=1;
   }else if(sql.startsWith('DELETE')){
    const row=rows.get(v[0]);if(row&&(v.length===1||row.expires_at<=v[1])){rows.delete(v[0]);changes=1;}
+  }else if(sql.includes('SET expires_at=?')){
+   const row=rows.get(v[1]);if(row&&row.expires_at>v[2]){row.expires_at=v[0];changes=1;}
   }else{
    const row=rows.get(v[1]);if(row&&row.next_check<=v[2]&&row.expires_at>v[3]){row.next_check=v[0];changes=1;}
   }
@@ -130,8 +132,8 @@ test('watchdog restarts errored and rollover workflows, never completed, failed,
  }
  const workflow={async get(id){return {async status(){return statuses.get(id)},async restart(){restarted.push(id);statuses.set(id,{status:'running'})}}}};
  const result=await inspectWatchdogInstances(db,workflow,{now,batch:20});
- assert.deepEqual(result,{checked:8,restarted:2});assert.deepEqual(restarted,['1'.repeat(64),'6'.repeat(64)]);assert.equal(rows.size,3);
- assert.deepEqual(await inspectWatchdogInstances(db,workflow,{now:now+1}),{checked:0,restarted:0});
+ assert.deepEqual(result,{checked:8,restarted:2,awakened:0});assert.deepEqual(restarted,['1'.repeat(64),'6'.repeat(64)]);assert.equal(rows.size,3);
+ assert.deepEqual(await inspectWatchdogInstances(db,workflow,{now:now+1}),{checked:0,restarted:0,awakened:0});
 });
 test('concurrent watchdog checks cannot restart the same due instance twice',async()=>{
  const {registerWatchdogInstance,inspectWatchdogInstances}=await import('./runner.mjs');
@@ -534,4 +536,42 @@ test('two missing HHBA-owned transport paths preserve job and report a recoverab
   'https://hhba-talent.pages.dev/api/match-v4/background-job-step',
   'https://hhba.work/api/match-v4/background-job-step'
  ]);
+});
+
+
+test('shared minute-cron watchdog wakes missing verification/reporting stage events without modifying active workers',async()=>{
+ const {registerWatchdogInstance,inspectWatchdogInstances}=await import('./runner.mjs');
+ const {rows,db}=registry(),now=1000,ids=['a'.repeat(64),'b'.repeat(64),'c'.repeat(64)];
+ await registerWatchdogInstance(db,ids[0],now,'verification');
+ await registerWatchdogInstance(db,ids[1],now,'reporting');
+ await registerWatchdogInstance(db,ids[2],now);
+ const events=[],restarts=[];
+ const workflow={async get(id){return {
+  async status(){return {status:id===ids[2]?'running':'waiting'};},
+  async sendEvent(e){events.push({id,type:e.type,done:e.payload.done});},
+  async restart(){restarts.push(id);}
+ }}};
+ const result=await inspectWatchdogInstances(db,workflow,{now,batch:8});
+ assert.deepEqual(result,{checked:3,restarted:0,awakened:2});
+ assert.deepEqual(events.map(e=>e.type).sort(),['wake_reporting','wake_verification']);
+ assert.ok(events.every(e=>e.done===false));
+ assert.equal(restarts.length,0,'live task must never be restarted just to obtain a wake');
+ assert.ok(rows.get(ids[0]).expires_at>=now+23*3600000);
+ assert.deepEqual(await inspectWatchdogInstances(db,workflow,{now:now+1000}),
+  {checked:0,restarted:0,awakened:0},'atomic due-claim prevents a 1-second hot loop');
+});
+test('fresh staged workflow wakes by itself after five minutes when a producer missed the initial event',async()=>{
+ const waits=[],calls=[];
+ const step={
+  async waitForEvent(name,opts){waits.push({name,timeout:opts.timeout});throw Error('event timeout');},
+  async do(_name,_opts,fn){return fn();}
+ };
+ const result=await driveBackgroundMatch(step,ticket,async(url)=>{
+  calls.push(url);
+  return Response.json({status:'FINISHED'});
+ },{lane:'verification',jobsEnabled:true});
+ assert.deepEqual(result,{status:'COMPLETE'});
+ assert.equal(waits[0].timeout,'5 minutes');
+ assert.equal(calls.length,2);
+ assert.ok(calls.every(x=>x.endsWith('/background-job-step')));
 });
