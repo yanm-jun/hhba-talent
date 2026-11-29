@@ -140,13 +140,17 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
  // Heartbeat = transport liveness, not proof of fresh job research.
  // A stale connection must not be presented as continuously researching.
  const now=Date.now();
- const staleHeartbeat=!!(pending&&execution&&execution.worker_seen_at>0&&now-execution.worker_seen_at>150000);
+ const independentSeenAt=execution?.independent_worker_seen_at||0;
+ const independentActive=!!(pending&&independentSeenAt>0&&now-independentSeenAt<=150000);
+ const lastRealHeartbeat=Math.max(execution?.worker_seen_at||0,independentSeenAt);
+ const staleHeartbeat=!!(pending&&execution&&lastRealHeartbeat>0&&now-lastRealHeartbeat>150000);
  const evidenceAt=execution?.last_result_at||execution?.phase_started_at||0;
  const noNewEvidence=!!(pending&&!ready.length&&evidenceAt>0&&now-evidenceAt>300000);
  const activityLabel=failed?'本次研究已中断':!pending?'本轮研究已结束':
   staleHeartbeat?'后台心跳暂未确认':noNewEvidence?'暂无新的研究报告成果':
+  independentActive?'独立岗位研究正在执行':
   execution?.state==='recovering'?'正在接续原研究':!execution?'正在确认后台执行状态':'研究任务正在执行';
- const progressMessage=staleHeartbeat?'最近没有收到执行心跳，原任务仍保留，等待状态恢复。':
+ const progressMessage=staleHeartbeat?'主流程与独立研究执行器最近均没有新的心跳；原任务仍保留，正在恢复。':
   noNewEvidence?'已经超过 5 分钟没有新的完整报告成果，正在持续确认原任务状态。':
   safePlainText(activity?.message)||stageText[progressStage]||stageText.waiting;
  const choose=(index:number)=>{if(index<0||index>=order.length)return;setSelectedUrl(order[index].official_url);};
