@@ -1,10 +1,30 @@
 import {WorkflowEntrypoint} from 'cloudflare:workers';
+import {driveV5Background} from './runner-v5.mjs';
 import {driveBackgroundMatch,scheduleWorkflowInstance,registerWatchdogInstance,inspectWatchdogInstances,restartRecoveredWorkflowOnAuthorizedStart} from './runner.mjs';
 import {STAGE_LANES,validStageLane,stageWorkflowId,startStageWorkflows,sendStageEvent} from './stages.mjs';
 const hex64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export class MatchBackgroundWorkflow extends WorkflowEntrypoint{
  async run(event,step){
   if(!hex64(event.payload?.ticket))return {status:'INVALID_TICKET'};
+  if(event.payload?.mode==='v5'){
+   const payload=event.payload,cycle=Number.isSafeInteger(payload.cycle)?payload.cycle:0;
+   return driveV5Background(step,payload.ticket,payload.taskId,fetch,{
+    rollover:async()=>{
+     if(!this.env.MATCH_WORKFLOW||cycle>=10000)return false;
+     const bytes=new TextEncoder().encode('hhba-v5-rollover:'+payload.ticket+':'+(cycle+1));
+     const digest=await crypto.subtle.digest('SHA-256',bytes);
+     const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+     try{
+      await registerWatchdogInstance(this.env.MATCH_REGISTRY,id);
+      await this.env.MATCH_WORKFLOW.create({id,params:{...payload,cycle:cycle+1}});
+      return true;
+     }catch(e){
+      if(e instanceof Error&&e.message.includes('instance.already_exists'))return true;
+      console.warn('HHBA_V5_WORKFLOW_ROLLOVER_FAILED');return false;
+     }
+    }
+   });
+  }
   return driveBackgroundMatch(step,event.payload.ticket,fetch,{lane:event.payload?.lane,jobsEnabled:event.payload?.jobsEnabled===true});
  }
 }
@@ -16,6 +36,32 @@ export default {async scheduled(event,env){
 },async fetch(request,env){
  const url=new URL(request.url);
  if(url.origin!=='https://hhba-internal.invalid'||request.method!=='POST')return new Response('Not found',{status:404});
+ // V5 uses the existing private service binding and Workflow storage, but
+ // never runs the V4 stage fan-out or leases. The Pages API owns auth/tickets.
+ if(url.pathname==='/v5/ready')return Response.json({ok:!!env.MATCH_WORKFLOW&&!!env.MATCH_REGISTRY});
+ if(url.pathname==='/v5/start'){
+  if(!env.MATCH_WORKFLOW||!env.MATCH_REGISTRY)return Response.json({ok:false},{status:503});
+  let body;try{const raw=await request.text();if(raw.length>512)return new Response('Invalid',{status:400});body=JSON.parse(raw);}
+  catch{return new Response('Invalid',{status:400});}
+  if(!hex64(body?.ticket)||!hex64(body?.instance)||
+   typeof body?.task_id!=='string'||!/^[0-9a-f-]{36}$/.test(body.task_id))return new Response('Invalid',{status:400});
+  try{
+   await registerWatchdogInstance(env.MATCH_REGISTRY,body.instance);
+   await env.MATCH_WORKFLOW.create({id:body.instance,params:{
+    mode:'v5',ticket:body.ticket,taskId:body.task_id,cycle:0}});
+   return Response.json({ok:true});
+  }catch(e){
+   if(!(e instanceof Error)||!e.message.includes('instance.already_exists'))
+    return Response.json({ok:false,error:'V5_WORKFLOW_CREATE_FAILED'},{status:503});
+   const old=await env.MATCH_WORKFLOW.get(body.instance),status=await old.status();
+   if(['queued','running','waiting'].includes(status?.status))return Response.json({ok:true,reused:true});
+   if(['errored','complete'].includes(status?.status)&&status?.output?.status!=='COMPLETE'&&
+    typeof old.restart==='function'){
+    try{await old.restart();return Response.json({ok:true,recovered:true});}catch{}
+   }
+   return Response.json({ok:false,error:'V5_WORKFLOW_NOT_ACTIVE'},{status:409});
+  }
+ }
  if(url.pathname==='/watchdog'){
   if(!env.MATCH_REGISTRY)return Response.json({ok:false},{status:503});
   const summary=await inspectWatchdogInstances(env.MATCH_REGISTRY,env.MATCH_WORKFLOW);
