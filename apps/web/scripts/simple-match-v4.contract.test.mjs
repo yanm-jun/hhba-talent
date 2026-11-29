@@ -134,7 +134,9 @@ test('V4 backend heartbeat reaches frontend without inventing new candidate coun
  assert.match(api,/worker_seen_at:lastWorkerSeenAt,last_result_at:lastEvidenceAt/);
  assert.match(api,/send\('heartbeat',\{stage:phase,elapsed_ms:.*execution:workerSnapshot\(\)/);
  assert.match(api,/if\(input.background\)queueProgress\('routine'\)/);
- assert.match(service,/onExecution\?\.\(matchExecutionFromServer\(data\.progress\?\.execution\)\)/);
+ assert.match(service,/const masterExecution=matchExecutionFromServer\(data\.progress\?\.execution\)/);
+ assert.match(service,/onExecution\?\.\(masterExecution\?/);
+ assert.match(service,/independent_worker_seen_at:lastIndependentSeenAt/);
  assert.match(service,/if\(event==='heartbeat'\)/);
  assert.match(page,/execution=\{execution\}/);
  assert.match(dialog,/activity=\{progressActivity\}/);

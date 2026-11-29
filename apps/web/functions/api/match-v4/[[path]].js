@@ -16,7 +16,7 @@ import {mergeLiveJobProgress,createV4JobEventJournal} from '../../_lib/v4-job-pr
 import {v4JobWorkQueueEnabled,reconcileV4JobWork,clearV4JobWork} from '../../_lib/v4-job-work-queue.js';
 import {wakeDueV4IndependentJobs} from '../../_lib/v4-independent-job-wake.js';
 import {v4JobExecutorEnabled,runIndependentV4Job,mergeIndependentV4Jobs,pendingIndependentV4Work} from '../../_lib/v4-job-executor.js';
-import {completedV4JobDeltas,referenceV4MaterialPreview,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
+import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
 import {v4Provider,v4JobProvider,v4Match,isV4RetryableProviderError} from '../../_lib/simple-match-v4.js';
@@ -577,7 +577,7 @@ async function backgroundJobStep(env,request){
 // Only the already authenticated and generation-fenced managed match request
 // can fetch independent completions. This never triggers a provider request.
 async function pendingManagedView(env,input,generation,body,progress,failure){
- let deltas=null,view=progress;
+ let deltas=null,view=progress,jobRuntime=null;
  if(body?.job_delta===true&&input.managed&&v4JobExecutorEnabled(env)){
   try{
    deltas=await completedV4JobDeltas(env,input.taskKey,generation,body.job_cursor);
@@ -593,7 +593,12 @@ async function pendingManagedView(env,input,generation,body,progress,failure){
    }catch{console.warn('HHBA_V4_MATERIAL_PREVIEW_DEFERRED');}
   }
  }
- return reply({status:'PENDING',progress:view||null,failure:failure||null,...(deltas?{completed_jobs:deltas}:{})});
+ if(body?.job_runtime_probe===true&&input.managed&&v4JobExecutorEnabled(env)){
+  try{jobRuntime=await v4IndependentJobRuntime(env,input.taskKey,generation);}
+  catch{console.warn('HHBA_V4_JOB_RUNTIME_READ_DEFERRED');}
+ }
+ return reply({status:'PENDING',progress:view||null,failure:failure||null,
+  ...(deltas?{completed_jobs:deltas}:{}),...(jobRuntime?{job_runtime:jobRuntime}:{})});
 }
 async function backgroundStep(env,request,waitUntil){
  if(!backgroundEnabled(env,request)||request.method!=='POST')return fail('NOT_FOUND',404);
@@ -700,7 +705,8 @@ export async function onRequest(context){
    if(view?.generation!==body.generation||view.status!=='PENDING')
     return reply({status:'CHECK_DRIVER'});
    return pendingManagedView(env,{managed:true,taskKey},body.generation,
-    {job_delta:body.job_delta,job_cursor:body.job_cursor,progress_stamp:body.progress_stamp},
+    {job_delta:body.job_delta,job_cursor:body.job_cursor,progress_stamp:body.progress_stamp,
+     material_probe:body.material_probe===true,job_runtime_probe:body.job_runtime_probe===true},
     view.progress,view.failure);
   }catch(e){return fail(/^AI_(?:AGENT_CANCELLED|TASK_USER_CANCELLED|AUTH_SESSION_EXPIRED|TASK_SUPERSEDED|TASK_CLOSED|TASK_NOT_ACTIVE)$/.test(e?.code||'')?e.code:'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
  }

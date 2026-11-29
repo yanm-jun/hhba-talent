@@ -24,6 +24,24 @@ export function v4CompactProgress(progress,previousStamp){
  const {jobs,job_events,...metadata}=progress;
  return metadata; // unchanged snapshots still include fresh heartbeat/activity
 }
+// Truthful independent-worker liveness for a sleeping master Workflow.
+// The master's 2-5 minute durable WAIT_JOBS sleep is NOT evidence that
+// independent verification/report jobs stopped. Report real, refreshed D1
+// leases without fabricating a heartbeat or touching encrypted CV data.
+export async function v4IndependentJobRuntime(env,taskKey,generation,{now=Date.now()}={}){
+ if(!safeKey(taskKey)||!Number.isSafeInteger(generation)||generation<0||
+    !env?.HHBA_PNVS_AUTH_DB?.prepare)return null;
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "SELECT COUNT(*) AS outstanding,"+
+  " SUM(CASE WHEN state='LEASED' AND lease_until_ms>? AND updated_at_ms>? THEN 1 ELSE 0 END) AS active,"+
+  " MAX(CASE WHEN state='LEASED' AND lease_until_ms>? AND updated_at_ms>? THEN updated_at_ms ELSE 0 END) AS refreshed_at"+
+  " FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND state IN ('PENDING','LEASED')"
+ ).bind(now,now-150000,now,now-150000,taskKey,generation).first();
+ return {outstanding:Math.max(0,Number(row?.outstanding)||0),
+  active:Math.max(0,Number(row?.active)||0),
+  refreshed_at:Math.max(0,Number(row?.refreshed_at)||0)};
+}
+
 // Affordable, read-only, account-authorized first-look material pickup.
 // Never claim these incomplete dossiers are finished match reports.
 // One D1 lookup + at most two already-encrypted sidecar reads per optional
@@ -31,7 +49,7 @@ export function v4CompactProgress(progress,previousStamp){
 export async function referenceV4MaterialPreview(env,taskKey,generation,{read=readMatchTask}={}){
  if(!safeKey(taskKey)||!Number.isSafeInteger(generation)||generation<0||!env?.HHBA_PNVS_AUTH_DB?.prepare)return [];
  const rows=await env.HHBA_PNVS_AUTH_DB.prepare(
-  "SELECT lane,job_key,revision FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane='reporting' AND state IN ('PENDING','LEASED') ORDER BY created_at_ms,job_key LIMIT 2"
+  "SELECT lane,job_key,revision FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane='reporting' AND state IN ('PENDING','LEASED') ORDER BY attempts DESC,updated_at_ms DESC,job_key LIMIT 2"
  ).bind(taskKey,generation).all();
  if(!rows?.results?.length)return [];
  const current=await read(env,taskKey);
