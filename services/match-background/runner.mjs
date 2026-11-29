@@ -345,16 +345,22 @@ export async function restartRecoveredWorkflowOnAuthorizedStart(db,workflow,id,{
   return true;
  }catch{console.warn('HHBA_MATCH_AUTHORIZED_WORKFLOW_RESUME_DEFERRED');return false;}
 }
-export async function registerWatchdogInstance(db,instance,now=Date.now()){
+export async function registerWatchdogInstance(db,instance,now=Date.now(),lane=null){
  if(!db||! /^[a-f0-9]{64}$/.test(instance))return;
- const registered=await db.prepare('INSERT INTO match_watchdog_instances (instance_id,next_check,expires_at) VALUES (?,?,?) ON CONFLICT(instance_id) DO UPDATE SET expires_at=excluded.expires_at').bind(instance,now,now+24*3600000).run();
+ const stageLane=['verification','reporting','discovery'].includes(lane)?lane:null;
+ // The stage lane is not personal information. A dormant verification/reporting
+ // Workflow has no reliable wake source if its first event was missed.
+ const registered=await db.prepare(
+  'INSERT INTO match_watchdog_instances (instance_id,next_check,expires_at,stage_lane) VALUES (?,?,?,?) '+
+  'ON CONFLICT(instance_id) DO UPDATE SET expires_at=excluded.expires_at,stage_lane=COALESCE(excluded.stage_lane,stage_lane)'
+ ).bind(instance,now,now+24*3600000,stageLane).run();
  if(registered?.success!==true)throw Error('AI_BACKGROUND_WATCHDOG_UNAVAILABLE');
 }
 export async function inspectWatchdogInstances(db,workflow,{now=Date.now(),batch=8}={}){
  if(!db||!workflow)return {checked:0,restarted:0};
  // Fair, due-time pagination. A subsequent cron pass handles remaining rows.
- const result=await db.prepare('SELECT instance_id,expires_at FROM match_watchdog_instances WHERE next_check<=? ORDER BY next_check,instance_id LIMIT ?').bind(now,batch).all();
- let checked=0,restarted=0;
+ const result=await db.prepare('SELECT instance_id,expires_at,stage_lane FROM match_watchdog_instances WHERE next_check<=? ORDER BY next_check,instance_id LIMIT ?').bind(now,batch).all();
+ let checked=0,restarted=0,awakened=0;
  for(const row of result.results||[]){
   const id=row.instance_id;checked++;
   if(!/^[a-f0-9]{64}$/.test(id)){await db.prepare('DELETE FROM match_watchdog_instances WHERE instance_id=?').bind(id).run();continue;}
@@ -367,11 +373,24 @@ export async function inspectWatchdogInstances(db,workflow,{now=Date.now(),batch
    const instance=await workflow.get(id),state=await instance.status();
    if(recoverableInstance(state)){
     if(typeof instance.restart==='function'){await instance.restart();restarted++;}
+   }else if(state?.status==='waiting'&&['verification','reporting'].includes(row.stage_lane)){
+    // All queued/leased claims remain fenced by D1 and session authorization.
+    // This event cannot manufacture a report or start a duplicate model call.
+    // It fixes missed wake events and old 24h initial waitForEvent timeouts.
+    await instance.sendEvent({type:'wake_'+row.stage_lane,payload:{done:false}});
+    awakened++;
    }else if(['complete','terminated','paused'].includes(state?.status)){
     await db.prepare('DELETE FROM match_watchdog_instances WHERE instance_id=?').bind(id).run();continue;
+   }
+   if(['running','waiting','queued'].includes(state?.status)){
+    // 20 reports can take more than one day. Keep only still-existing,
+    // nonterminal Workflow entries enrolled instead of silently dropping
+    // every authorized recovery after the first 24 hours.
+    await db.prepare('UPDATE match_watchdog_instances SET expires_at=? WHERE instance_id=? AND expires_at>?')
+     .bind(now+24*3600000,id,now).run();
    }
   }catch{/* a temporary platform failure must not discard an authorized instance */}
 
  }
- return {checked,restarted};
+ return {checked,restarted,awakened};
 }
