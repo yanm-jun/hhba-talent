@@ -6,7 +6,7 @@ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.
 const client=readFileSync(new URL('../src/services/resumeMatch.ts',import.meta.url),'utf8');
 
 test('read-only job progress uses authenticated candidate session and active generation',()=>{
- assert.ok(route.includes("['/resume','/ocr','/progress'].includes(suffix)"));
+ assert.ok(route.includes("['/resume','/ocr','/progress','/recover-job'].includes(suffix)"));
  const entry=route.indexOf("if(suffix==='/progress'){");
  const end=route.indexOf("if(activeTaskRoute){",entry);
  assert.ok(entry>0&&end>entry);
@@ -23,7 +23,7 @@ test('read-only job progress uses authenticated candidate session and active gen
  assert.ok(route.indexOf('sessionOfBearer(db,request,Date.now())')<entry);
  assert.ok(route.indexOf("candidate?.role!=='candidate'")<entry);
  assert.ok(route.indexOf("request.headers.get('Origin')!==origin")<entry);
- assert.ok(route.includes("suffix==='/progress'&&text.length>4096"));
+ assert.ok(route.includes("(suffix==='/progress'||suffix==='/recover-job')&&text.length>4096"));
 });
 
 test('routine polling omits resume text but recovers via original driver on errors or completion',()=>{
