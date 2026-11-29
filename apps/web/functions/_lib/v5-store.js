@@ -110,8 +110,8 @@ export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  await v5WriteState(env,state);
  const finish=state.status==='COMPLETE'?'COMPLETE':'RUNNING';
  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
-  "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING'"
- ).bind(finish,state.stage,now,claim.task_id,claim.lease,claim.revision).run();
+  "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,lease_owner=NULL,lease_until_ms=0,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING'"
+ ).bind(finish,state.stage,now,now,claim.task_id,claim.lease,claim.revision).run();
  if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
 }
 export async function v5Release(env,claim){
