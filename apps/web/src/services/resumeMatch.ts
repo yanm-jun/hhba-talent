@@ -1,6 +1,6 @@
 // HHBA same-origin Cloudflare AI matching. No provider key in the browser.
 import {getRealAuthToken,realAuthReady} from './realAuth';
-import {verifiedMatchReports} from './verifiedMatchPresentation.mjs';
+import {verifiedMatchReports,readableMatchReports} from './verifiedMatchPresentation.mjs';
 import {createLiveCandidateReception} from './liveCandidateReception.mjs';
 import {extractDocxText} from './docxProfile.mjs';
 import {extractPdfText,PDFResumeError,recognizePdfPages,PDF_PAGE_OCR_MAX_BYTES} from './pdfProfile.mjs';
@@ -584,7 +584,7 @@ export async function submitExtractedResumeText(
     const receivedAt=Date.now(),applyStarted=performance.now();
     addedCandidates=liveCandidates.snapshot(data.progress.jobs);
     // Managed polling and direct SSE must deliver the same validated reports.
-    const reports=verifiedMatchReports(liveCandidates.jobs());
+    const reports=readableMatchReports(liveCandidates.jobs());
     onPartial?.(reports);
     const stamp=data.progress.delivery_stamp;
     if(stamp&&[stamp.version,stamp.phase_started_at,stamp.prepared_at,stamp.candidates,stamp.reports].every(Number.isSafeInteger)){
@@ -610,7 +610,7 @@ export async function submitExtractedResumeText(
      if(completed.jobs.length){
       deliveredJobs=completed.jobs.length;
       addedCandidates+=liveCandidates.snapshot(completed.jobs);
-      onPartial?.(verifiedMatchReports(liveCandidates.jobs()));
+      onPartial?.(readableMatchReports(liveCandidates.jobs()));
       console.info('HHBA_V4_INDEPENDENT_DELTAS_APPLIED',{jobs:deliveredJobs,added_candidates:addedCandidates});
      }
      completedCursor={ms:c.ms,lane:c.lane,key:c.key};
