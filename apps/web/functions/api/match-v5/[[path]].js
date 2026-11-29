@@ -12,7 +12,7 @@ import {redactForModel} from '../../_lib/resume-match-core.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
 import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
- v5Digest,v5Cancel} from '../../_lib/v5-store.js';
+ v5Digest,v5Cancel,v5RebindSession} from '../../_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../../_lib/v5-executor.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store',
@@ -101,6 +101,9 @@ export async function onRequest(context){
    const digest=await v5InputDigest(env,resume,role,city),existing=await v5FindActive(env,owner);
    if(existing){
     if(existing.input_digest!==digest)return fail('V5_OTHER_ACTIVE_TASK',409);
+    const saved=await v5ReadState(env,existing.task_id);
+    if(saved.session_hash!==session.token_hash)
+     await v5RebindSession(env,existing.task_id,owner,session);
     return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing)});
    }
    const state=newV5State(crypto.randomUUID(),resume,role,city);
