@@ -410,3 +410,40 @@ test('cooled-down report attempts do not reserve an idle slot unnecessarily',asy
  assert.ok(await claimV4JobWork(db,taskKey,0,'verification',{now:1103,owner:'verify-2'}),
   'unused second slot is not held hostage by a cooldown');
 });
+
+
+test('report-first claim order still permits one verification and never a third lease',async()=>{
+ const {db,local}=fixture();
+ const rows=Array.from({length:3},(_,i)=>{
+  const u=url+'/reverse-order-'+i;
+  return [u,{...source(),employer_proof_url:u}];
+ });
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows,processedEarlier:[],processedEvidence:[],matches:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000});
+ const report=await claimV4JobWork(db,taskKey,0,'reporting',{now:1100,owner:'report-first'});
+ assert.ok(report);
+ const verify=await claimV4JobWork(db,taskKey,0,'verification',{now:1101,owner:'verify-second'});
+ assert.ok(verify,'a running report must not block the available verification slot');
+ assert.equal(await claimV4JobWork(db,taskKey,0,'verification',{now:1102,owner:'third'}),null);
+ assert.equal(await claimV4JobWork(db,taskKey,0,'reporting',{now:1102,owner:'third-report'}),null);
+ assert.equal(local.prepare("SELECT COUNT(*) n FROM hhba_v4_job_work_queue WHERE state='LEASED' AND lease_until_ms>1102").get().n,2);
+});
+
+test('expired report lease reserves a recoverable slot against additional verification',async()=>{
+ const {db}=fixture();
+ const rows=Array.from({length:3},(_,i)=>{
+  const u=url+'/expired-report-'+i;
+  return [u,{...source(),employer_proof_url:u}];
+ });
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows,processedEarlier:[],processedEvidence:[],matches:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000});
+ const report=await claimV4JobWork(db,taskKey,0,'reporting',{now:1100,leaseMs:15000,owner:'crashed'});
+ assert.ok(report);
+ assert.ok(await claimV4JobWork(db,taskKey,0,'verification',{now:16101,owner:'verify-first'}));
+ assert.equal(await claimV4JobWork(db,taskKey,0,'verification',{now:16102,owner:'verify-second'}),null);
+ const recovered=await claimV4JobWork(db,taskKey,0,'reporting',{now:16103,owner:'report-recovery'});
+ assert.equal(recovered?.job_key,report.job_key);
+ assert.equal(recovered?.attempts,2);
+});
