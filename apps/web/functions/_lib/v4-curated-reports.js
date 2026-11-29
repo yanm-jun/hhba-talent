@@ -204,7 +204,7 @@ export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,complete
  if(referenceCount>=finalTarget)return null;
  // One new wave for each distinct set of researched candidates + accepted
  // results. A model call that produces no new evidence must never hot-loop.
- const signature=JSON.stringify([sourceStopTarget,[...allowed].sort(),referenceCount,completedReports]);
+ const signature=JSON.stringify([[...allowed].sort(),referenceCount,completedReports]);
  if(checkpoint.reference_backfill_signature===signature)return null;
  const nextTarget=Math.max(sourceStopTarget,pairs.length+Math.max(1,finalTarget-referenceCount));
  return {...checkpoint,phase:'research',source_stop_target:nextTarget,
