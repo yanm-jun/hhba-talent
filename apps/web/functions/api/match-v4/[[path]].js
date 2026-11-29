@@ -5,7 +5,7 @@
  */
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {redactForModel} from '../../_lib/resume-match-core.js';
-import {qualifiedReport,completedReferenceReport,v4ReportFirstTask} from '../../_lib/v4-curated-reports.js';
+import {qualifiedReport,completedReferenceReport,v4ReportFirstTask,v4PlanReferenceReplenishment} from '../../_lib/v4-curated-reports.js';
 import {createAiUsageBuffer} from '../../_lib/ai-token-usage.js';
 import {v4PhaseMetricSample,recordV4PhaseOps} from '../../_lib/v4-phase-ops-metrics.js';
 import {v4JobMetricSample,recordV4JobOps} from '../../_lib/v4-job-ops-metrics.js';
@@ -625,6 +625,11 @@ async function pendingManagedView(env,input,generation,body,progress,failure){
  return reply({status:'PENDING',progress:view||null,failure:failure||null,
   ...(deltas?{completed_jobs:deltas}:{}),...(jobRuntime?{job_runtime:jobRuntime}:{})});
 }
+export function v4MasterRescueLane(lane,checkpoint,reportingQueue){
+ // A drained report queue with fewer than twenty matches needs more REAL
+ // vacancies, not another optional JD verification before resuming search.
+ return lane==='verification'&&v4PlanReferenceReplenishment(checkpoint,reportingQueue)?null:lane;
+}
 async function backgroundStep(env,request,waitUntil){
  if(!backgroundEnabled(env,request)||request.method!=='POST')return fail('NOT_FOUND',404);
  if(!matchEnabled(env,request))return fail('MATCH_NOT_ENABLED',503);
@@ -649,8 +654,20 @@ async function backgroundStep(env,request,waitUntil){
     const saved=await readMatchTask(env,taskKey);
     if(saved?.generation===task.generation&&!saved.result&&
        ['verification','reporting'].includes(saved.checkpoint?.phase)){
-     console.info('HHBA_V4_MASTER_DIRECT_REPORT_RECOVERY',JSON.stringify({lane:runtime.recovery_lane}));
-     return executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true,masterFallback:true});
+     let rescueLane=runtime.recovery_lane;
+     if(rescueLane==='verification'){
+      // Do not spend the master's only healthy request transport on optional
+      // JD retries after the first-look report lane has completely drained.
+      // The normal master continuation must persist the next discovery wave;
+      // JD Workers keep their independent original leases.
+      const reportState=await v4IndependentReportingQueue(env,taskKey,task.generation);
+      rescueLane=v4MasterRescueLane(rescueLane,saved.checkpoint,reportState);
+     }
+     if(rescueLane){
+      console.info('HHBA_V4_MASTER_DIRECT_REPORT_RECOVERY',JSON.stringify({lane:rescueLane}));
+      return executeBackgroundJob(env,{ticket,lane:rescueLane,stream:true,masterFallback:true});
+     }
+     console.info('HHBA_V4_MASTER_REFERENCE_REPLENISHMENT_PRIORITY');
     }
    }
   }catch{console.warn('HHBA_V4_MASTER_DIRECT_RECOVERY_DEFERRED');}
