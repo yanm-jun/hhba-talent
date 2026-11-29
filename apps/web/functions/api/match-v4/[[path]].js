@@ -15,7 +15,7 @@ import {v4CheckpointLane,isV4StageLane,stagedV4WorkflowsEnabled,stageWorkflowSig
 import {mergeLiveJobProgress,createV4JobEventJournal} from '../../_lib/v4-job-progress.js';
 import {v4JobWorkQueueEnabled,reconcileV4JobWork,clearV4JobWork} from '../../_lib/v4-job-work-queue.js';
 import {v4JobExecutorEnabled,runIndependentV4Job,mergeIndependentV4Jobs,pendingIndependentV4Work} from '../../_lib/v4-job-executor.js';
-import {completedV4JobDeltas,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
+import {completedV4JobDeltas,referenceV4MaterialPreview,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
 import {v4Provider,v4JobProvider,v4Match,isV4RetryableProviderError} from '../../_lib/simple-match-v4.js';
@@ -568,6 +568,15 @@ async function pendingManagedView(env,input,generation,body,progress,failure){
    deltas=await completedV4JobDeltas(env,input.taskKey,generation,body.job_cursor);
    view=v4CompactProgress(progress,body.progress_stamp);
   }catch{console.warn('HHBA_V4_JOB_DELTA_READ_DEFERRED');}
+  // At most one optional probe every 15 seconds per browser. Reviewed
+  // reference material is delivered before its independent score passes.
+  // It remains explicitly INCOMPLETE and never increases the report count.
+  if(body.material_probe===true){
+   try{
+    const material=await referenceV4MaterialPreview(env,input.taskKey,generation);
+    if(material.length)deltas={...(deltas||{cursor:body.job_cursor||{ms:0,lane:'',key:''},jobs:[],more:false}),materials:material};
+   }catch{console.warn('HHBA_V4_MATERIAL_PREVIEW_DEFERRED');}
+  }
  }
  return reply({status:'PENDING',progress:view||null,failure:failure||null,...(deltas?{completed_jobs:deltas}:{})});
 }
