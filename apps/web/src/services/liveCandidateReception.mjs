@@ -11,8 +11,16 @@ function candidateKey(raw){
 }
 const closed=j=>!!(j?.excluded_closed||j?.excluded_board||j?.availability_status==='CLOSED_LISTED');
 const identity=j=>JSON.stringify([j?.company,j?.title,j?.location]);
-const rank=j=>j?.report_status==='COMPLETE'&&j?.research_detail?5:Number.isInteger(j?.match_score)?4:j?.jd_source_status==='VERIFIED_JD'&&j?.evidence_excerpt?3:j?.reference_jd_kind==='AI_GENERATED_REFERENCE'&&j?.reference_jd?2:j?.jd_research?.facts?.length?1:0;
-const prefer=(previous,next)=>!previous||identity(previous)!==identity(next)||rank(next)>=rank(previous)?next:previous;
+const rank=j=>j?.report_status==='COMPLETE'&&j?.research_detail||j?.reference_report?.report_status==='COMPLETE'&&j?.reference_report?.research_detail?5:Number.isInteger(j?.match_score)?4:j?.jd_source_status==='VERIFIED_JD'&&j?.evidence_excerpt?3:j?.reference_jd_kind==='AI_GENERATED_REFERENCE'&&j?.reference_jd?2:j?.jd_research?.facts?.length?1:0;
+const prefer=(previous,next)=>{
+ if(!previous||identity(previous)!==identity(next))return next;
+ const preferred=rank(next)>=rank(previous)?next:previous;
+ const secondary=preferred===next?previous:next;
+ // Reports are immutable user-visible evidence: an independently refreshed
+ // candidate/JD snapshot cannot erase an already delivered first-look report.
+ return {...preferred,...(preferred.reference_report||secondary.reference_report?
+  {reference_report:preferred.reference_report||secondary.reference_report}:{})};
+};
 function preview(event){
  const j=event?.candidate;
  if(!j||j.evidence_status!=='RESEARCH_PENDING'||j.match_score!==null||
