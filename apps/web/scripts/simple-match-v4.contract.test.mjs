@@ -1458,3 +1458,19 @@ test('a formal report cannot claim the same requirement both supported and missi
  ]};
  assert.ok(validateCuratedReport(value,cv,req).errors.includes('comparison_conflicting_status'));
 });
+
+
+test('malformed model score and reference fields never crash formal match presentation outside React error boundary',async()=>{
+ const {isVerifiedMatchReport,verifiedMatchReports}=await import('../src/services/verifiedMatchPresentation.mjs');
+ const malformed={official_url:'https://careers.example.test/job',company:'测试企业',title:'顾问',
+  source_type:'站外官方招聘',curated_suitable:true,reference_vacancy_verified:true,
+  jd_source_status:'MISSING',reference_jd_kind:'AI_GENERATED_REFERENCE',
+  evidence_score_status:'AI_REFERENCE_JD_SCORED',match_score:87,
+  report_status:'COMPLETE',reference_jd:{malformed:'object'},reference_jd_basis:['not a string'],
+  research_detail:{score_explanation:{bad:'object'},comparisons:[null]}};
+ assert.doesNotThrow(()=>isVerifiedMatchReport(malformed));
+ assert.equal(isVerifiedMatchReport(malformed),false);
+ assert.deepEqual(verifiedMatchReports([malformed,null,{}]),[]);
+ assert.equal(isVerifiedMatchReport({...malformed,reference_jd:'参考详情',
+  reference_jd_basis:'岗位方向参考',research_detail:{score_explanation:'简历证据分析',comparisons:[]}}),true);
+});
