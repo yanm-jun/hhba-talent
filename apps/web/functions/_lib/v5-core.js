@@ -8,7 +8,9 @@ export function jobUrl(input){
   const u=new URL(plain(input,1800));
   if(u.protocol!=='https:'||u.username||u.password||board.test(u.hostname)||u.hostname.endsWith('.linkedin.com')||
    u.hostname.endsWith('.indeed.com')||u.hostname.endsWith('.zhipin.com'))return null;
-  if(!u.hostname.includes('.')||!u.pathname)return null;
+  if(!u.hostname.includes('.')||!u.pathname||
+   /^(?:localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/i.test(u.hostname)||
+   /\.(?:local|internal|test)$/.test(u.hostname)||/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))return null;
   for(const k of [...u.searchParams.keys()])if(/^utm_|^(?:fbclid|gclid|ref|tracking)$/i.test(k))u.searchParams.delete(k);
   u.hash='';return u.toString();
  }catch{return null;}
