@@ -92,6 +92,15 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   // checkpoint on each idle Workflow pass.
   const progress=await readMatchProgress(env,taskKey).catch(()=>null);
   if(progress?.generation===generation&&progress.status==='COMPLETE')return {status:'FINISHED'};
+  const now=Date.now();
+  // EMPTY must mean genuinely no queued work, not 'all workers busy' or
+  // 'a cooled-down retry'. The lane Workflow can then wait for a new queue
+  // wake event instead of burning 400 empty steps and reporting fake progress.
+  const queued=await db.prepare(
+   "SELECT COUNT(*) AS pending, SUM(CASE WHEN lease_until_ms<=? THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN state='LEASED' AND lease_until_ms>? THEN 1 ELSE 0 END) AS active FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND state IN ('PENDING','LEASED')"
+  ).bind(now,now,taskKey,generation).first();
+  if(Number(queued?.pending)>0)return {status:'RETRY',
+   error:Number(queued?.due)>0&&Number(queued?.active)<2?'AI_JOB_CLAIM_UNAVAILABLE':'AI_JOB_LEASE_WAIT'};
   return {status:'EMPTY'};
  }
  let heartbeat=null,leaseLost=false,done=false,retryError=null;
