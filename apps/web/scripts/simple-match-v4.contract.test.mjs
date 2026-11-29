@@ -1476,3 +1476,47 @@ test('malformed model score and reference fields never crash formal match presen
  assert.equal(isVerifiedMatchReport({...malformed,reference_jd:'参考详情',
   reference_jd_basis:'岗位方向参考',research_detail:{score_explanation:'简历证据分析',comparisons:[]}}),true);
 });
+
+
+test('20-job experience-first report delivers one honest readable reference in one model call',async()=>{
+ const {applyExperienceFirstReport}=await import('../functions/_lib/simple-match-v4.js');
+ const cv='负责汽车经销商渠道运营和门店销售流程管理。负责销售人员培训和运营数据分析。';
+ const ref='参考职责：渠道运营和经销商业务流程管理。参考能力：门店培训和销售数据分析。';
+ const raw={reference_jd:ref,reference_basis:'依据岗位名称和求职方向推导，企业实际要求未确认。',
+  suitable:true,score:88,reason:'简历中的门店和渠道经验与该方向相关。',
+  resume_quote:'汽车经销商渠道运营',jd_quote:'渠道运营和经销商业务流程管理',
+  comparisons:[{status:'supported',resume_quote:'汽车经销商渠道运营',jd_quote:'渠道运营和经销商业务流程管理',analysis:'有渠道运营经验，可迁移到相似岗位。'}],
+  strengths:'有渠道经验和门店培训经验',risks:'对具体企业系统尚无证据',optimization_advice:'突出销售数据分析案例'};
+ const candidate={company:'其他汽车企业',title:'区域渠道运营',location:'上海',official_url:url,source_type:'站外招聘职位'};
+ const result=applyExperienceFirstReport(candidate,cv,raw);
+ assert.equal(result.report_status,'COMPLETE');
+ assert.equal(result.match_score,88);
+ assert.equal(result.reference_jd_kind,'AI_GENERATED_REFERENCE');
+ assert.equal(result.reference_vacancy_verified,false);
+ assert.match(result.reference_jd_basis,/未确认企业实际 JD/);
+ assert.equal(result.research_detail.comparisons.length,1);
+ const forged=applyExperienceFirstReport(candidate,cv,{...raw,resume_quote:'捏造的十年外企高管经历'});
+ assert.equal(forged.report_status,'UNAVAILABLE');
+ assert.equal(forged.match_score,null,'unverified CV assertions must never be assigned a score');
+ const unsupported=applyExperienceFirstReport(candidate,cv,{...raw,comparisons:[]});
+ assert.equal(unsupported.report_status,'UNAVAILABLE','a bare score without any experience comparison is not a delivered report');
+});
+test('20-job reference phase uses one direct experience match, not employer JD completeness research',async()=>{
+ let calls=0,payload=null;
+ const cv='负责汽车经销商渠道运营和门店销售流程管理。负责销售人员培训和运营数据分析。';
+ const answer={reference_jd:'岗位参考方向包括渠道运营、门店销售管理和团队培训。',reference_basis:'仅依据职位方向推断',
+  suitable:true,score:86,reason:'简历真实包含门店渠道运营和培训经历',
+  resume_quote:'汽车经销商渠道运营',jd_quote:'渠道运营',
+  comparisons:[{status:'supported',jd_quote:'渠道运营',resume_quote:'汽车经销商渠道运营',analysis:'具备直接相关经验'}],
+  strengths:'渠道销售管理经验',risks:'企业具体学历要求未核实',optimization_advice:'写清区域管理成果'};
+ const result=await v4Match(async(_url,opts)=>{calls++;payload=JSON.parse(opts.body);
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(answer)}]}]});
+ },provider,cv,'区域督导',{curated:true,env:{HHBA_MATCH_V4_READY:'1'},
+  checkpoint:{phase:'reference',search_mode:'source_pool',source_stop_target:20,final_target:20,round:1,
+   rows:[[url,{company:'其他汽车企业',title:'区域渠道运营',location:'上海'}]],matches:[]},stepMode:true});
+ assert.equal(calls,1,'one focused model call is enough for the first genuine reference');
+ assert.equal(result.checkpoint.matches[0].report_status,'COMPLETE');
+ assert.equal(result.checkpoint.matches[0].match_score,86);
+ assert.ok(!payload.tools?.some(x=>x.type==='web_search'),'first match must not burn extra web-research calls');
+ assert.match(payload.instructions,/个人经历与岗位方向匹配报告/);
+});
