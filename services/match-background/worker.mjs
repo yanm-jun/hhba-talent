@@ -1,10 +1,12 @@
 import {WorkflowEntrypoint} from 'cloudflare:workers';
 import {driveV5Background} from './runner-v5.mjs';
+import {driveMatchGuardian} from './guardian.mjs';
 import {driveBackgroundMatch,scheduleWorkflowInstance,registerWatchdogInstance,inspectWatchdogInstances,restartRecoveredWorkflowOnAuthorizedStart} from './runner.mjs';
 import {STAGE_LANES,validStageLane,stageWorkflowId,startStageWorkflows,sendStageEvent} from './stages.mjs';
 const hex64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export class MatchBackgroundWorkflow extends WorkflowEntrypoint{
  async run(event,step){
+  if(event.payload?.mode==='guardian')return driveMatchGuardian(step,this.env,{cycle:Number.isSafeInteger(event.payload?.cycle)?event.payload.cycle:0});
   if(!hex64(event.payload?.ticket))return {status:'INVALID_TICKET'};
   if(event.payload?.mode==='v5'){
    const payload=event.payload,cycle=Number.isSafeInteger(payload.cycle)?payload.cycle:0;
@@ -73,7 +75,7 @@ export default {async scheduled(event,env){
   if(!env.MATCH_REGISTRY)return Response.json({ok:false},{status:503});
   let body;try{body=await request.json();}catch{return new Response('Invalid',{status:400});}
   if(!hex64(body.instance))return new Response('Invalid',{status:400});
-  if(body.staged===true){for(const lane of STAGE_LANES)await registerWatchdogInstance(env.MATCH_REGISTRY,await stageWorkflowId(body.instance,lane));}
+  if(body.staged===true){for(const lane of STAGE_LANES)await registerWatchdogInstance(env.MATCH_REGISTRY,await stageWorkflowId(body.instance,lane),Date.now(),lane);}
   else await registerWatchdogInstance(env.MATCH_REGISTRY,body.instance);
   return Response.json({ok:true});
  }
