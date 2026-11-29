@@ -73,12 +73,12 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  const search=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
  assert.equal(search.status,'CONTINUE');assert.equal(search.stage,'REPORT');
  assert.equal(search.candidates_found,1);
- const score=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const score=await v5Execute(env,id,{owner,fetcher:provider.fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
  assert.equal(score.status,'CONTINUE');assert.equal(score.qualified_reports,1);
  const result=await v5Progress(env,id,owner);
  assert.equal(result.qualified_reports,1);
  assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
- assert.equal(result.reports[0].source_status,'NOT_VERIFIED');
+ assert.equal(result.reports[0].source_status,'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
  assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
  assert.equal(provider.requests.length,3);
  assert.equal(provider.requests[0].tool_choice,'none');
