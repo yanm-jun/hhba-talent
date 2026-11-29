@@ -1429,7 +1429,7 @@ test('new V4 research counts 20 concrete jobs rather than search snippets; older
  assert.match(source,/search_source_count:observedSearchSources.size/);
  assert.match(source,/已找到20个具体岗位候选/);
  assert.match(source,/if\(sourceStopReached\(\)\)/);
- assert.match(source,/const needsReview=!sourceStopReached\(\)/);
+ assert.match(source,/const needsReview=\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\)/);
  assert.match(source,/can_continue:allowContinue&&!sourceStopReached\(\)/);
  assert.match(source,/生成最多'\+finalTarget\+'份详细报告/);
  assert.match(source,/final.length<finalTarget/);
