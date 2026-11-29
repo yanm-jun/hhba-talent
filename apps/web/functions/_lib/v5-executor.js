@@ -1,0 +1,71 @@
+// HHBA V5 deterministic single-step backend. A durable Workflow invokes this
+// endpoint repeatedly; no browser session or JD verifier owns a child queue.
+import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
+import {discoveryPrompt,reportPrompt,v5Call} from './v5-provider.js';
+import {v5Acquire,v5Commit,v5ReadState,v5Release,v5TaskRow} from './v5-store.js';
+const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
+const projectedNext=state=>state.candidates.find(eligibleJob)||null;
+export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
+ const task=await v5TaskRow(env,id,owner);
+ if(task.state!=='RUNNING')return {status:task.state};
+ const claim=await v5Acquire(env,id,owner);
+ if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
+ let committed=false;
+ try{
+  const state=await v5ReadState(env,id),now=Date.now();
+  if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.reports.length};
+  if(state.session_hash){
+   const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+    'SELECT revoked_at,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
+   ).bind(state.session_hash).first();
+   if(!row||row.revoked_at||row.expires_at<=now||row.phone!==state.session_phone)
+    return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+  }
+  if(state.next_step_after&&state.next_step_after>now)return {
+   status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
+  if(state.reports.length>=V5_TARGET){
+   state.status='COMPLETE';state.stage='COMPLETE';
+  }else{
+   const next=projectedNext(state);
+   if(next){
+    state.stage='REPORT';
+    const output=await v5Call(env,reportPrompt(state,next),'reference-report',{fetcher});
+    const assessment=acceptsReport(output.json,state.resume,next);
+    putReport(state,next.id,assessment);
+    state.last_event={kind:assessment.kind==='ACCEPT'?'REPORT_READY':
+      assessment.kind==='DECLINE'?'ROLE_DECLINED':'EVIDENCE_RETRY',
+      at:Date.now(),position:next.id,reason:assessment.kind==='INVALID'?assessment.reason:undefined};
+    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+   }else{
+    state.stage='SEARCH';
+    const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
+    const {added}=addResearchBatch(state,output.json.jobs);
+    state.search_context=typeof output.json.research_summary==='string'?output.json.research_summary.slice(0,1600):'';
+    state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
+    // No total research-round limit. Repeated empty search results receive
+    // durable idle spacing to protect the user's paid tokens, not a terminal
+    // 20-candidate cutoff or a restriction on the AI model's research.
+    state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
+    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+   }
+  }
+  await v5Commit(env,claim,state);
+  committed=true;
+  return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
+   qualified_reports:state.reports.length,candidates_found:state.candidates.length,
+   next_step_after:state.next_step_after||0};
+ }catch(e){
+  console.warn('HHBA_V5_STEP',JSON.stringify({error:sanitizeCode(e)}));
+  return {status:'RETRY',error:sanitizeCode(e),retry_after:45};
+ }finally{if(!committed)await v5Release(env,claim).catch(()=>{});}
+}
+export async function v5Progress(env,id,owner){
+ const row=await v5TaskRow(env,id,owner);
+ if(row.state==='CANCELLED')return {id,status:'CANCELLED',qualified_reports:0};
+ const state=await v5ReadState(env,id);
+ const snapshot=publicSnapshot(state);
+ return {...snapshot,status:row.state==='COMPLETE'?'COMPLETE':snapshot.status,
+  next_step_after:state.next_step_after||0};
+}
