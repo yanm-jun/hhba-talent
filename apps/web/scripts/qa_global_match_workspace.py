@@ -187,6 +187,57 @@ def material_preview_view(browser,viewport):
     print('HHBA_MATERIAL_MILESTONE_BROWSER_PASS',json.dumps({'viewport':viewport}))
     page.close()
 
+def premium_research_flow(browser,viewport):
+    page=browser.new_page(viewport=viewport)
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.goto('http://127.0.0.1:4173/scripts/qa-global-match-workspace.html')
+    page.evaluate('window.qaShowResearchHero()')
+    pane=page.get_by_test_id('qa-premium-research')
+    expect(pane.get_by_text('好机会，值得深入寻找。')).to_be_visible(timeout=15000)
+    expect(pane.locator('.hhba-rf-orb')).to_have_count(1)
+    expect(pane.get_by_text('已接收',exact=False)).to_be_visible()
+    expect(pane.locator('.hhba-rf-live-facts')).to_contain_text('426')
+    expect(pane.locator('.hhba-rf-summary strong')).to_contain_text('00')
+    pane.get_by_text('查看研究记录').click()
+    receipt=pane.locator('[data-hhba-research-record]')
+    expect(receipt).to_contain_text('公开检索来源：')
+    expect(receipt).to_contain_text('426')
+    expect(receipt).to_contain_text('第 1 轮')
+    assert not errors,errors
+    print('HHBA_PREMIUM_RESEARCH_BROWSER_PASS',json.dumps({'viewport':viewport}))
+    page.close()
+
+def premium_completed_reports(browser,viewport):
+    page=browser.new_page(viewport=viewport)
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.goto('http://127.0.0.1:4173/scripts/qa-global-match-workspace.html')
+    page.evaluate('window.qaShowPremiumReports()')
+    pane=page.get_by_test_id('qa-premium-reports')
+    expect(pane.get_by_text('你的职业研究报告，已完成。')).to_be_visible(timeout=15000)
+    expect(pane.locator('.hhba-rf-report')).to_have_count(1)
+    expect(pane.get_by_text('首份区域管理报告')).to_be_visible()
+    pane.get_by_role('button',name='下一份报告').click()
+    expect(pane.get_by_text('第二份岗位研究')).to_be_visible()
+    pane.get_by_role('button',name='上一份报告').click()
+    expect(pane.get_by_text('首份区域管理报告')).to_be_visible()
+    disclosure=pane.locator('.hhba-rf-accordion summary').first
+    disclosure.click()
+    expect(pane.get_by_text('有区域门店管理经验')).to_be_visible()
+    # A horizontal gesture is a report navigation, never a scroll hijack.
+    page.evaluate("""() => {
+      const card=document.querySelector('[data-testid="qa-premium-reports"] [data-hhba-swipe-report]');
+      const begin=new Touch({identifier:1,target:card,clientX:290,clientY:350});
+      const end=new Touch({identifier:1,target:card,clientX:90,clientY:353});
+      card.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,changedTouches:[begin],touches:[begin]}));
+      card.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[end],touches:[]}));
+    }""")
+    expect(pane.get_by_text('第二份岗位研究')).to_be_visible()
+    assert not errors,errors
+    print('HHBA_PREMIUM_REPORTS_BROWSER_PASS',json.dumps({'viewport':viewport}))
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
     prestart_failure(browser)
@@ -194,6 +245,10 @@ with sync_playwright() as p:
     malformed_report_view(browser,{'width':390,'height':844})
     material_preview_view(browser,{'width':1440,'height':900})
     material_preview_view(browser,{'width':390,'height':844})
+    premium_research_flow(browser,{'width':1440,'height':900})
+    premium_research_flow(browser,{'width':390,'height':844})
+    premium_completed_reports(browser,{'width':1440,'height':900})
+    premium_completed_reports(browser,{'width':390,'height':844})
     duplicate_resume_choice(browser,{'width':1440,'height':900})
     duplicate_resume_choice(browser,{'width':390,'height':844})
     exercise(browser,{'width':1440,'height':900})
