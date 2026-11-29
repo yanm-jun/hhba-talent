@@ -94,7 +94,8 @@ function Harness(){
   {isMatchWorkspaceRoute(route)?<main><MatchWorkspaceSlot/></main>:<main data-testid="current-route">{route}</main>}
   {showMalformed&&<section data-testid="qa-malformed-report">
    <ReportFirstMatchExperience profile={malformedProfile} jobs={[malformedCompleteJob,malformedIncompleteJob]}
-    officialJobs={[]} pending={true} progressStage="researching"/>
+    officialJobs={[]} pending={true} progressStage="researching"
+    execution={{state:"recovering",worker_seen_at:Date.now()-180000,last_result_at:Date.now()-360000,phase_started_at:Date.now()-360000}}/>
   </section>}
  </MatchWorkspaceHost>;
 }
