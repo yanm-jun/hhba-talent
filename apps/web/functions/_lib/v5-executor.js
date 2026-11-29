@@ -2,7 +2,7 @@
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
 import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {sessionValid} from './real-auth.js';
-import {discoveryPrompt,reportPrompt,v5Call} from './v5-provider.js';
+import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5TaskRow} from './v5-store.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 const projectedNext=state=>state.candidates.find(eligibleJob)||null;
@@ -26,6 +26,18 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
    status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
   if(state.reports.length>=V5_TARGET){
    state.status='COMPLETE';state.stage='COMPLETE';
+  }else if(!state.search_profile){
+   // The public web-search tool never receives the raw applicant CV.
+   const output=await v5Call(env,profilePrompt(state),'resume-profile',{fetcher});
+   const profile=output.json,summary=typeof profile?.career_summary==='string'?profile.career_summary.trim():'';
+   if(summary.length<12||summary.length>1600)throw Object.assign(Error('AI_V5_PROFILE_INVALID'),{code:'AI_V5_PROFILE_INVALID'});
+   const onlyStrings=xs=>Array.isArray(xs)?xs.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.slice(0,180)):[]; 
+   state.search_profile={career_summary:summary,role_directions:onlyStrings(profile.role_directions),
+    skills:onlyStrings(profile.skills),industry_experience:onlyStrings(profile.industry_experience)};
+   state.stage='SEARCH';
+   state.last_event={kind:'PROFILE_READY',at:Date.now()};
+   state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+    output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
   }else{
    const next=projectedNext(state);
    if(next){
