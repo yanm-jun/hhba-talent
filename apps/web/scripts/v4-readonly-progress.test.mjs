@@ -67,9 +67,21 @@ test('master Workflow rescues only genuinely abandoned original job work, never 
  assert.ok(master.includes('!saved.result'),'completed tasks may not be re-executed');
  assert.ok(master.includes('executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true,masterFallback:true})'));
  const job=route.slice(route.indexOf('async function executeBackgroundJob('),start);
- assert.ok(job.includes("['DONE','CONTINUE','RETRY','EMPTY','STALE','FINISHED'].includes(result.status)"));
- assert.ok(job.includes("body:{status:'CONTINUE',waiting_for_jobs:true}"),
-  'main Workflow must keep waiting while the original job results become visible');
+ assert.ok(job.includes('v4MasterFallbackControl(result.status)'));
+ assert.ok(job.includes('if(control)return {ok:true,body:control}'),
+  'main Workflow passes the control frame through without fabricating model progress');
  const progress=route.slice(route.indexOf("if(suffix==='/progress'){"),route.indexOf('if(activeTaskRoute){'));
  assert.ok(!progress.includes('executeBackgroundJob('),'progress polling stays strictly readonly');
+});
+
+
+test('successful master rescue immediately continues to the next due report while failed work rests',async()=>{
+ const {v4MasterFallbackControl}=await import('../functions/api/match-v4/[[path]].js');
+ for(const status of ['DONE','CONTINUE','STALE'])
+  assert.deepEqual(v4MasterFallbackControl(status),{status:'CONTINUE'},
+   'processed jobs must not impose another five-minute sleep before the next candidate');
+ for(const status of ['RETRY','EMPTY','FINISHED','DISABLED'])
+  assert.deepEqual(v4MasterFallbackControl(status),{status:'CONTINUE',waiting_for_jobs:true},
+   'genuinely failing/idle jobs must not hot-loop paid provider calls');
+ assert.equal(v4MasterFallbackControl('UNRECOGNIZED'),null);
 });
