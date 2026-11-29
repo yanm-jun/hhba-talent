@@ -1,6 +1,7 @@
 // HHBA V5 deterministic single-step backend. A durable Workflow invokes this
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
 import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
+import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5TaskRow} from './v5-store.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
@@ -16,9 +17,9 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
   if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.reports.length};
   if(state.session_hash){
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
-    'SELECT revoked_at,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
+    'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
    ).bind(state.session_hash).first();
-   if(!row||row.revoked_at||row.expires_at<=now||row.phone!==state.session_phone)
+   if(!sessionValid(row,now)||row.phone!==state.session_phone)
     return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
   }
   if(state.next_step_after&&state.next_step_after>now)return {
