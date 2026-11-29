@@ -506,7 +506,9 @@ export async function submitExtractedResumeText(
   const route=readOnly?'/progress':'/resume';
   // Throttle the optional *read-only* material probe separately from normal
   // completion deltas. This does not initiate model calls or alter research.
-  const materialProbe=!!opts.managed_task&&Date.now()-lastMaterialProbeAt>=15000;
+  const hasFirstMaterial=liveCandidates.jobs().some(job=>job?.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+   typeof job.reference_jd==='string'&&job.reference_jd.trim().length>0);
+  const materialProbe=!!opts.managed_task&&!hasFirstMaterial&&Date.now()-lastMaterialProbeAt>=15000;
   if(materialProbe)lastMaterialProbeAt=Date.now();
   const requestBody=readOnly?
    {task_id:task?.id,generation:opts.research_generation??0,job_delta:true,
