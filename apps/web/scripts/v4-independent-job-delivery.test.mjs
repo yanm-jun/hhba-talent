@@ -255,3 +255,48 @@ test('browser recovery is separate from progress, uses authenticated original ta
  assert.ok(client.includes("EFFECTIVE_API+'/recover-job'"));
  assert.ok(client.includes('!recoveryInFlight&&Date.now()-lastRecoveryAt>=60000'));
 });
+
+
+test('reporting can run out after five candidates while verification continues, and matching safely resumes discovery',async()=>{
+ const {v4IndependentReportingQueue}=await import('../functions/_lib/v4-job-executor.js');
+ const {v4PlanReferenceReplenishment}=await import('../functions/_lib/v4-curated-reports.js');
+ const {db,sqlite,env}=fixture();
+ env.HHBA_V4_JOB_EXECUTOR_ENABLED='1';
+ env.HHBA_V4_JOB_QUEUE_ENABLED='1';
+ const rows=[1,2,3,4,5].map(i=>[url(i),candidate(i)]);
+ const references=[1,2,3].map(i=>({
+  research_candidate_url:url(i),official_url:url(i),company:'匿名测试公司',title:'区域督导'+i,location:'深圳',
+  source_type:'站外招聘职位',reference_jd_kind:'AI_GENERATED_REFERENCE',
+  reference_jd:'岗位方向：区域销售管理',reference_jd_basis:'未核实企业JD，仅供职业方向参考',
+  match_score:80+i,curated_suitable:true,report_status:'COMPLETE',
+  research_detail:{score_explanation:'简历有区域督导经验',comparisons:[{analysis:'经历相关'}]}}));
+ const cp={phase:'verification',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows,matches:references,processedEarlier:[],processedEvidence:[]};
+ await reconcileV4JobWork(db,taskKey,3,cp,{now:1000});
+ sqlite.prepare("UPDATE hhba_v4_job_work_queue SET state='COMPLETED' WHERE lane='reporting'").run();
+ const pending=await v4IndependentReportingQueue(env,taskKey,3);
+ assert.deepEqual(pending,{pendingReports:0,completedReports:5});
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM hhba_v4_job_work_queue WHERE lane='verification' AND state='PENDING'").get().n,5);
+ const backfill=v4PlanReferenceReplenishment(cp,pending);
+ assert.ok(backfill,'do not wait for independent official-JD verification to unblock new resume matches');
+ assert.equal(backfill.phase,'research');
+ assert.equal(backfill.source_stop_target,22,'replace unsuitable candidates while preserving the 20-report goal');
+ assert.deepEqual(backfill.priorState.matches,references,'prior valid AI reports are carried into the next discovery wave');
+ assert.equal(backfill.rows.length,5);
+ assert.equal(v4PlanReferenceReplenishment({...backfill,phase:'verification'},pending),null,
+  'without new evidence an unchanged second wave must not spin/duplicate AI calls');
+ assert.equal(v4PlanReferenceReplenishment({...cp,matches:[...references,...[4,5].map(i=>({...references[0],official_url:url(i),research_candidate_url:url(i)}))]}, {pendingReports:1,completedReports:4}),null,
+  'still-pending report work must finish before deciding to backfill');
+ const old={...cp,source_stop_target:30,final_target:30};
+ assert.equal(v4PlanReferenceReplenishment(old,pending),null,
+  'previous 30-report tasks must preserve their original contract');
+ assert.equal(v4PlanReferenceReplenishment(cp,{pendingReports:0,completedReports:0}),null,
+  'never backfill before an independently processed first report');
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ const matcher=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
+ assert.match(route,/researchEnv\.__v4IndependentReportingQueue=await v4IndependentReportingQueue\(env,input\.taskKey,input\.generation\|\|0\)/);
+ assert.ok(matcher.indexOf('v4PlanReferenceReplenishment(checkpoint,env.__v4IndependentReportingQueue)')<
+  matcher.indexOf("if(independentExecutor&&!pipelineChild&&checkpoint&&['verification','reporting'].includes(checkpoint.phase)&&env.__v4IndependentPending>0)"),
+  'reference candidate replenishment must run before the optional JD lane wait');
+ sqlite.close();
+});
