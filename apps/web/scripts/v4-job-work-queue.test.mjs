@@ -361,3 +361,52 @@ test('report-first and official report cannot overwrite each other after global 
  assert.ok(formal);
  assert.notEqual(formal.job_key,reference.job_key);
 });
+
+
+test('first report uses an existing lease slot even while verification has many candidates',async()=>{
+ const {db,local}=fixture();
+ const rows=Array.from({length:5},(_,i)=>{
+  const u=url+'/first-report-'+i;
+  return [u,{...source(),employer_proof_url:u}];
+ });
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows,processedEarlier:[],processedEvidence:[],matches:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000});
+ assert.equal(local.prepare("SELECT COUNT(*) n FROM hhba_v4_job_work_queue WHERE lane='reporting'").get().n,5);
+ const verification=await claimV4JobWork(db,taskKey,0,'verification',{now:1100,owner:'verify-1'});
+ assert.ok(verification);
+ assert.equal(await claimV4JobWork(db,taskKey,0,'verification',{now:1101,owner:'verify-2'}),null,
+  'verification cannot occupy the only remaining slot while a first report is due');
+ const report=await claimV4JobWork(db,taskKey,0,'reporting',{now:1102,owner:'reference-1'});
+ assert.ok(report,'the existing second slot is available for a reference dossier');
+ assert.equal(await claimV4JobWork(db,taskKey,0,'reporting',{now:1103,owner:'reference-2'}),null,
+  'total concurrent work is still limited to the original two leases');
+ assert.equal(local.prepare("SELECT COUNT(*) n FROM hhba_v4_job_work_queue WHERE state='LEASED' AND lease_until_ms>1103").get().n,2);
+ assert.equal(await finishV4JobWork(db,report,{now:1110}),true);
+ assert.ok(await claimV4JobWork(db,taskKey,0,'reporting',{now:1111,owner:'reference-2'}),
+  'the next report can continue even as verification is still active');
+});
+test('cooled-down report attempts do not reserve an idle slot unnecessarily',async()=>{
+ const {db,local}=fixture();
+ const u=url+'/cooled-down';
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[u,{...source(),employer_proof_url:u}]],processedEarlier:[],processedEvidence:[],matches:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000});
+ const report=await claimV4JobWork(db,taskKey,0,'reporting',{now:1100,owner:'reference-1'});
+ assert.ok(report);
+ assert.equal(await finishV4JobWork(db,report,{now:1101,completed:false,error:'AI_REPORT_NOT_READY'}),true);
+ const first=await claimV4JobWork(db,taskKey,0,'verification',{now:1102,owner:'verify-1'});
+ assert.ok(first);
+ assert.equal(local.prepare("SELECT COUNT(*) n FROM hhba_v4_job_work_queue WHERE state='PENDING' AND lane='reporting' AND lease_until_ms>1102").get().n,1);
+ // No report is eligible during the persisted cooldown; use spare resources.
+ const otherUrl=url+'/other';
+ const second={...cp,rows:[...cp.rows,[otherUrl,{...source(),employer_proof_url:otherUrl}]]};
+ // A second checkpoint revision could re-open reporting work; deliberately
+ // insert only a verification row to exercise cooldown slot accounting.
+ const {sha256Hex}=await import('../functions/_lib/real-auth.js');
+ const key=await sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+otherUrl);
+ const rev=await sha256Hex('HHBA_V4_JOB_REV:'+candidateRevision(second.rows[1][1]));
+ local.prepare("INSERT INTO hhba_v4_job_work_queue(task_key,generation,lane,job_key,revision,state,lease_owner,lease_until_ms,attempts,created_at_ms,updated_at_ms) VALUES(?,0,'verification',?,?,'PENDING',NULL,0,0,1000,1000)").run(taskKey,key,rev);
+ assert.ok(await claimV4JobWork(db,taskKey,0,'verification',{now:1103,owner:'verify-2'}),
+  'unused second slot is not held hostage by a cooldown');
+});
