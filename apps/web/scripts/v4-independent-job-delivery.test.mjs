@@ -223,3 +223,35 @@ test('authenticated CV-free /progress probes actually reach material and runtime
  assert.match(client,/independent_worker_seen_at:lastIndependentSeenAt/);
  assert.match(view,/const lastRealHeartbeat=Math\.max\(execution\?\.worker_seen_at\|\|0,independentSeenAt\)/);
 });
+
+
+test('same-origin recovery requires due work and no live or recently refreshed leases',async()=>{
+ const {db,sqlite,env}=fixture();
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[url(1),candidate(1)]],matches:[],processedEarlier:[],processedEvidence:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000});
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,0,{now:2000})).recovery_lane,null);
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,0,{now:122000})).recovery_lane,'reporting');
+ const report=await claimV4JobWork(db,taskKey,0,'reporting',{now:122000,leaseMs:300000,owner:'original-worker'});
+ assert.ok(report);
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,0,{now:300000})).recovery_lane,null,
+  'stale heartbeat is not permission to steal an unexpired lease');
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,0,{now:422001})).recovery_lane,'reporting');
+ const recovered=await claimV4JobWork(db,taskKey,0,'reporting',{now:422001,owner:'browser-recovery'});
+ assert.ok(recovered);
+ assert.equal(recovered.job_key,report.job_key);
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,0,{now:422002})).recovery_lane,null);
+ assert.equal((await v4IndependentJobRuntime(env,taskKey,1,{now:500000})).recovery_lane,null);
+ sqlite.close();
+});
+test('browser recovery is separate from progress, uses authenticated original task and existing job executor',()=>{
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ const client=readFileSync(new URL('../src/services/resumeMatch.ts',import.meta.url),'utf8');
+ const recovery=route.slice(route.indexOf("if(suffix==='/recover-job'){"),route.indexOf("if(suffix==='/progress'){"));
+ assert.ok(recovery.includes('assertSessionTaskActive(env,session,body.task_id,body.generation)'));
+ assert.ok(recovery.includes("view.status!=='PENDING'"));
+ assert.ok(recovery.includes('if(!runtime?.recovery_lane)'));
+ assert.ok(recovery.includes('executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true})'));
+ assert.ok(client.includes("EFFECTIVE_API+'/recover-job'"));
+ assert.ok(client.includes('!recoveryInFlight&&Date.now()-lastRecoveryAt>=60000'));
+});
