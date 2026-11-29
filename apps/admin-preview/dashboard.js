@@ -408,7 +408,7 @@ function renderV4JobOperations(){
  const add=(name,value)=>{const item=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');a.textContent=name;b.textContent=value;item.append(a,b);root.append(item);};
  const t=data.summary;
  add('独立任务执行','完成 '+fmt.format(t.done)+' · 继续 '+fmt.format(t.continued)+' · 冷却重试 '+fmt.format(t.retries)+' · 缓存命中 '+fmt.format(t.cached));
- add('确认成果','已验证官网 JD '+fmt.format(t.verifiedJds)+' · 完成评分 '+fmt.format(t.scoredJobs)+' · 完整报告 '+fmt.format(t.completedReports));
+ add('确认成果','已验证官网 JD '+fmt.format(t.verifiedJds)+' · 完成评分 '+fmt.format(t.scoredJobs)+' · AI参考报告 '+fmt.format(t.referenceReports||0)+' · 正式完整报告 '+fmt.format(t.completedReports));
  add('状态异常','失效 '+fmt.format(t.stale)+' · 执行失败 '+fmt.format(t.failed)+' · 单次平均 '+(t.averageMs===null?'—':(t.averageMs/1000).toFixed(1)+' 秒'));
  for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 重试 '+fmt.format(x.retries)+' · 继续 '+fmt.format(x.continued));
  for(const x of data.errors||[])add((x.lane==='verification'?'JD 核验':'报告生成')+' · '+x.code,fmt.format(x.count)+' 次');
@@ -425,7 +425,7 @@ function renderV4MinuteOps(){
  for(const item of (data.rows||[]).slice(0,32)){
   const line=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');
   label.textContent=item.minute_utc+' · '+(item.source==='independent'?'独立 JD/报告核验':'搜索与主流程');
-  value.textContent='候选 '+fmt.format(Number(item.candidates)||0)+' · JD '+fmt.format(Number(item.jds)||0)+' · 评分 '+fmt.format(Number(item.scores)||0)+' · 报告 '+fmt.format(Number(item.reports)||0);
+  value.textContent='候选 '+fmt.format(Number(item.candidates)||0)+' · JD '+fmt.format(Number(item.jds)||0)+' · 评分 '+fmt.format(Number(item.scores)||0)+' · 报告（参考+正式） '+fmt.format(Number(item.reports)||0);
   line.append(label,value);root.append(line);
  }
 }
