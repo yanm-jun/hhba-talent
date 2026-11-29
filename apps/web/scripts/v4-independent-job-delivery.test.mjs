@@ -6,7 +6,7 @@ import {sha256Hex} from '../functions/_lib/real-auth.js';
 import {candidateRevision} from '../functions/_lib/v4-research-pipeline.js';
 import {reconcileV4JobWork,claimV4JobWork,finishV4JobWork} from '../functions/_lib/v4-job-work-queue.js';
 import {independentJobKey} from '../functions/_lib/v4-job-executor.js';
-import {completedV4JobDeltas,referenceV4MaterialPreview,v4CompactProgress} from '../functions/_lib/v4-independent-job-delivery.js';
+import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,v4CompactProgress} from '../functions/_lib/v4-independent-job-delivery.js';
 const schema=readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8');
 const taskKey='b'.repeat(64);
 const url=i=>'https://careers.synthetic.cn/jobs/'+i;
@@ -186,4 +186,40 @@ test('material reads require authenticated match endpoint and never create provi
  assert.match(view,/data-hhba-material-ready="true"/);
  assert.match(view,/完整匹配报告仍未完成/);
  assert.match(view,/不把未确认的信息当成事实/);
+});
+
+
+test('sleeping discovery master still reports real independent leases, not a fabricated heartbeat',async()=>{
+ const {db,sqlite,env}=fixture();
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[url(1),candidate(1)]],matches:[],processedEarlier:[],processedEvidence:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:190000});
+ const claimed=await claimV4JobWork(db,taskKey,0,'reporting',{now:200000,owner:'report-real'});
+ assert.ok(claimed);
+ const active=await v4IndependentJobRuntime(env,taskKey,0,{now:210000});
+ assert.equal(active.active,1,'a currently leased and refreshed reporting job proves live worker activity');
+ assert.equal(active.refreshed_at,200000,'the exact D1 timestamp, not the UI poll time, is reported');
+ assert.ok(active.outstanding>=1);
+ const stale=await v4IndependentJobRuntime(env,taskKey,0,{now:355001});
+ assert.equal(stale.active,0,'a lease without recent renewal is NOT evidence of a live worker');
+ assert.equal(stale.refreshed_at,0,'do not invent fresh heartbeat for an expired worker');
+ assert.equal(await finishV4JobWork(db,claimed,{now:220000,completed:false,error:'AI_REPORT_NOT_READY'}),true);
+ const cooled=await v4IndependentJobRuntime(env,taskKey,0,{now:230000});
+ assert.equal(cooled.active,0,'waiting for retry must not be displayed as active AI processing');
+ assert.ok(cooled.outstanding>=1,'the preserved task remains in the queue');
+ assert.equal(await v4IndependentJobRuntime(env,'not-a-task-key',0,{now:230000}),null);
+ sqlite.close();
+});
+test('authenticated CV-free /progress probes actually reach material and runtime readers',()=>{
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ const client=readFileSync(new URL('../src/services/resumeMatch.ts',import.meta.url),'utf8');
+ const view=readFileSync(new URL('../src/components/ReportFirstMatchExperience.tsx',import.meta.url),'utf8');
+ assert.match(route,/await assertSessionTaskActive\(env,session,body\.task_id,body\.generation\)/);
+ assert.match(route,/material_probe:body\.material_probe===true,job_runtime_probe:body\.job_runtime_probe===true/);
+ assert.match(route,/referenceV4MaterialPreview\(env,input\.taskKey,generation\)/);
+ assert.match(route,/v4IndependentJobRuntime\(env,input\.taskKey,generation\)/);
+ assert.match(client,/material_probe:materialProbe,job_runtime_probe:jobRuntimeProbe/);
+ assert.match(client,/Date\.now\(\)-lastJobRuntimeProbeAt>=15000/);
+ assert.match(client,/independent_worker_seen_at:lastIndependentSeenAt/);
+ assert.match(view,/const lastRealHeartbeat=Math\.max\(execution\?\.worker_seen_at\|\|0,independentSeenAt\)/);
 });
