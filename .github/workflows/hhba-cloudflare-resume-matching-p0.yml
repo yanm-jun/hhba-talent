@@ -47,6 +47,8 @@ jobs:
           node --check functions/_lib/match-job-quality.js
           node --check functions/_lib/match-employer-source.js
           node --check functions/_lib/match-history.js
+          node --check functions/_lib/v4-saved-match-reports.js
+          node --test scripts/v4-saved-match-reports.test.mjs
           node --check 'functions/api/match-history/[[path]].js'
           node --check functions/_lib/resume-role-evidence.js
           node --check functions/_lib/professional-credentials.js

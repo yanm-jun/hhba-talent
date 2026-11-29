@@ -39,6 +39,13 @@ on:
       - 'apps/admin-preview/index.html'
       - 'apps/web/scripts/v4-search-speed.test.mjs'
       - 'apps/web/scripts/v4-http524-resume.test.mjs'
+      - 'apps/web/scripts/v4-saved-match-reports.test.mjs'
+      - 'apps/web/functions/_lib/v4-saved-match-reports.js'
+      - 'apps/web/functions/api/match-history/**'
+      - 'apps/web/src/components/PrivateResumeMatchReports.tsx'
+      - 'apps/web/src/components/PrivateResumeVault.tsx'
+      - 'apps/web/src/services/matchHistory.ts'
+      - 'apps/web/d1/20261130_v4_saved_match_reports.sql'
       - 'apps/web/functions/_lib/v4-research-tools.js'
       - 'apps/web/d1/20261126_v4_job_work_queue.sql'
       - 'apps/web/d1/20261127_v4_search_speed_runs.sql'
@@ -55,6 +62,7 @@ jobs:
           node-version: '22'
       - run: node --test apps/web/scripts/job-research-dossier.contract.test.mjs
       - run: node --test apps/web/scripts/v4-http524-resume.test.mjs
+      - run: node --test apps/web/scripts/v4-saved-match-reports.test.mjs
       - run: node --test apps/web/scripts/ai-token-usage.test.mjs apps/web/scripts/v4-search-expansion.test.mjs apps/web/scripts/v4-parallel-discovery.test.mjs apps/web/scripts/simple-match-v4.contract.test.mjs apps/web/scripts/v4-session-match-task.test.mjs apps/web/scripts/v4-stage-workflows.test.mjs apps/web/scripts/v4-job-work-queue.test.mjs apps/web/scripts/v4-job-executor.test.mjs apps/web/scripts/v4-job-locator.test.mjs apps/web/scripts/v4-independent-job-delivery.test.mjs apps/web/scripts/v4-readonly-progress.test.mjs apps/web/scripts/v4-job-ops-metrics.test.mjs apps/web/scripts/v4-minute-performance.test.mjs apps/web/scripts/v4-p0-job-resume.test.mjs apps/web/scripts/v4-search-speed.test.mjs services/match-background/runner.test.mjs
       - working-directory: apps/web
         run: npm ci --ignore-scripts && npm run build

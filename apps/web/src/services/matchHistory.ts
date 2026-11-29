@@ -71,3 +71,38 @@ export async function linkMatchHistoryResume(historyId:string,resumeId:string):P
   throw Error('简历或历史记录标识无效。');
  await request('/'+historyId+'/link','POST',{resume_id:resumeId});
 }
+
+export type SavedV4ReportSummary={
+ id:string;run_id:string;resume_id:string|null;role_hint:string;
+ created_at:string;updated_at:string;company:string;title:string;
+ location:string;match_score:number;reference_only:boolean;
+};
+export type SavedV4ReportDetail={
+ id:string;resume_id:string|null;created_at:string;updated_at:string;job:HistoryMatchedJob;
+};
+export async function listSavedV4Reports():Promise<SavedV4ReportSummary[]>{
+ const result=await request('/saved-reports');
+ if(!Array.isArray(result.items))throw Error('岗位报告列表尚未准备好。');
+ return result.items as SavedV4ReportSummary[];
+}
+export async function getSavedV4Report(id:string):Promise<SavedV4ReportDetail>{
+ if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))throw Error('报告标识无效。');
+ const result=await request('/saved-reports/'+id);
+ if(!result.report||!(result.report as SavedV4ReportDetail).job)
+  throw Error('报告详情尚未准备好。');
+ return result.report as SavedV4ReportDetail;
+}
+export async function linkSavedV4Reports(runId:string,resumeId:string):Promise<void>{
+ if(!/^[a-f0-9]{64}$/.test(runId)||!/^[a-f0-9-]{36}$/i.test(resumeId))
+  throw Error('岗位匹配任务或原简历标识无效。');
+ const result=await request('/saved-reports/link','POST',{run_id:runId,resume_id:resumeId});
+ if(result.linked!==true)throw Error('未能关联原始简历。');
+}
+export type SavedV4ReportSync={synced:number;more:boolean;blocked?:boolean;task_active:boolean;
+ cursor?:{ms:number;lane:''|'verification'|'reporting';key:string}};
+export async function syncSavedV4Reports(cursor?:SavedV4ReportSync['cursor']):Promise<SavedV4ReportSync>{
+ const result=await request('/saved-reports/sync','POST',{...(cursor?{cursor}:{})});
+ if(!Number.isSafeInteger(result.synced)||typeof result.more!=='boolean')
+  throw Error('报告保存状态不可确认。');
+ return result as SavedV4ReportSync;
+}

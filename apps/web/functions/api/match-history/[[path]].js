@@ -2,6 +2,11 @@
 // Creation is server-owned by /api/match-native; the client cannot upload results.
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {listMatchHistory,getMatchHistory,deleteMatchHistory,linkSavedResumeToHistory} from '../../_lib/match-history.js';
+import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report}
+ from '../../_lib/v4-saved-match-reports.js';
+import {getSessionTask,researchTaskKey} from '../../_lib/v4-session-match-task.js';
+import {readMatchTask} from '../../_lib/v4-match-checkpoint-storage.js';
+import {completedV4JobDeltas} from '../../_lib/v4-independent-job-delivery.js';
 const KIND='HHBA_ACCOUNT_MATCH_HISTORY_V1';
 const send=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
@@ -27,9 +32,60 @@ export async function onRequest({request,env}){
   const user=await getUserByPhone(db,session.phone);
   if(user?.role!=='candidate')return error('FORBIDDEN',403);
  }catch{return error('SESSION_INVALID',401);}
+ const savedDetail=route.match(/^\/saved-reports\/([a-f0-9]{64}-[a-f0-9]{64})$/i)?.[1];
  const id=route.match(/^\/([0-9a-f-]{36})$/i)?.[1];
  const link=route.match(/^\/([0-9a-f-]{36})\/link$/i)?.[1];
  try{
+  if(route==='/saved-reports'&&method==='GET')
+   return send({ok:true,kind:KIND,items:await listSavedV4Reports(db,session.phone)});
+  if(savedDetail&&method==='GET'){
+   const report=await getSavedV4Report(db,session.phone,savedDetail.toLowerCase());
+   return report?send({ok:true,kind:KIND,report}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(route==='/saved-reports/link'&&method==='POST'){
+   let body;
+   try{const raw=await request.text();if(raw.length>320)throw Error('size');body=JSON.parse(raw);}
+   catch{return error('INVALID_HISTORY_LINK',400);}
+   if(typeof body?.run_id!=='string'||!/^[a-f0-9]{64}$/.test(body.run_id)||!uuid.test(body?.resume_id||''))
+    return error('INVALID_HISTORY_LINK',400);
+   try{
+    const linked=await attachSavedV4Run(db,session.phone,body.run_id,body.resume_id);
+    return linked?send({ok:true,kind:KIND,linked:true}):error('MATCH_HISTORY_NOT_FOUND',404);
+   }catch(e){return error(e?.message==='RESUME_NOT_OWNED'?'RESUME_NOT_OWNED':
+     e?.message==='MATCH_REPORT_ALREADY_LINKED'?'MATCH_REPORT_ALREADY_LINKED':'MATCH_HISTORY_DB_NOT_READY',409);}
+  }
+  if(route==='/saved-reports/sync'&&method==='POST'){
+   // Import only already-completed, server-owned V4 research. No browser
+   // can submit a job, score, report text, or a different account task.
+   let body={};
+   try{const raw=await request.text();if(raw.length>350)throw Error('size');if(raw)body=JSON.parse(raw);}
+   catch{return error('INVALID_REQUEST',400);}
+   const currentTask=await getSessionTask(env,session);
+   if(!currentTask)return send({ok:true,kind:KIND,synced:0,more:false,task_active:false});
+   const taskKey=await researchTaskKey(env,session,currentTask);
+   const latest=await readMatchTask(env,taskKey);
+   if(!latest||latest.generation!==currentTask.generation)
+    return send({ok:true,kind:KIND,synced:0,more:false,task_active:false});
+   const checkpoint=latest.checkpoint;
+   const candidates=[...(checkpoint?.priorState?.matches||[]),...(checkpoint?.matches||[]),
+    ...(latest.result?.matches||[])];
+   const completed=latest.result?null:await completedV4JobDeltas(
+    env,taskKey,currentTask.generation,body?.cursor,{pageSize:24});
+   if(completed)candidates.push(...completed.jobs);
+   const seen=new Set();let synced=0;
+   for(const job of candidates){
+    const url=job?.research_candidate_url||job?.official_url;
+    if(!url||seen.has(url))continue;
+    seen.add(url);
+    const saved=await archiveAcceptedV4Report(db,{phone:session.phone,taskKey,
+     generation:currentTask.generation,resumeId:currentTask.resume_id,
+     roleHint:currentTask.role,job});
+    if(saved.saved)synced++;
+   }
+   return send({ok:true,kind:KIND,synced,
+    more:completed?.more===true,blocked:completed?.blocked===true,
+    ...(completed?{cursor:completed.cursor}:{}),task_active:true});
+  }
   if((route===''||route==='/')&&method==='GET')
    return send({ok:true,kind:KIND,items:await listMatchHistory(db,session.phone)});
   if(id&&uuid.test(id)&&method==='GET'){

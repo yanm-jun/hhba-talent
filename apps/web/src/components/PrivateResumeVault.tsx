@@ -9,6 +9,8 @@ import {Link} from '../router';
 import {createPortal} from 'react-dom';
 import {OriginalWordViewer} from './OriginalWordViewer';
 import {listSavedWordVersions,downloadOriginalWordEdited,downloadOriginalWordPdf,type SavedWordVersion} from '../services/originalWordApi';
+import {listSavedV4Reports,listMatchHistory,syncSavedV4Reports,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
+import {SavedMatchReportFolder,UnlinkedSavedMatchReports} from './PrivateResumeMatchReports';
 import '../styles/word-editor-minimal.css';
 import '../styles/private-resumes.css';
 
@@ -19,6 +21,11 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
  const [editor,setEditor]=useState<{resume:PrivateResume;version:SavedWordVersion}|null>(null);
  const [dirty,setDirty]=useState(false);
  const [versionsLoading,setVersionsLoading]=useState(false);
+ const [savedReports,setSavedReports]=useState<SavedV4ReportSummary[]>([]);
+ const [matchHistory,setMatchHistory]=useState<MatchHistorySummary[]>([]);
+ const [matchReportLoading,setMatchReportLoading]=useState(true);
+ const [matchReportError,setMatchReportError]=useState('');
+
  const editorDialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(editor&&!editorDialog.current?.open)editorDialog.current?.showModal();},[editor]);
  const [ready,setReady]=useState(false),[loading,setLoading]=useState(true);
@@ -55,6 +62,38 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
   window.addEventListener('hhba:word-versions-changed',refresh);
   return()=>{controller.abort();window.removeEventListener('hhba:word-versions-changed',refresh);};
  },[active,ready,items]);
+ async function refreshSavedReports(active=true){
+  try{
+   const [saved,history]=await Promise.all([listSavedV4Reports(),listMatchHistory()]);
+   if(active){setSavedReports(saved);setMatchHistory(history);setMatchReportError('');}
+  }catch(e){if(active)setMatchReportError(e instanceof Error?e.message:'匹配报告读取失败。');}
+  finally{if(active)setMatchReportLoading(false);}
+ }
+ useEffect(()=>{
+  if(!active||!ready)return;
+  let mounted=true;
+  setMatchReportLoading(true);
+  void refreshSavedReports(mounted);
+  // Backfill accepted report sidecars from the user's CURRENT authenticated
+  // V4 task. No AI calls, no client-submitted reports and no inferred resume.
+  const recover=async()=>{
+   let cursor:Awaited<ReturnType<typeof syncSavedV4Reports>>['cursor'];
+   try{
+    for(let page=0;page<5&&mounted;page++){
+     const result=await syncSavedV4Reports(cursor);
+     if(!result.more||result.blocked||!result.cursor||
+      JSON.stringify(result.cursor)===JSON.stringify(cursor))break;
+     cursor=result.cursor;
+    }
+    if(mounted)await refreshSavedReports(mounted);
+   }catch(e){if(mounted)setMatchReportError(e instanceof Error?e.message:'旧任务已完成报告补存暂不可用。');}
+  };
+  void recover();
+  const refresh=()=>{void refreshSavedReports(mounted);};
+  const ticker=window.setInterval(refresh,30000);
+  window.addEventListener('hhba:match-history-changed',refresh);
+  return()=>{mounted=false;window.clearInterval(ticker);window.removeEventListener('hhba:match-history-changed',refresh);};
+ },[active,ready]);
  function closeEditor(){setEditor(null);setDirty(false);}
  async function downloadVersion(item:PrivateResume,version:SavedWordVersion,pdf=false){
   if(busy)return;
@@ -170,7 +209,13 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
         </div>
        </div>)}</div>}
      </details>}
+     <SavedMatchReportFolder resumeId={item.id}
+      reports={savedReports.filter(report=>report.resume_id===item.id)}
+      histories={matchHistory.filter(history=>history.resume_id===item.id)}
+      loading={matchReportLoading} error={matchReportError}/>
      </div>)}</div>}
+    <UnlinkedSavedMatchReports reports={savedReports.filter(report=>!report.resume_id)} resumes={items}
+     onLinked={()=>{void refreshSavedReports();}}/>
     {items.length<3&&<div className="hhba-private-resume-upload">
      <div className="hhba-private-resume-upload-heading">
       <div><h3>添加简历</h3><p>上传后可随时下载或删除</p></div>

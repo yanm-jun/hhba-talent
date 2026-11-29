@@ -1,0 +1,93 @@
+// Validated, durable account-owned report archive. Unlike temporary 23h
+// workflow checkpoints these rows have no expiry; account deletion still
+// removes them. Only server-side, already-authorized V4 execution can write.
+import {sha256Hex} from './real-auth.js';
+import {qualifiedReport,completedReferenceReport} from './v4-curated-reports.js';
+import {safeHistoryJobs} from './match-history.js';
+
+const digest=/^[a-f0-9]{64}$/;
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const iso=()=>new Date().toISOString();
+const sqlReady=db=>!!db&&typeof db.prepare==='function';
+
+export const acceptedV4Report=job=>qualifiedReport(job)||completedReferenceReport(job);
+export async function savedV4ReportRunId(taskKey,generation){
+ if(!digest.test(taskKey)||!Number.isSafeInteger(generation)||generation<0)
+  throw Error('MATCH_REPORT_RUN_INVALID');
+ return sha256Hex('hhba:private-v4-report-run:v1:'+taskKey+':'+generation);
+}
+async function ownerResume(db,phone,resumeId){
+ if(!resumeId||!uuid.test(resumeId))return null;
+ const row=await db.prepare('SELECT id FROM hhba_candidate_resumes WHERE phone=? AND id=?')
+  .bind(phone,resumeId).first();
+ return row?.id||null;
+}
+export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resumeId=null,roleHint='',job}){
+ if(!sqlReady(db)||typeof phone!=='string'||!phone||!acceptedV4Report(job))
+  return {saved:false};
+ const safe=safeHistoryJobs([{...job,v4_source:true}])[0];
+ if(!safe||safe.report_status!=='COMPLETE'||!Number.isInteger(safe.match_score))
+  return {saved:false};
+ const run=await savedV4ReportRunId(taskKey,generation);
+ const jobHash=await sha256Hex('hhba:private-job:v1:'+safe.official_url);
+ const owned=await ownerResume(db,phone,resumeId);
+ const payload=JSON.stringify(safe);
+ if(new TextEncoder().encode(payload).byteLength>1500000)throw Error('MATCH_REPORT_TOO_LARGE');
+ const rank=safe.jd_source_status==='VERIFIED_JD'?2:1;
+ const now=iso();
+ const result=await db.prepare(
+  'INSERT INTO hhba_v4_saved_match_reports '+
+  '(run_id,job_hash,phone,resume_id,role_hint,report_rank,job_json,created_at,updated_at) '+
+  'VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(run_id,job_hash) DO UPDATE SET '+
+  'resume_id=COALESCE(hhba_v4_saved_match_reports.resume_id,excluded.resume_id),'+
+  'role_hint=CASE WHEN hhba_v4_saved_match_reports.role_hint<>\'\' THEN hhba_v4_saved_match_reports.role_hint ELSE excluded.role_hint END,'+
+  'report_rank=excluded.report_rank,job_json=excluded.job_json,updated_at=excluded.updated_at '+
+  'WHERE hhba_v4_saved_match_reports.phone=excluded.phone '+
+  'AND excluded.report_rank>=hhba_v4_saved_match_reports.report_rank'
+ ).bind(run,jobHash,phone,owned,String(roleHint||'').slice(0,160),rank,payload,now,now).run();
+ if(result?.success!==true)throw Error('MATCH_REPORT_SAVE_FAILED');
+ return {saved:true,run_id:run,job_hash:jobHash};
+}
+export async function listSavedV4Reports(db,phone){
+ if(!sqlReady(db))throw Error('MATCH_REPORT_DB_UNAVAILABLE');
+ const r=await db.prepare(
+  'SELECT run_id,job_hash,resume_id,role_hint,created_at,updated_at,report_rank,'+
+  "json_extract(job_json,'$.company') company,"+
+  "json_extract(job_json,'$.title') title,"+
+  "json_extract(job_json,'$.location') location,"+
+  "json_extract(job_json,'$.match_score') match_score,"+
+  "json_extract(job_json,'$.reference_jd_kind') reference_jd_kind "+
+  'FROM hhba_v4_saved_match_reports WHERE phone=? ORDER BY created_at DESC LIMIT 1000'
+ ).bind(phone).all();
+ return (r?.results||[]).map(x=>({
+  id:x.run_id+'-'+x.job_hash,run_id:x.run_id,resume_id:x.resume_id||null,
+  role_hint:x.role_hint,created_at:x.created_at,updated_at:x.updated_at,
+  company:x.company,title:x.title,location:x.location,match_score:x.match_score,
+  reference_only:x.report_rank===1
+ }));
+}
+export async function getSavedV4Report(db,phone,id){
+ if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))return null;
+ const row=await db.prepare(
+  'SELECT job_json,resume_id,created_at,updated_at FROM hhba_v4_saved_match_reports '+
+  'WHERE phone=? AND run_id=? AND job_hash=?'
+ ).bind(phone,id.slice(0,64),id.slice(65)).first();
+ if(!row)return null;
+ return {id,resume_id:row.resume_id||null,created_at:row.created_at,
+  updated_at:row.updated_at,job:JSON.parse(row.job_json)};
+}
+export async function attachSavedV4Run(db,phone,runId,resumeId){
+ if(!digest.test(runId)||!uuid.test(resumeId)||!await ownerResume(db,phone,resumeId))
+  throw Error('RESUME_NOT_OWNED');
+ const existing=await db.prepare(
+  'SELECT COUNT(*) n,MAX(CASE WHEN resume_id IS NOT NULL AND resume_id<>? THEN 1 ELSE 0 END) other '+
+  'FROM hhba_v4_saved_match_reports WHERE phone=? AND run_id=?'
+ ).bind(resumeId,phone,runId).first();
+ if(!Number(existing?.n))return false;
+ if(Number(existing.other)>0)throw Error('MATCH_REPORT_ALREADY_LINKED');
+ const r=await db.prepare(
+  'UPDATE hhba_v4_saved_match_reports SET resume_id=? WHERE phone=? AND run_id=? AND resume_id IS NULL'
+ ).bind(resumeId,phone,runId).run();
+ if(r?.success!==true)throw Error('MATCH_REPORT_LINK_FAILED');
+ return true;
+}

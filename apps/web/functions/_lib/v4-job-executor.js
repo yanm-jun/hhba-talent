@@ -12,6 +12,7 @@ import {assertSessionTaskActive} from './v4-session-match-task.js';
 import {v4JobProvider,v4Match} from './simple-match-v4.js';
 import {v4IndependentJobBudget,phaseModelReplay} from './v4-phase-budget.js';
 import {locateV4ClaimCandidate,v4VerifiedJobLocator} from './v4-job-locator.js';
+import {archiveAcceptedV4Report,acceptedV4Report} from './v4-saved-match-reports.js';
 
 const keyOk=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 export async function pendingIndependentV4Work(env,taskKey,generation){
@@ -225,6 +226,17 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   await saveMatchTask(env,resultKey,{kind:'V4_INDEPENDENT_JOB_V1',generation,lane,revision:claim.revision,
    job_key:claim.job_key,checkpoint:snapshot,phaseReplay:replay.snapshot(),job:result,complete:done,source_url:url,seed_source:source,seed_score:activeScore,reference_first:referenceFirst,
    ...(jobTransport==='json'?{transport_mode:'json'}:{})});
+  // Archive every accepted report before acknowledging the queue item.
+  // This survives browser close, checkpoint expiry, and future logins. The
+  // pending view can separately backfill older completed encrypted sidecars.
+  // A temporary D1 failure must never discard the encrypted sidecar.
+  if(lane==='reporting'&&done&&acceptedV4Report(result)){
+   try{await archiveAcceptedV4Report(env.HHBA_PNVS_AUTH_DB,{
+    phone:session.phone,taskKey,generation,resumeId:task.resume_id,
+    roleHint:task.role||'',job:result
+   });}
+   catch(e){console.warn('HHBA_V4_DURABLE_REPORT_ARCHIVE_RETRY_NEEDED',e?.message||'WRITE_FAILED');}
+  }
   // An inadequate reference report is NOT a normal fast continuation:
   // preserve its encrypted evidence, then apply a durable retry cooldown.
   // Otherwise an always-invalid upstream model response can burn tokens and
