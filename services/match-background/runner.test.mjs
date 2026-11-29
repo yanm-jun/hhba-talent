@@ -333,10 +333,11 @@ test('early verification never enters main search lock while discovery keeps run
   return Response.json({status:values.shift()});
  },{lane:'verification',jobsEnabled:true,maxSteps:4});
  assert.deepEqual(result,{status:'COMPLETE'});
- assert.equal(waits.length,1,'initial wake must be enough to begin early JD research');
+ assert.equal(waits.length,2,'idle verification must wait for a new queue event rather than spin');
+ assert.equal(waits[1],'independent-verification-wake-1');
  assert.equal(calls.length,6);
  assert.ok(calls.every(x=>x.url.endsWith('/background-job-step')&&x.lane==='verification'));
- assert.deepEqual(sleeps,[['independent-verification-idle-1','30 seconds']]);
+ assert.deepEqual(sleeps,[],'an empty queue consumes no 30-second polling steps');
 });
 test('reporting stage owns only per-job leases and stops after real completion',async()=>{
  const calls=[];
@@ -464,4 +465,18 @@ test('a durable JD Workflow never acquires main lease while receiving heartbeats
  assert.deepEqual(result,{status:'COMPLETE'});
  assert.equal(paths.length,2);
  assert.ok(paths.every(p=>p.endsWith('/background-job-step')));
+});
+
+test('busy or cooling-down jobs do not enter an idle-only event wait',async()=>{
+ let calls=0;const sleeps=[],waits=[];
+ const step={async waitForEvent(n){waits.push(n);return {payload:{done:false}};},async do(_n,_o,fn){return fn();},async sleep(n,d){sleeps.push([n,d]);}};
+ const result=await driveBackgroundMatch(step,ticket,async(url)=>{
+  assert.ok(url.endsWith('/background-job-step'));
+  calls++;
+  return Response.json({status:'RETRY',error:'AI_JOB_LEASE_WAIT'});
+ },{lane:'reporting',jobsEnabled:true,maxSteps:2});
+ assert.equal(result.status,'RECOVERING');
+ assert.equal(calls,4);
+ assert.deepEqual(waits,['initial-reporting']);
+ assert.deepEqual(sleeps.map(x=>x[1]),['45 seconds','45 seconds']);
 });
