@@ -540,6 +540,9 @@ async function backgroundJobStep(env,request){
  if(!v4JobExecutorEnabled(env)||!matchEnabled(env,request))return fail('AI_JOB_EXECUTOR_DISABLED',503);
  let data;try{const raw=await request.text();if(raw.length>256)return fail('INVALID_REQUEST',400);data=JSON.parse(raw);}catch{return fail('INVALID_REQUEST',400);}
  if(typeof data?.ticket!=='string'||! /^[a-f0-9]{64}$/.test(data.ticket)||!['verification','reporting'].includes(data.lane))return fail('INVALID_REQUEST',400);
+ return executeBackgroundJob(env,data);
+}
+async function executeBackgroundJob(env,data){
  const execute=async()=>{
   const started=Date.now();let observed=null;
   try{
@@ -660,7 +663,7 @@ export async function onRequest(context){
  const activeTaskRoute=suffix==='/active-task';
  // /progress is strictly read-only. It does not schedule workflows, own a
  // research lease, decrypt a full checkpoint or invoke an AI provider.
- if(!(activeTaskRoute&&['GET','POST'].includes(request.method))&&(!['/resume','/ocr','/progress'].includes(suffix)||request.method!=='POST'))return fail('NOT_FOUND',404);
+ if(!(activeTaskRoute&&['GET','POST'].includes(request.method))&&(!['/resume','/ocr','/progress','/recover-job'].includes(suffix)||request.method!=='POST'))return fail('NOT_FOUND',404);
  if(!enabled(env,request)&&!(activeTaskRoute&&allowedHost(request)&&typeof env?.HHBA_PNVS_AUTH_DB?.prepare==='function'))return fail('MATCH_NOT_ENABLED',503);
  const origin=new URL(request.url).origin;
  if((request.method!=='GET'&&request.headers.get('Origin')!==origin)||
@@ -687,9 +690,26 @@ export async function onRequest(context){
  try{
   const text=await request.text();
   if(text.length>8000000)return fail('INVALID_RESUME_TEXT',413);
-  if(suffix==='/progress'&&text.length>4096)return fail('INVALID_REQUEST',413);
+  if((suffix==='/progress'||suffix==='/recover-job')&&text.length>4096)return fail('INVALID_REQUEST',413);
   body=JSON.parse(text);
  }catch{return fail('INVALID_REQUEST',400)}
+ if(suffix==='/recover-job'){
+  // Separate authenticated execution request, never a side effect of /progress.
+  if(!checkpointStorageReady(env)||!v4JobExecutorEnabled(env)||!matchEnabled(env,request))return fail('AI_JOB_EXECUTOR_DISABLED',503);
+  if(!body||typeof body.task_id!=='string'||body.task_id.length>40||!Number.isSafeInteger(body.generation)||body.generation<0)return fail('INVALID_REQUEST',400);
+  try{
+   const task=await assertSessionTaskActive(env,session,body.task_id,body.generation);
+   const taskKey=await researchTaskKey(env,session,task);
+   const view=normalizeV4RecoveryView(await readMatchProgress(env,taskKey),body.generation);
+   if(view?.generation!==body.generation||view.status!=='PENDING')return reply({status:'NOT_NEEDED'});
+   const runtime=await v4IndependentJobRuntime(env,taskKey,body.generation);
+   if(!runtime?.recovery_lane)return reply({status:'NOT_NEEDED'});
+   const ticket=await matchTaskKey(env,session.phone,task.id,{scope:'workflow-ticket-v1',session_hash:session.token_hash,generation:task.generation});
+   // Executor validates the original ticket again and acquires the same atomic
+   // revision-fenced lease; concurrent browser/Workflow requests cannot duplicate it.
+   return executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true});
+  }catch(e){return fail(/^AI_[A-Z0-9_]{4,90}$/.test(e?.code||'')?e.code:'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
+ }
  if(suffix==='/progress'){
   if(!checkpointStorageReady(env))return fail('AI_CHECKPOINT_DB_UNAVAILABLE',503);
   if(!body||typeof body.task_id!=='string'||body.task_id.length>40||
