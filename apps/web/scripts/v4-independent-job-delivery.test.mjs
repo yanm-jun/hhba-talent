@@ -131,9 +131,11 @@ test('cursor cannot advance past a committed row whose encrypted result is tempo
  assert.deepEqual(first.cursor,{ms:0,lane:'',key:''},'do not acknowledge unreadable first result');
  assert.equal(first.jobs.length,0);
  assert.equal(first.more,true,'caller must keep polling the same composite cursor');
+ assert.equal(first.blocked,true,'consumer backs off instead of hammering unreadable R2 sidecar');
  files.set(firstKey,delayed);
  const ready=await completedV4JobDeltas(env,taskKey,7,first.cursor,{read,pageSize:2});
  assert.equal(ready.jobs.length,2,'both records are delivered after the first result becomes readable');
+ assert.equal(ready.blocked,false);
  assert.ok(ready.cursor.ms>=1000);
  assert.equal((await completedV4JobDeltas(env,taskKey,7,ready.cursor,{read})).jobs.length,0);
 });
