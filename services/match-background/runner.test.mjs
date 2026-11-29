@@ -434,7 +434,7 @@ test('job-step SSE consumes ongoing heartbeat frames and resolves at terminal wi
  let ctrl;
  const sse=new ReadableStream({start(c){ctrl=c;c.enqueue(encoder.encode('event: heartbeat\ndata: {"status":"running"}\n\n'));}});
  const output=requestIndependentJobPhase(async(url,options)=>{
-  assert.equal(url,'https://hhba.work/api/match-v4/background-job-step');
+  assert.equal(url,'https://hhba-talent.pages.dev/api/match-v4/background-job-step');
   assert.deepEqual(JSON.parse(options.body),{ticket,lane:'verification',stream:true});
   return new Response(sse,{headers:{'Content-Type':'text/event-stream'}});
  },ticket,'verification');
@@ -494,4 +494,44 @@ test('master workflow does not waste 400 phases polling an unchanged independent
  assert.deepEqual(sleeps.slice(0,3),['30 seconds','30 seconds','2 minutes']);
  assert.equal(sleeps[8],'5 minutes');
  assert.equal(sleeps.length,10);
+});
+
+test('independent Pages transport fails over only to the same project custom origin after a network error',async()=>{
+ const attempts=[];
+ const result=await requestIndependentJobPhase(async(url,options)=>{
+  attempts.push({url,redirect:options.redirect,body:JSON.parse(options.body)});
+  if(url.startsWith('https://hhba-talent.pages.dev/'))throw new TypeError('network fetch failed');
+  if(url==='https://hhba.work/api/match-v4/background-job-step')
+   return event('complete',{status:'DONE'});
+  throw Error('not an approved endpoint');
+ },ticket,'reporting');
+ assert.deepEqual(result,{status:'DONE'});
+ assert.deepEqual(attempts.map(v=>v.url),[
+  'https://hhba-talent.pages.dev/api/match-v4/background-job-step',
+  'https://hhba.work/api/match-v4/background-job-step'
+ ]);
+ assert.ok(attempts.every(x=>x.redirect==='manual'&&x.body.ticket===ticket&&
+  x.body.lane==='reporting'&&x.body.stream===true));
+});
+test('independent transport never sends task tickets to redirected destinations',async()=>{
+ const seen=[];
+ const result=await requestIndependentJobPhase(async(url,options)=>{
+  seen.push([url,options.redirect]);
+  return new Response(null,{status:302,headers:{Location:'https://untrusted.example/collect'}});
+ },ticket,'verification');
+ assert.deepEqual(result,{status:'FAILED',error:'AI_BACKGROUND_REDIRECT_BLOCKED'});
+ assert.deepEqual(seen,[['https://hhba-talent.pages.dev/api/match-v4/background-job-step','manual']]);
+});
+test('two missing HHBA-owned transport paths preserve job and report a recoverable error',async()=>{
+ const seen=[];
+ const result=await requestIndependentJobPhase(async(url,options)=>{
+  seen.push(url);
+  assert.equal(options.redirect,'manual');
+  throw new TypeError('temporary connection reset');
+ },ticket,'verification');
+ assert.deepEqual(result,{status:'DEFERRED',error:'AI_BACKGROUND_TRANSPORT_INTERRUPTED'});
+ assert.deepEqual(seen,[
+  'https://hhba-talent.pages.dev/api/match-v4/background-job-step',
+  'https://hhba.work/api/match-v4/background-job-step'
+ ]);
 });

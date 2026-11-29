@@ -110,6 +110,9 @@ test('trusted www host can schedule the same authorized background workflow',asy
  const env={HHBA_V4_BACKGROUND_ENABLED:'1',HHBA_MATCH_BACKGROUND:{fetch(){}}};
  assert.equal(backgroundEnabled(env,new Request('https://www.hhba.work/api/match-v4/resume')),true);
  assert.equal(backgroundEnabled(env,new Request('https://hhba.work/api/match-v4/resume')),true);
+ assert.equal(backgroundEnabled(env,new Request('https://hhba-talent.pages.dev/api/match-v4/background-job-step')),true);
+ assert.equal(backgroundEnabled(env,new Request('https://evil.hhba-talent.pages.dev/api/match-v4/background-job-step')),false);
+ assert.equal(backgroundEnabled(env,new Request('http://hhba-talent.pages.dev/api/match-v4/background-job-step')),false);
  assert.equal(backgroundEnabled(env,new Request('https://other.example/api/match-v4/resume')),false);
 });
 
