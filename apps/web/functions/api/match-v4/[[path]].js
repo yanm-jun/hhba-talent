@@ -15,7 +15,7 @@ import {v4CheckpointLane,isV4StageLane,stagedV4WorkflowsEnabled,stageWorkflowSig
 import {mergeLiveJobProgress,createV4JobEventJournal} from '../../_lib/v4-job-progress.js';
 import {v4JobWorkQueueEnabled,reconcileV4JobWork,clearV4JobWork} from '../../_lib/v4-job-work-queue.js';
 import {wakeDueV4IndependentJobs} from '../../_lib/v4-independent-job-wake.js';
-import {v4JobExecutorEnabled,runIndependentV4Job,mergeIndependentV4Jobs,pendingIndependentV4Work} from '../../_lib/v4-job-executor.js';
+import {v4JobExecutorEnabled,runIndependentV4Job,mergeIndependentV4Jobs,pendingIndependentV4Work,v4IndependentReportingQueue} from '../../_lib/v4-job-executor.js';
 import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
@@ -338,6 +338,11 @@ function events(env,request,input,waitUntil){
         const queue=await reconcileV4JobWork(env.HHBA_PNVS_AUTH_DB,input.taskKey,input.generation||0,input.checkpoint);
         console.info('HHBA_V4_JOB_QUEUE_SYNC',JSON.stringify({pendingOrDone:queue.work,changed:queue.createdOrUpdated,remaining:queue.remaining}));
         researchEnv.__v4IndependentPending=await pendingIndependentV4Work(env,input.taskKey,input.generation||0);
+        // The reporting queue may be drained even when five unrelated
+        // verification jobs are still leased or pending. Never let that
+        // backlog suppress the next set of user-visible matching reports.
+        if(['verification','reporting'].includes(input.checkpoint?.phase))
+         researchEnv.__v4IndependentReportingQueue=await v4IndependentReportingQueue(env,input.taskKey,input.generation||0);
        }catch(e){
         console.warn('HHBA_V4_INDEPENDENT_JOB_RECOVERY_DEFERRED',JSON.stringify({error:e?.code||'AI_CHECKPOINT_DB_UNAVAILABLE'}));
         throw Object.assign(Error('AI_CHECKPOINT_DB_UNAVAILABLE'),{code:'AI_CHECKPOINT_DB_UNAVAILABLE'});

@@ -159,10 +159,13 @@ export function rankCandidateUrls(payload,rows){
  const valid=ordered.filter(u=>keys.has(u)&&!seen.has(u)&&(seen.add(u),true));
  return valid.length===keys.size?valid:null;
 }
-// Only the new 20-source task uses early AI reference research. Existing
-// 30/50-report checkpoints retain their original paid research contract.
+// The 20-report source-pool keeps its reference-first execution mode while
+// its concrete candidate threshold grows to replace unsuitable vacancies.
+// Do not silently switch expanded 22/30+ candidate waves back into expensive
+// official-JD-first work. Previously pinned 30/50-report tasks are unchanged.
 export const v4ReportFirstTask=checkpoint=>checkpoint?.search_mode==='source_pool'&&
- checkpoint?.source_stop_target===SOURCE_STOP_TARGET&&checkpoint?.final_target===FINAL_TARGET;
+ Number.isSafeInteger(checkpoint?.source_stop_target)&&checkpoint.source_stop_target>=SOURCE_STOP_TARGET&&
+ checkpoint?.final_target===FINAL_TARGET;
 // A reference research report is readable, but it is NOT a verified vacancy,
 // NOT a qualified final recommendation and NOT proof of an employer's JD.
 export function completedReferenceReport(job){
@@ -172,6 +175,49 @@ export function completedReferenceReport(job){
   !!str(job.research_detail?.score_explanation)&&Array.isArray(job.research_detail?.comparisons)&&
   !job.excluded_board&&!job.excluded_closed&&
   !['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(job.availability_status);
+}
+// Independent reference-first reports must not wait for unrelated official-JD
+// verification once every admitted report has reached a terminal outcome.
+// Only the original authorized checkpoint can start this next discovery wave.
+// This is deliberately a pure planner: D1 queue status is supplied separately,
+// with exact task/generation checks in the owning route.
+export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,completedReports}={}){
+ if(!checkpoint||!['verification','reporting'].includes(checkpoint.phase)||
+  checkpoint.search_mode!==SOURCE_POOL_MODE||
+  !Array.isArray(checkpoint.rows)||!checkpoint.rows.length||
+  !Number.isSafeInteger(pendingReports)||pendingReports!==0||
+  !Number.isSafeInteger(completedReports)||completedReports<=0)return null;
+ const {sourceDriven,sourceStopTarget,finalTarget}=v4TaskTargets(checkpoint);
+ if(!sourceDriven||finalTarget!==FINAL_TARGET||
+  !Number.isSafeInteger(sourceStopTarget)||sourceStopTarget<SOURCE_STOP_TARGET)return null;
+ const pairs=checkpoint.rows.filter(([u,j])=>typeof u==='string'&&concreteCandidate(j)&&
+  !j.excluded_closed&&!j.excluded_board&&j.availability_status!=='CLOSED_LISTED');
+ if(!pairs.length)return null;
+ const allowed=new Set(pairs.map(([url])=>url));
+ const seen=new Map();
+ for(const j of [...(checkpoint.priorState?.matches||[]),...(checkpoint.matches||[])]){
+  const url=j?.research_candidate_url||j?.official_url;
+  if(!allowed.has(url))continue;
+  const previous=seen.get(url);
+  if(!previous||completedReferenceReport(j)||qualifiedReport(j)||
+   !completedReferenceReport(previous)&&!qualifiedReport(previous))seen.set(url,j);
+ }
+ const referenceCount=[...seen.values()].filter(j=>completedReferenceReport(j)||
+  completedReferenceReport(j?.reference_report)||qualifiedReport(j)).length;
+ if(referenceCount>=finalTarget)return null;
+ // One new wave for each distinct set of researched candidates + accepted
+ // results. A model call that produces no new evidence must never hot-loop.
+ const signature=JSON.stringify([[...allowed].sort(),referenceCount,completedReports]);
+ if(checkpoint.reference_backfill_signature===signature)return null;
+ const nextTarget=Math.max(sourceStopTarget,pairs.length+Math.max(1,finalTarget-referenceCount));
+ return {...checkpoint,phase:'research',source_stop_target:nextTarget,
+  reference_backfill_signature:signature,
+  priorState:{...(checkpoint.priorState||{}),matches:[...seen.values()]},
+  // Preserve old candidates, already completed job evidence and originals.
+  // A future, separate official verification can still upgrade references.
+  researchError:null,researchToolResult:null,lastSignature:'',
+  stalledStrategy:'',stalledSearches:[],reviewedStalls:[],
+  recoveryHint:'已完成当前一批岗位匹配，但合格经历匹配报告尚不足20份；保留原报告并继续搜索真实岗位，官方JD核验独立进行。'};
 }
 export function qualifiedReport(job){return eligibleCuratedScore(job)&&job.report_status==='COMPLETE'&&!!str(job.research_detail?.score_explanation)&&Array.isArray(job.research_detail?.comparisons)&&!job.excluded_closed&&!job.excluded_board&&job.availability_status!=='CLOSED_LISTED'&&job.availability_status!=='POSSIBLY_CLOSED';}
 

@@ -20,6 +20,18 @@ export async function pendingIndependentV4Work(env,taskKey,generation){
  return Math.max(0,Number(result?.n)||0);
 }
 
+// A completed first-look reporting lane is different from a still-busy
+// verification lane. The master uses this narrow aggregate to decide whether
+// to resume vacancy discovery without reading any private resume or sidecar.
+export async function v4IndependentReportingQueue(env,taskKey,generation){
+ if(!v4JobExecutorEnabled(env)||!keyOk(taskKey)||
+  !Number.isSafeInteger(generation)||generation<0)return null;
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "SELECT SUM(CASE WHEN state IN ('PENDING','LEASED') THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN state='COMPLETED' THEN 1 ELSE 0 END) AS completed FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane='reporting'"
+ ).bind(taskKey,generation).first();
+ return {pendingReports:Math.max(0,Number(row?.pending)||0),
+  completedReports:Math.max(0,Number(row?.completed)||0)};
+}
 export const v4JobExecutorEnabled=env=>env?.HHBA_V4_JOB_EXECUTOR_ENABLED==='1'&&v4JobWorkQueueEnabled(env);
 export const independentJobKey=(taskKey,generation,lane,jobKey,revision)=>
  sha256Hex(JSON.stringify(['HHBA_V4_INDEPENDENT_JOB_RESULT_V1',taskKey,generation,lane,jobKey,revision]));
