@@ -1,5 +1,5 @@
-import {Component,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
+import {Component,useEffect,useMemo,useRef,useState,type ReactNode,type TouchEvent} from 'react';
+import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronDown,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
 import {isVerifiedMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
@@ -46,14 +46,31 @@ const readableReportJob=(job:MatchedJob):MatchedJob|null=>{
 };
 const completeness=(job:MatchedJob)=>(readableReportJob(job)?100:0)+(safePlainText(job.reference_jd)?20:0)+(job.research_detail?20:0)+(Array.isArray(job.jd_research?.facts)?job.jd_research.facts.length:0)+(Number.isInteger(job.match_score)?5:0);
 const validJob=(job:MatchedJob)=>!!job&&typeof job==='object'&&typeof job.official_url==='string'&&!!job.official_url.trim()&&!job.excluded_board&&!job.excluded_closed&&!['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(job.availability_status||'UNKNOWN');
+// A new headline is shown only when the backend really advances stages.
+const stageHeading:Record<NativeMatchProgress,string>={
+ preparing:'更好的机会，从了解你开始。',
+ parsing:'先读懂你，再寻找机会。',
+ connected:'你的专属研究，即将开始。',
+ planning:'为你的下一步，认真规划。',
+ searching:'好机会，值得深入寻找。',
+ reading:'每一份机会，都值得仔细研究。',
+ researching:'正在发现值得你投入的机会。',
+ writing:'你的专属研究报告，正在成形。',
+ scoring:'让你的经历，与机会真正匹配。',
+ waiting:'研究已保存，正在接续。'
+};
 const stageText:Record<NativeMatchProgress,string>={
  preparing:'正在准备职业研究',parsing:'正在理解你的简历',connected:'正在连接研究服务',
  planning:'正在规划职业方向',searching:'正在发现新的职业机会',reading:'正在整理岗位公开资料',
  researching:'正在研究岗位与企业',writing:'AI 正在编写岗位研究报告',
  scoring:'正在分析岗位与你的契合度',waiting:'正在接续职业研究'
 };
-function Section({title,children}:{title:string;children:ReactNode}){
+function Section({title,children,collapsible=false}:{title:string;children:ReactNode;collapsible?:boolean}){
  if(!children)return null;
+ if(collapsible)return <details className="hhba-rf-section hhba-rf-accordion">
+  <summary>{title}<ChevronDown size={16} aria-hidden="true"/></summary>
+  <div className="hhba-rf-text">{children}</div>
+ </details>;
  return <section className="hhba-rf-section"><h3>{title}</h3><div className="hhba-rf-text">{children}</div></section>;
 }
 function EvidenceRows({job}:{job:MatchedJob}){
@@ -74,6 +91,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
  const firstDelivered=useRef(false);
+ const touchStart=useRef<{x:number;y:number}|null>(null);
  // Prefer independently written research over a newer search-only preview.
  // A late poll must never erase an already completed report.
  const all=useMemo(()=>{
@@ -132,12 +150,28 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
   noNewEvidence?'已经超过 5 分钟没有新的完整报告成果，正在持续确认原任务状态。':
   safePlainText(activity?.message)||stageText[progressStage]||stageText.waiting;
  const choose=(index:number)=>{if(index<0||index>=order.length)return;setSelectedUrl(order[index].official_url);};
+ const onReportTouchStart=(event:TouchEvent<HTMLElement>)=>{
+  const touch=event.touches[0];
+  if(touch)touchStart.current={x:touch.clientX,y:touch.clientY};
+ };
+ const onReportTouchEnd=(event:TouchEvent<HTMLElement>)=>{
+  const start=touchStart.current;touchStart.current=null;
+  const touch=event.changedTouches[0];if(!start||!touch||order.length<2)return;
+  const deltaX=touch.clientX-start.x,deltaY=touch.clientY-start.y;
+  // Do not hijack vertical page scrolling or ordinary text selection.
+  if(Math.abs(deltaX)<80||Math.abs(deltaX)<Math.abs(deltaY)*1.5)return;
+  choose(selectedIndex+(deltaX<0?1:-1));
+ };
+ const realRounds=Array.isArray(report?.rounds)?report.rounds.filter(r=>Number.isSafeInteger(r?.round)&&r.round>=0).slice(-4):[];
  return <div className="hhba-report-first" data-hhba-report-first="true">
   <div className="hhba-rf-topline">
-   <div><span className="hhba-rf-kicker">HHBA / CAREER INTELLIGENCE</span><h1>你的职业机会研究</h1>
-    <p>一份报告研究完成，就先交付这一份。其余机会继续探索。</p></div>
-   <div className={'hhba-rf-running'+(!pending?' hhba-rf-running-done':'')} role="status">
-    {pending?<LoaderCircle className="hhba-rf-spin" size={15} aria-hidden="true"/>:<CheckCircle2 size={15} aria-hidden="true"/>}
+   <div className="hhba-rf-brand">
+    <span className="hhba-rf-brand-icon" aria-hidden="true"><Sparkles size={19}/></span>
+    <span><strong>HHBA</strong><small>AI CAREER INTELLIGENCE</small></span>
+   </div>
+   <div className={'hhba-rf-running'+(!pending?' hhba-rf-running-done':'')+(staleHeartbeat||failed?' hhba-rf-running-delayed':'')} role="status">
+    {pending&&!staleHeartbeat&&!failed?<span className="hhba-rf-live-pulse" aria-hidden="true"/>:
+     <span className="hhba-rf-live-static" aria-hidden="true"/>}
     <span>{activityLabel}</span>
    </div>
   </div>
@@ -146,16 +180,31 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     <item.icon size={16} aria-hidden="true"/>{item.label}{item.id==='reports'&&ready.length>0&&<span className="hhba-rf-tab-count">{ready.length}</span>}
    </button>)}
   </div>
-  {view==='reports'&&<div className="hhba-rf-body" role="tabpanel" aria-label="研究报告">
-   <div className="hhba-rf-summary">
+  {view==='reports'&&<div className="hhba-rf-body" data-hhba-report-phase={!current?'waiting':'complete'} role="tabpanel" aria-label="研究报告">
+   <div className="hhba-rf-summary" aria-label="当前已完成的研究报告">
     <div><span>已交付完整报告</span><strong>{String(ready.length).padStart(2,'0')} <small>/ {target}</small></strong></div>
-    <p>{ready.length>0?'已完成的报告可立即阅读，后续新增不会打断当前阅读。':pending?'第一份完整报告正在准备中，完成后会自动出现在这里。':failed?'本轮研究中断，尚无完整报告交付。':'本轮没有可交付的完整报告，请查看研究记录。'}</p>
+    <p>{ready.length>0?'每完成一份就立即交付。其他机会仍可继续研究。':pending?'报告形成后，将自动出现在当前页面。':failed?'当前研究中断，已收到的资料仍可查阅。':'当前没有可交付的完整报告。'}</p>
    </div>
-   {!current?<div className="hhba-rf-first-wait" aria-live="polite">
-    <div className="hhba-rf-first-symbol">{pending?<Sparkles size={27}/>:<BookOpen size={27}/>}</div>
-    <h2>{pending?'首份专属岗位报告，优先生成中':failed?'本次研究暂未完成':'尚未形成可交付报告'}</h2>
-    <p>{pending?'AI 正在整理岗位详情、匹配依据与求职建议。报告未完成前，不会用一张空岗位卡代替成果。':failed?'已收到的职业机会仍可在「机会探索」查看。':'可在「机会探索」中查看已收到的岗位线索。'}</p>
-    {pending&&<div className="hhba-rf-wait-status"><LoaderCircle className="hhba-rf-spin" size={15}/><span>{progressMessage}</span></div>}
+   {!current?<div className={'hhba-rf-first-wait'+(firstMaterial?' hhba-rf-has-material':'')} data-hhba-visual-phase={firstMaterial?'material':'research'}>
+    <div className="hhba-rf-hero-intro" aria-live="polite">
+     <div className={'hhba-rf-orb-wrap'+(firstMaterial?' hhba-rf-orb-wrap-small':'')} aria-hidden="true">
+      <div className="hhba-rf-orb-glow"/>
+      <div className="hhba-rf-orb"><span className="hhba-rf-orb-sheen"/></div>
+     </div>
+     <span className="hhba-rf-hero-eyebrow">{firstMaterial?'FIRST RESEARCH MILESTONE':'YOUR NEXT POSSIBILITY'}</span>
+     <h2>{firstMaterial?'第一份岗位详情，已经整理好了。':failed?'研究遇到中断，成果已保留。':pending?stageHeading[progressStage]:'本轮研究已结束。'}</h2>
+     <p>{firstMaterial?'岗位研究已有可阅读的内容。AI 正在继续完成与你的简历匹配分析。':
+      failed?'已保存的研究资料不会因为窗口关闭而删除，可返回任务继续查看。':
+      pending?'HHBA 正在真实招聘来源中，寻找值得深入研究的职业机会。':'已收到的研究成果可在「机会探索」中查阅。'}</p>
+     {(pending||failed)&&<div className="hhba-rf-wait-status" role="status">
+      {pending&&!staleHeartbeat?<LoaderCircle className="hhba-rf-spin" size={14}/>:<BookOpen size={14}/>}
+      <span>{progressMessage}</span>
+     </div>}
+     {(sourceCount>0||discovered>0)&&<div className="hhba-rf-live-facts" aria-label="实时研究成果">
+      {sourceCount>0&&<span>已接收 <strong>{sourceCount}</strong> 条公开检索来源</span>}
+      {discovered>0&&<span>已识别 <strong>{discovered}</strong> 个岗位线索</span>}
+     </div>}
+    </div>
     {firstMaterial&&<article className="hhba-rf-material-preview" data-hhba-material-ready="true">
      <div className="hhba-rf-material-head">
       <span><FileCheck2 size={15} aria-hidden="true"/> 岗位详情已整理</span>
@@ -168,12 +217,18 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
      <p className="hhba-rf-material-disclaimer">此处不是完整匹配报告或企业发布的官方任职要求。系统将继续生成匹配分析，不把未确认的信息当成事实。</p>
     </article>}
    </div>:<>
+    <div className="hhba-rf-ready-intro" aria-live="polite">
+     <div className="hhba-rf-ready-icon" aria-hidden="true"><CheckCircle2 size={25}/></div>
+     <div><span className="hhba-rf-hero-eyebrow">PERSONALIZED CAREER INTELLIGENCE</span>
+      <h2>你的职业研究报告，已完成。</h2>
+      <p>每一份经过研究的报告，都会在这里陆续出现。</p></div>
+    </div>
     <div className="hhba-rf-navigation">
      <span>完整报告 <b>{String(selectedIndex+1).padStart(2,'0')}</b> / {String(order.length).padStart(2,'0')}</span>
      <div><button className="hhba-rf-prev" type="button" aria-label="上一份报告" disabled={selectedIndex===0} onClick={()=>choose(selectedIndex-1)}><ArrowLeft size={17}/></button>
       <button className="hhba-rf-next" type="button" aria-label="下一份报告" disabled={selectedIndex>=order.length-1} onClick={()=>choose(selectedIndex+1)}><ArrowRight size={17}/></button></div>
     </div>
-    <article key={current.official_url} className="hhba-rf-report">
+    <article key={current.official_url} className="hhba-rf-report" onTouchStart={onReportTouchStart} onTouchEnd={onReportTouchEnd} data-hhba-swipe-report="true">
      <div className="hhba-rf-report-head">
       <div className="hhba-rf-report-identity"><span className="hhba-rf-report-label">PERSONALIZED CAREER REPORT</span>
        <h2>{safeText(current.title_zh)||safeText(current.title)||'未命名岗位'}</h2><p><BriefcaseBusiness size={14}/>{safeText(current.company)}<span className="hhba-rf-mid-dot">·</span><MapPin size={14}/>{safeText(current.location)}</p>
@@ -186,11 +241,11 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
       <Section title="岗位详情整理依据">{safeText(current.reference_jd_basis)||'所述岗位详情以本次实际获得的公开资料为依据。'}</Section>
       <Section title="匹配分析"><p>{safeText(current.research_detail?.score_explanation)}</p><EvidenceRows job={current}/></Section>
       <div className="hhba-rf-pair">
-       <Section title="你的竞争优势">{safeText(current.research_detail?.strengths)||'尚未形成可靠结论。'}</Section>
-       <Section title="需要关注的差距">{safeText(current.research_detail?.risks)||'尚未形成可靠结论。'}</Section>
+       <Section title="你的竞争优势" collapsible>{safeText(current.research_detail?.strengths)||'尚未形成可靠结论。'}</Section>
+       <Section title="需要关注的差距" collapsible>{safeText(current.research_detail?.risks)||'尚未形成可靠结论。'}</Section>
       </div>
-      <Section title="职业发展与竞争力">{[safeText(current.research_detail?.career_development),safeText(current.research_detail?.competition)].filter(Boolean).join('\n\n')}</Section>
-      <Section title="求职行动与简历优化">{safeText(current.research_detail?.optimization_advice)||'尚未形成具体建议。'}</Section>
+      <Section title="职业发展与竞争力" collapsible>{[safeText(current.research_detail?.career_development),safeText(current.research_detail?.competition)].filter(Boolean).join('\n\n')}</Section>
+      <Section title="求职行动与简历优化" collapsible>{safeText(current.research_detail?.optimization_advice)||'尚未形成具体建议。'}</Section>
       {safeList(current.research_detail?.extra_sections)
        .filter((section):section is Record<string,unknown>=>!!section&&typeof section==='object'&&!Array.isArray(section))
        .map((section,i)=>safePlainText(section.title)&&safePlainText(section.content)?
@@ -207,6 +262,21 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     {pending&&<div className="hhba-rf-continuing"><LoaderCircle size={16} className="hhba-rf-spin"/><span>其他岗位正在继续研究，新的完整报告将自动加入这里。</span></div>}
    </>}
   </div>}
+  {view==='reports'&&<details className="hhba-rf-research-receipt" data-hhba-research-record="true">
+   <summary>查看研究记录 <ChevronDown size={15} aria-hidden="true"/></summary>
+   <div className="hhba-rf-receipt-body">
+    <p>这里仅显示真实获得的研究证据和累计数量，不用虚构的进度百分比替代实际成果。</p>
+    <div className="hhba-rf-receipt-facts">
+     <span>公开检索来源：<strong>{sourceCount>0?sourceCount:'暂无记录'}</strong></span>
+     <span>已识别岗位线索：<strong>{discovered}</strong></span>
+     <span>完整研究报告：<strong>{ready.length}</strong></span>
+    </div>
+    <p>当前阶段：{progressMessage}</p>
+    {realRounds.length>0&&<ol className="hhba-rf-receipt-rounds">
+     {realRounds.map((round,i)=><li key={i}>第 {round.round} 轮 · 收到 {Number.isSafeInteger(round.cited_count)?round.cited_count:0} 条引用来源 · 新增 {Number.isSafeInteger(round.added)?round.added:0} 条候选</li>)}
+    </ol>}
+   </div>
+  </details>}
   {view==='explore'&&<div className="hhba-rf-body" role="tabpanel" aria-label="机会探索">
    <div className="hhba-rf-explore-head"><div><span className="hhba-rf-kicker">LIVE OPPORTUNITY RESEARCH</span><h2>正在为你探索更多机会</h2></div>{pending&&<span className="hhba-rf-live"><LoaderCircle className="hhba-rf-spin" size={14}/>研究中</span>}</div>
    <div className="hhba-rf-facts">
