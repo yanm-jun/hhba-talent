@@ -63,7 +63,7 @@ test('managed polling retains the complete report and uses the same report gate 
  const budgetSource=readFileSync(new URL('../functions/_lib/v4-phase-budget.js',import.meta.url),'utf8');
  assert.ok(route.includes('v4ManagedResourceBudget({background:input.background,recovering:input.resourceRecovery})')&&
   budgetSource.includes('progressReserve:background?4:0'),'managed background progress has explicit reserved capacity');
- assert.ok(/const reports=verifiedMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service),'polling must feed the report pager, not just search results');
+ assert.ok(/const reports=readableMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service),'polling must feed the report pager, not just search results');
  const experience=readFileSync(new URL('../src/components/ReportFirstMatchExperience.tsx',import.meta.url),'utf8');
  assert.ok(experience.includes("firstDelivered.current=true;setView('reports')"),'the first completed report automatically becomes the active workspace');
  assert.ok(panels.includes("pending||provisional?'完整研究报告':'正式推荐'"),'unfinished global ranking must be identified as provisional');
@@ -103,7 +103,7 @@ test('browser candidate reception uses direct SSE and actual managed snapshots; 
  assert.ok(service.includes('addedCandidates=liveCandidates.snapshot(data.progress.jobs)'));
  assert.ok(service.includes('data.failure?.retryable?15000:completed?.blocked?10000:completed?.more?1000:addedCandidates>0||deliveredJobs>0?2000:3000'));
  assert.ok(service.includes('liveCandidates.snapshot(data.research_leads,{final:true})'));
- assert.ok(/const reports=verifiedMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service));
+ assert.ok(/const reports=readableMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service));
  assert.ok(panels.includes('const browseItems=[...jdItems,...all.filter'),'each streamed candidate must appear in the research pager');
  assert.ok(panels.includes('const sourceCount=report?.search_source_count??0'),'real source counts remain observable');
 });
@@ -192,4 +192,46 @@ test('live candidate application link opens immediately without waiting for JD v
  assert.match(panel,/recent\.map\(job=>[\s\S]*?<OfficialApplyAction job=\{job\}\/>/);
  assert.match(panel,/visible\.map\(job=>[\s\S]*?<OfficialApplyAction job=\{job\}\/>/);
  assert.doesNotMatch(panel,/查看招聘来源|查看官方招聘页面/,'customer link action stays simple');
+});
+
+
+test('authenticated job completion flows to report pager even before official JD verification',async()=>{
+ const {readableMatchReports,readableMatchReport,verifiedMatchReports,isVerifiedMatchReport}=await import('../src/services/verifiedMatchPresentation.mjs');
+ const {createLiveCandidateReception}=await import('../src/services/liveCandidateReception.mjs');
+ const original={id:'test',company:'真实经历测试企业',title:'区域渠道运营',location:'济南',
+  official_url:'https://careers.example.cn/jobs/role-10',source_type:'站外招聘职位',
+  report_status:'COMPLETE',reference_jd_kind:'AI_GENERATED_REFERENCE',
+  reference_jd:'参考职责：区域门店协调与销售渠道运营。',reference_jd_basis:'岗位方向推断，未核实实际企业JD',
+  match_score:82,curated_suitable:true,evidence_score_status:'AI_REFERENCE_JD_SCORED',
+  research_detail:{score_explanation:'简历提及区域门店销售协调工作。',
+   comparisons:[{requirement:'门店协调',resume_evidence:'门店运营',status:'supported',analysis:'有可迁移经验'}]}};
+ assert.equal(isVerifiedMatchReport(original),false,'AI reference must never count as official employer-verified job');
+ assert.deepEqual(verifiedMatchReports([original]),[]);
+ assert.deepEqual(readableMatchReports([original]),[original],'complete grounded AI reference must enter the report pager');
+ const delivered=[];
+ const reception=createLiveCandidateReception(jobs=>delivered.push(readableMatchReports(jobs)));
+ reception.snapshot([{...original,report_status:'RESEARCH_PENDING',match_score:null,research_detail:undefined}]);
+ assert.equal(delivered.at(-1).length,0,'search preview is not a delivered report');
+ reception.snapshot([original]);
+ assert.equal(delivered.at(-1).length,1,'first complete report is visible immediately');
+ // A fresh search-only or verification snapshot may not downgrade a finished report.
+ reception.snapshot([{...original,report_status:'RESEARCH_PENDING',match_score:null,research_detail:undefined,
+  reference_jd_kind:undefined,reference_jd:undefined}]);
+ assert.equal(delivered.at(-1).length,1);
+ assert.equal(delivered.at(-1)[0].match_score,82);
+ const nested={...original,report_status:'RESEARCH_PENDING',match_score:null,
+  reference_jd_kind:undefined,reference_jd:undefined,research_detail:undefined,
+  reference_report:original};
+ assert.equal(readableMatchReport(nested).match_score,82,
+  'finished sidecar report remains readable while employer verification advances');
+ for(const wrong of [{...original,report_status:'UNAVAILABLE'},{...original,match_score:null},
+  {...original,curated_suitable:false},{...original,excluded_board:true},
+  {...original,availability_status:'CLOSED_LISTED'},
+  {...original,research_detail:{...original.research_detail,comparisons:[]}}])
+  assert.deepEqual(readableMatchReports([wrong]),[],'invalid/closed/incomplete evidence may not enter the pager');
+ const route=readFileSync(new URL('../src/services/resumeMatch.ts',import.meta.url),'utf8');
+ assert.match(route,/onPartial\?\.\(readableMatchReports\(liveCandidates\.jobs\(\)\)\)/,
+  'finished job delta must call the same report selector as normal polling');
+ assert.match(route,/const reports=readableMatchReports\(liveCandidates\.jobs\(\)\)/,
+  'regular progress polling must use the same selector');
 });
