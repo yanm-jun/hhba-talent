@@ -170,11 +170,30 @@ def malformed_report_view(browser,viewport):
     print('HHBA_MALFORMED_REPORT_BROWSER_PASS',json.dumps({'viewport':viewport}))
     page.close()
 
+def material_preview_view(browser,viewport):
+    page=browser.new_page(viewport=viewport)
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.goto('http://127.0.0.1:4173/scripts/qa-global-match-workspace.html')
+    page.evaluate('window.qaShowMaterialOnly()')
+    pane=page.get_by_test_id('qa-material-preview')
+    expect(pane.get_by_text('岗位详情：企业运营与项目管理方向参考')).to_be_visible(timeout=15000)
+    expect(pane.get_by_text('完整匹配报告仍未完成')).to_be_visible()
+    expect(pane.locator('[data-hhba-material-ready]')).to_have_count(1)
+    expect(pane.get_by_text('已交付完整报告')).to_be_visible()
+    expect(pane.get_by_text('00',exact=False)).to_be_visible()
+    assert pane.get_by_text('完整报告 01').count()==0,'unscored material must never use full report pager'
+    assert not errors,errors
+    print('HHBA_MATERIAL_MILESTONE_BROWSER_PASS',json.dumps({'viewport':viewport}))
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
     prestart_failure(browser)
     malformed_report_view(browser,{'width':1440,'height':900})
     malformed_report_view(browser,{'width':390,'height':844})
+    material_preview_view(browser,{'width':1440,'height':900})
+    material_preview_view(browser,{'width':390,'height':844})
     duplicate_resume_choice(browser,{'width':1440,'height':900})
     duplicate_resume_choice(browser,{'width':390,'height':844})
     exercise(browser,{'width':1440,'height':900})
