@@ -7,7 +7,7 @@ import {isV4RetryableTaskFailure} from './v4-task-failure-policy.js';
 import {stagedV4WorkflowsEnabled} from './v4-stage-workflows.js';
 export {isV4RetryableTaskFailure} from './v4-task-failure-policy.js';
 
-export const backgroundEnabled=(env,request)=>env?.HHBA_V4_BACKGROUND_ENABLED==='1'&&typeof env.HHBA_MATCH_BACKGROUND?.fetch==='function'&&['https://hhba.work','https://www.hhba.work'].includes(new URL(request.url).origin);
+export const backgroundEnabled=(env,request)=>env?.HHBA_V4_BACKGROUND_ENABLED==='1'&&typeof env.HHBA_MATCH_BACKGROUND?.fetch==='function'&&['https://hhba.work','https://www.hhba.work','https://hhba-talent.pages.dev'].includes(new URL(request.url).origin);
 const validTicket=t=>typeof t==='string'&&/^[a-f0-9]{64}$/.test(t);
 // Staged mode requires a real independent JD executor. Never start staged
 // verification/reporting workflows that could fall back to the main lease.
