@@ -24,6 +24,49 @@ export function v4CompactProgress(progress,previousStamp){
  const {jobs,job_events,...metadata}=progress;
  return metadata; // unchanged snapshots still include fresh heartbeat/activity
 }
+// Affordable, read-only, account-authorized first-look material pickup.
+// Never claim these incomplete dossiers are finished match reports.
+// One D1 lookup + at most two already-encrypted sidecar reads per optional
+// browser probe; no model calls, no new storage service or D1 migration.
+export async function referenceV4MaterialPreview(env,taskKey,generation,{read=readMatchTask}={}){
+ if(!safeKey(taskKey)||!Number.isSafeInteger(generation)||generation<0||!env?.HHBA_PNVS_AUTH_DB?.prepare)return [];
+ const rows=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "SELECT lane,job_key,revision FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane='reporting' AND state IN ('PENDING','LEASED') ORDER BY created_at_ms,job_key LIMIT 2"
+ ).bind(taskKey,generation).all();
+ if(!rows?.results?.length)return [];
+ const current=await read(env,taskKey);
+ if(current?.generation!==generation||current.result||!current.checkpoint||!v4ReportFirstTask(current.checkpoint))return [];
+ for(const record of rows.results){
+  const found=await locateV4ClaimCandidate(current.checkpoint,taskKey,record.job_key);
+  if(!found)continue;
+  const expected=await sha256Hex('HHBA_V4_JOB_REV:'+referenceWorkRevision(found.source));
+  if(record.revision!==expected)continue;
+  const resultKey=await independentJobKey(taskKey,generation,'reporting',record.job_key,record.revision);
+  const saved=await read(env,resultKey);
+  if(saved?.kind!=='V4_INDEPENDENT_JOB_V1'||saved.generation!==generation||
+   saved.lane!=='reporting'||saved.reference_first!==true||
+   saved.job_key!==record.job_key||saved.revision!==record.revision||
+   saved.source_url!==found.url)continue;
+  const item=saved.job||saved.checkpoint?.matches?.[0];
+  if(itemUrl(item)!==found.url||item.reference_jd_kind!=='AI_GENERATED_REFERENCE'||
+   typeof item.reference_jd!=='string'||!item.reference_jd.trim()||
+   typeof item.reference_jd_basis!=='string'||!item.reference_jd_basis.trim()||
+   item.report_status==='COMPLETE'||item.excluded_closed||item.excluded_board)continue;
+  // Return only the public research material and job identity. The resumable
+  // encrypted job checkpoint may include the user's CV and must never leave R2.
+  return [{
+   official_url:found.url,company:found.source.company,title:found.source.title||found.source.role,
+   location:found.source.location||found.source.city,
+   research_candidate_url:found.url,
+   reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:item.reference_jd,
+   reference_jd_basis:item.reference_jd_basis,report_status:'UNAVAILABLE',
+   material_stage:'MATERIAL_READY',match_score:null,
+   availability_status:item.availability_status||'UNKNOWN',
+   source_type:item.source_type||'站外招聘职位'
+  }];
+ }
+ return [];
+}
 export async function completedV4JobDeltas(env,taskKey,generation,cursorValue,{read=readMatchTask,pageSize=12}={}){
  if(!safeKey(taskKey)||!Number.isSafeInteger(generation)||generation<0||
    !env?.HHBA_PNVS_AUTH_DB?.prepare)return {cursor:v4JobDeltaCursor(cursorValue),jobs:[],more:false};

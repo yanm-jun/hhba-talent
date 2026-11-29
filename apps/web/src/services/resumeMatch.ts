@@ -338,7 +338,7 @@ export function matchExecutionFromServer(value:unknown):MatchExecution|null{
  return x as MatchExecution;
 }
 type CompletedJobCursor={ms:number;lane:''|'verification'|'reporting';key:string};
-type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];more:boolean;blocked?:boolean};failure?:{error:string;retryable?:boolean}|null};
+type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];materials?:MatchedJob[];more:boolean;blocked?:boolean};failure?:{error:string;retryable?:boolean}|null};
 // Only an opaque ID and expiry are persisted locally; no raw CV, access
 // token, signed continuation or model output is written to localStorage.
 async function matchTaskReference(text:string,opts:MatchOptions,resumeId?:string){
@@ -486,6 +486,7 @@ export async function submitExtractedResumeText(
  const liveCandidates=createLiveCandidateReception(onResearchJobs);
  let lastDeliveryStamp='';
  let completedCursor:CompletedJobCursor|null=null;
+ let lastMaterialProbeAt=0;
  // First registration/recovery stays on /resume. Routine reads use the
  // authenticated CV-free endpoint with periodic original-driver checks.
  let progressOnly=false,checkDriverAt=0;
@@ -503,11 +504,17 @@ export async function submitExtractedResumeText(
   try{
   const readOnly:boolean=!!(opts.managed_task&&task&&progressOnly&&Date.now()<checkDriverAt);
   const route=readOnly?'/progress':'/resume';
+  // Throttle the optional *read-only* material probe separately from normal
+  // completion deltas. This does not initiate model calls or alter research.
+  const hasFirstMaterial=liveCandidates.jobs().some(job=>job?.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+   typeof job.reference_jd==='string'&&job.reference_jd.trim().length>0);
+  const materialProbe=!!opts.managed_task&&!hasFirstMaterial&&Date.now()-lastMaterialProbeAt>=15000;
+  if(materialProbe)lastMaterialProbeAt=Date.now();
   const requestBody=readOnly?
    {task_id:task?.id,generation:opts.research_generation??0,job_delta:true,
-    job_cursor:completedCursor,progress_stamp:lastDeliveryStamp}:
+    job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe}:
    {resume_id:resumeId||null,text:cleaned,consent:true,...(task?{task_id:task.id,research_generation:opts.research_generation??0}:{}),
-    ...(opts.managed_task?{task_managed:true,job_delta:true,job_cursor:completedCursor,progress_stamp:lastDeliveryStamp}:{}),
+    ...(opts.managed_task?{task_managed:true,job_delta:true,job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe}:{}),
     options:{country:'CN',remote_only:false,role_hint:opts.role_hint,exclude_urls:opts.exclude_urls},
     ...(continuation?{continuation}:{})};
   const response:Response=await fetch(EFFECTIVE_API+route,{
@@ -560,6 +567,11 @@ export async function submitExtractedResumeText(
    }
    const completed:PendingManagedMatch['completed_jobs']=data.completed_jobs;
    let deliveredJobs=0;
+   if(opts.managed_task&&Array.isArray(completed?.materials)&&completed.materials.length){
+    // Reviewed material becomes readable without being counted as a FULL
+    // report or entering employer-verified recommendations.
+    addedCandidates+=liveCandidates.snapshot(completed.materials);
+   }
    if(opts.managed_task&&Array.isArray(completed?.jobs)&&completed?.cursor){
     const c:CompletedJobCursor=completed.cursor;
     if(Number.isSafeInteger(c.ms)&&c.ms>=0&&['','verification','reporting'].includes(c.lane)&&
