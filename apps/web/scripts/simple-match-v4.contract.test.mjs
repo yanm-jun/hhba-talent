@@ -735,7 +735,7 @@ test('V4 excludes an unfamiliar commercial board discovered from the actual page
  await assert.rejects(v4ReadEmployerJob(u,{fetcher:async()=>new Response(html,{headers:{'content-type':'text/html'}})}),/V4_COMMERCIAL_BOARD_EXCLUDED/);
 });
 
-test('curated V4 stops a large discovery wave at 20 sources and completes the admitted reports',async()=>{
+test('curated V4 admits twenty concrete jobs even with hundreds of search sources',async()=>{
  const jobs=Array.from({length:502},(_,i)=>({...row,company:'新企业'+(i+1),title:'区域运营岗位'+(i+1),url:'https://careers.new-employer.cn/roles/'+(i+1),fit_summary:'适合区域运营经验',requirements:'渠道运营和经销商业务流程'}));
  const board={...jobs[0],url:'https://www.zhipin.com/job_detail/123.html'},duplicate={...jobs[0],url:jobs[0].url+'?utm_source=search'},generic={company:'待核实',title:'职位详情待核实',location:'上海',url:'https://careers.new-employer.cn/'};
  let searches=0,deep=0,parsed=0;const readIds=new Set(),scoreIds=new Set(),reportIds=[];
@@ -761,11 +761,11 @@ test('curated V4 stops a large discovery wave at 20 sources and completes the ad
   scoreIds.add(id);return model({suitable:id!==499,score:id===499?40:score,reason:report.reason,resume_quote:report.resume_quote,jd_quote:report.jd_quote,matched:report.matched,gaps:report.gaps});
  };
  const result=await v4Match(fetcher,provider,resume,'全国',{officialOnly:true,curated:true});
- assert.equal(parsed,1);assert.equal(searches,1,'once 20 sources arrive there must be no backfill search');
+ assert.equal(parsed,1);assert.equal(searches,1,'once 20 concrete candidates arrive there must be no backfill search');
  assert.equal(result.research_report.discovered,20);
  assert.equal(result.research_report.search_mode,'source_pool');
  assert.equal(result.research_report.candidate_target,undefined);
- assert.equal(result.research_report.search_source_count,20);
+ assert.equal(result.research_report.search_source_count,502,'all actual search citations are retained independently from admitted job count');
  assert.equal(result.research_report.final_target,20);assert.equal(result.matches.length,20);
  assert.equal(readIds.size,20);assert.equal(scoreIds.size,20);assert.equal(deep,20);
  assert.equal(reportIds.length,20);
@@ -775,7 +775,7 @@ test('curated V4 stops a large discovery wave at 20 sources and completes the ad
  assert.ok(result.matches.every(j=>j.research_detail?.comparisons?.length&&j.score_evidence_status==='GROUNDED_JD_RESUME_QUOTES'));
  assert.equal(result.can_continue,false);
  assert.equal(result.research_leads.length,0,'unadmitted candidates must not leak into the final report');
- assert.ok(!result.matches.some(j=>j.title==='区域运营岗位499'),'source cap must prevent tail admissions');
+ assert.ok(!result.matches.some(j=>j.title==='区域运营岗位499'),'concrete job cap must prevent tail admissions');
 });
 test('curated report rejects invented CV quotes but accepts flexible evidence-backed structure',async()=>{
  const {validateCuratedReport,curatedUrl,candidateKey,concreteCandidate}=await import('../functions/_lib/v4-curated-reports.js');
