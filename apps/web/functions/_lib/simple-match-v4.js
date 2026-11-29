@@ -555,16 +555,20 @@ export function applyExperienceFirstReport(job,resume,value){
  const reference=text(value?.reference_jd);
  const basis=text(value?.reference_basis);
  const sourceNote='AI 根据已发现的岗位名称、地点及现有线索作职业方向参考；未确认企业实际 JD、硬性招聘条件或当前在招状态。';
+ const audited=reference&&basis&&referenceMaterialErrors(value,job).length===0;
  const material=reference?{
   reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:reference,
-  reference_jd_basis:sourceNote+(basis?'\n'+basis:'')
+  reference_jd_basis:basis.startsWith(sourceNote)?basis:sourceNote+(basis?'\n'+basis:''),
+  ...(audited?{reference_material_reviewed:true,reference_coverage:value.reference_coverage,
+   reference_source_anchors:value.reference_source_anchors,
+   reference_material_review:value.reference_material_review||value.quality_review}:{})
  }:{};
  const report=reference?validateCuratedReport(value,resume,reference):{ok:false,errors:['reference_jd']};
  if(value?.suitable===false)return {...job,...material,curated_suitable:false,
   report_status:'DECLINED',match_score:null,reference_score:0,
   score_basis:'AI 依据真实简历认为当前方向不适合；招聘资料仍待核实。'};
  if(report.ok&&Array.isArray(value.comparisons)&&value.comparisons.length>0&&basis){
-  return {...job,...material,reference_vacancy_verified:job.reference_vacancy_verified===true,
+  return {...job,...material,
    match_score:value.score,reference_score:value.score,evidence_score_status:'AI_REFERENCE_JD_SCORED',
    score_evidence_status:undefined,curated_suitable:true,
    score_basis:'个人经历与岗位方向的 AI 参考匹配分；并非企业官方 JD 评分或录用概率',
@@ -579,14 +583,19 @@ async function scoreExperienceFirst(fetcher,provider,resume,roleHint,job,{signal
  const instructions='你是求职匹配顾问。只完成一份简洁、实用的「个人经历与岗位方向匹配报告」，不要执行联网检索，不要进行官方 JD 完整性审核，不需要长篇自我质量审查。岗位名称和地点已经发现，但招聘真实性与具体企业要求未核验。reference_jd 用两三段写该职位方向可能涉及的工作和能力，仅为 AI 参考，不是企业真实招聘要求；reference_basis 说明推断依据和未核实信息。根据下方真实简历解释已有相关经历、可迁移优势、主要差距和简历修改建议。只能用简历实际出现的经历作为个人事实。返回 JSON：{reference_jd,reference_basis,suitable:true或false,score:0-100整数,reason,resume_quote:简历连续原文短句,jd_quote:reference_jd连续原文短句,comparisons:[{status:"supported"或"partial"或"missing",resume_quote:简历连续原文短句或缺失时空字符串,jd_quote:reference_jd连续原文短句,analysis:具体对照}],strengths,risks,optimization_advice,career_development,competition,matched:[],gaps:[]}。适合才填 suitable:true 并给出参考分；不适合填 false。至少一项具体对照。原文引文必须逐字一致，未知信息不编造，不声称岗位已核实。';
  let problem='';
  for(let attempt=0;attempt<2;attempt++){
-  const payload={instructions:instructions+(problem?' 上次结构或原文引文未通过校验，请修正：'+problem:''),
+  // A reviewed reference is reusable across invocation and in-phase repair.
+  // It must be checked against the same candidate before reusing any model text.
+  const publicReference=reviewedReferenceMaterial(job);
+  const payload={instructions:instructions+
+   (publicReference?' public_reference_material 已独立审核，请不要重写参考JD，直接补全用户真实经历与岗位方向的对照及引文。':'')+
+   (problem?' 上次结构或原文引文未通过校验，请修正：'+problem:''),
    input:JSON.stringify({resume_text:resume,preferred_job_or_city:roleHint,
     job:{company:job.company,title:job.title,location:job.location,source_url:job.official_url,
      tentative_requirements:job.requirements||null},
-    ...(job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&job.reference_jd?
-     {prior_reference:{reference_jd:job.reference_jd,reference_basis:job.reference_jd_basis}}:{})})};
+    ...(publicReference?{public_reference_material:publicReference}:{})})};
   const response=await v4Call(fetcher,provider,payload,{signal,stage:'jd_reference'});
-  const value=v4ParseJson(response);
+  const modelValue=v4ParseJson(response);
+  const value=publicReference?{...modelValue,...publicReference}:modelValue;
   if(response.status!=='completed')throw fault('AI_PROVIDER_INCOMPLETE');
   // Do not promote an unvalidated model score into a user report.
   const result=applyExperienceFirstReport(job,resume,value);
