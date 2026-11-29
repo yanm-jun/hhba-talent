@@ -219,7 +219,13 @@ export async function driveBackgroundMatch(step,ticket,fetcher,{maxSteps=400,lan
  // A sleeping stage consumes no new AI requests or repeated polling steps.
  // Cloudflare buffers an event even if it arrives before waitForEvent.
  if(currentLane&&currentLane!=='discovery'){
-  const wake=await step.waitForEvent('initial-'+currentLane,{type:'wake_'+currentLane,timeout:'24 hours'});
+  // Old Workflows could remain blocked for 24 hours when the initial stage
+  // wake was missed. A timeout here is only an idle check; D1 still owns
+  // every queue claim and the session is revalidated before every AI call.
+  let wake=null;
+  try{wake=await step.waitForEvent('initial-'+currentLane,
+   {type:'wake_'+currentLane,timeout:'5 minutes'});}
+  catch{console.info('HHBA_V4_STAGE_INITIAL_WAKE_TIMEOUT',JSON.stringify({lane:currentLane}));}
   if(wake?.done||wake?.payload?.done)return {status:'COMPLETE'};
   // Hard fence: stage Workflows are NEVER allowed to become master-phase
   // drivers, even when a rollout accidentally omits jobsEnabled.
