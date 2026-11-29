@@ -1542,7 +1542,7 @@ test('source-pool only expands after evaluating real suitability, never to pad w
   'old 30-target session remains pinned to its own compatibility contract');
  const source=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
  assert.match(source,/const referenceReady=combined\.filter\(j=>completedReferenceReport/);
- assert.match(source,/const adaptiveSourceTarget=v4AdaptiveSourceTarget/);
+ assert.match(source,/const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild\?/);
  assert.match(source,/adaptiveSourceTarget!==null/);
  assert.match(source,/source_stop_target:adaptiveSourceTarget/);
 });
