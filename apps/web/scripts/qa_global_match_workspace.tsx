@@ -89,7 +89,10 @@ function Harness(){
  const route=useRoute();const [session,setSession]=useState('a');
  const [showMalformed,setShowMalformed]=useState(false);
  const [showMaterial,setShowMaterial]=useState(false);
- Object.assign(window,{qaShowMalformedReport:()=>setShowMalformed(true),qaShowMaterialOnly:()=>setShowMaterial(true)});
+ const [showResearchHero,setShowResearchHero]=useState(false);
+ const [showPremiumReports,setShowPremiumReports]=useState(false);
+ Object.assign(window,{qaShowMalformedReport:()=>setShowMalformed(true),qaShowMaterialOnly:()=>setShowMaterial(true),
+  qaShowResearchHero:()=>setShowResearchHero(true),qaShowPremiumReports:()=>setShowPremiumReports(true)});
  return <MatchWorkspaceHost key={session} route={route} workspace={<CandidateMatchPage user={user} embedded={route!=='/candidate/match'} hosted hostRoute={route}/>}>
   <nav aria-label="QA navigation"><Link to="/">测试首页</Link> · <Link to="/companies/library">测试行业馆</Link> · <Link to="/candidate/account/match">测试工作台匹配</Link> · <Link to="/candidate/match">测试独立匹配</Link> · <button onClick={()=>{setSession('b');navigate('/');}}>模拟切换账户</button></nav>
   {isMatchWorkspaceRoute(route)?<main><MatchWorkspaceSlot/></main>:<main data-testid="current-route">{route}</main>}
@@ -97,6 +100,22 @@ function Harness(){
    <ReportFirstMatchExperience profile={malformedProfile} jobs={[malformedCompleteJob,malformedIncompleteJob]}
     officialJobs={[]} pending={true} progressStage="researching"
     execution={{state:"recovering",worker_seen_at:Date.now()-180000,last_result_at:Date.now()-360000,phase_started_at:Date.now()-360000}}/>
+  </section>}
+  {showResearchHero&&<section data-testid="qa-premium-research">
+   <ReportFirstMatchExperience profile={profile} pending={true} progressStage="searching"
+    report={{profile,rounds:[{round:1,queries:[],cited_count:23,candidates:5,added:5,excluded_count:4}],
+     excluded_count:4,discovered:5,search_source_count:426,final_target:20}}
+    jobs={[]} officialJobs={[]}/>
+  </section>}
+  {showPremiumReports&&<section data-testid="qa-premium-reports">
+   <ReportFirstMatchExperience profile={profile} pending={true} progressStage="writing"
+    jobs={[{...malformedCompleteJob,official_url:'https://careers.example.test/premium/1',
+     research_candidate_url:'https://careers.example.test/premium/1',title:'首份区域管理报告',
+     research_detail:{score_explanation:'综合考察实际经验',comparisons:[],strengths:'有区域门店管理经验',risks:'仍须补充相关证明'}},
+     {...malformedCompleteJob,official_url:'https://careers.example.test/premium/2',
+     research_candidate_url:'https://careers.example.test/premium/2',title:'第二份岗位研究',
+     research_detail:{score_explanation:'第二份岗位的匹配依据',comparisons:[],strengths:'销售数据能力',risks:'完善证据'}}] as MatchedJob[]}
+    officialJobs={[]}/>
   </section>}
   {showMaterial&&<section data-testid="qa-material-preview">
    <ReportFirstMatchExperience profile={profile} pending={true} progressStage="writing"
