@@ -555,8 +555,16 @@ async function executeBackgroundJob(env,data){
    // transport to advance one abandoned job when dedicated Workflow fetches
    // have stopped. Keep its WAIT_JOBS protocol unchanged; only the job's
    // original atomic revision-fenced lease can deliver the report.
-   if(data.masterFallback===true&&['DONE','CONTINUE','RETRY','EMPTY','STALE','FINISHED'].includes(result.status))
-    return {ok:true,body:{status:'CONTINUE',waiting_for_jobs:true}};
+   if(data.masterFallback===true){
+    // A completed/excluded candidate is not the goal: immediately dispatch
+    // another ORIGINAL job on the next durable Workflow step. One Pages
+    // request processes at most one job and its atomic lease prevents races.
+    // Only a genuinely busy/empty queue needs a durable idle sleep.
+    if(['DONE','CONTINUE','STALE'].includes(result.status))
+     return {ok:true,body:{status:'CONTINUE'}};
+    if(['RETRY','EMPTY','FINISHED','DISABLED'].includes(result.status))
+     return {ok:true,body:{status:'CONTINUE',waiting_for_jobs:true}};
+   }
    return {ok:true,body:publicStatus};
   }catch(e){
    const code=typeof e?.code==='string'&&/^AI_[A-Z0-9_]{4,90}$/.test(e.code)?e.code:'AI_BACKGROUND_EXECUTION_FAILED';
