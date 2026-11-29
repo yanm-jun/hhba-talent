@@ -329,7 +329,7 @@ export async function closeSessionMatchTask(task:Pick<SessionMatchTask,'id'|'gen
 type MatchContinuation={status:'CONTINUE';continuation:{state:unknown;token:string}};
 type MatchStreamResponse=MatchResponse|MatchContinuation;
 type DeliveryStamp={version:number;phase_started_at:number;prepared_at:number;candidates:number;reports:number};
-export type MatchExecution={state:'processing'|'awaiting_ai'|'recovering';worker_seen_at:number;last_result_at:number;phase_started_at:number};
+export type MatchExecution={state:'processing'|'awaiting_ai'|'recovering';worker_seen_at:number;last_result_at:number;phase_started_at:number;independent_worker_seen_at?:number};
 export function matchExecutionFromServer(value:unknown):MatchExecution|null{
  if(!value||typeof value!=='object')return null;
  const x=value as Partial<MatchExecution>;
@@ -338,7 +338,7 @@ export function matchExecutionFromServer(value:unknown):MatchExecution|null{
  return x as MatchExecution;
 }
 type CompletedJobCursor={ms:number;lane:''|'verification'|'reporting';key:string};
-type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];materials?:MatchedJob[];more:boolean;blocked?:boolean};failure?:{error:string;retryable?:boolean}|null};
+type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];materials?:MatchedJob[];more:boolean;blocked?:boolean};job_runtime?:{outstanding:number;active:number;refreshed_at:number};failure?:{error:string;retryable?:boolean}|null};
 // Only an opaque ID and expiry are persisted locally; no raw CV, access
 // token, signed continuation or model output is written to localStorage.
 async function matchTaskReference(text:string,opts:MatchOptions,resumeId?:string){
@@ -487,6 +487,7 @@ export async function submitExtractedResumeText(
  let lastDeliveryStamp='';
  let completedCursor:CompletedJobCursor|null=null;
  let lastMaterialProbeAt=0;
+ let lastJobRuntimeProbeAt=0,lastIndependentSeenAt=0;
  // First registration/recovery stays on /resume. Routine reads use the
  // authenticated CV-free endpoint with periodic original-driver checks.
  let progressOnly=false,checkDriverAt=0;
@@ -510,11 +511,15 @@ export async function submitExtractedResumeText(
    typeof job.reference_jd==='string'&&job.reference_jd.trim().length>0);
   const materialProbe=!!opts.managed_task&&!hasFirstMaterial&&Date.now()-lastMaterialProbeAt>=15000;
   if(materialProbe)lastMaterialProbeAt=Date.now();
+  // One index-backed D1 read at most once per 15 seconds, rather than
+  // falsely interpreting a sleeping master Workflow as a stalled worker.
+  const jobRuntimeProbe=!!opts.managed_task&&Date.now()-lastJobRuntimeProbeAt>=15000;
+  if(jobRuntimeProbe)lastJobRuntimeProbeAt=Date.now();
   const requestBody=readOnly?
    {task_id:task?.id,generation:opts.research_generation??0,job_delta:true,
-    job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe}:
+    job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe,job_runtime_probe:jobRuntimeProbe}:
    {resume_id:resumeId||null,text:cleaned,consent:true,...(task?{task_id:task.id,research_generation:opts.research_generation??0}:{}),
-    ...(opts.managed_task?{task_managed:true,job_delta:true,job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe}:{}),
+    ...(opts.managed_task?{task_managed:true,job_delta:true,job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe,job_runtime_probe:jobRuntimeProbe}:{}),
     options:{country:'CN',remote_only:false,role_hint:opts.role_hint,exclude_urls:opts.exclude_urls},
     ...(continuation?{continuation}:{})};
   const response:Response=await fetch(EFFECTIVE_API+route,{
@@ -543,7 +548,14 @@ export async function submitExtractedResumeText(
    throw new MatchError(response.status,errorMap[code]||'智能匹配服务暂时不可用。',['AI_CHECKPOINT_DB_UNAVAILABLE','AI_CHECKPOINT_LEASE_LOST','AI_CHECKPOINT_STORAGE_UNAVAILABLE','AI_BACKGROUND_SCHEDULE_UNAVAILABLE','AI_EDGE_RESOURCE_EXHAUSTED','AI_EDGE_DAILY_LIMIT'].includes(code)||(!code&&(response.status===429||response.status>=500)));
   }
   if(data.status==='PENDING'||data.status==='FAILED'){
-   onExecution?.(matchExecutionFromServer(data.progress?.execution));
+   if(data.job_runtime&&Number.isSafeInteger(data.job_runtime.active)&&
+    Number.isSafeInteger(data.job_runtime.refreshed_at)){
+    lastIndependentSeenAt=data.job_runtime.active>0&&data.job_runtime.refreshed_at<=Date.now()
+     ?data.job_runtime.refreshed_at:0;
+   }
+   const masterExecution=matchExecutionFromServer(data.progress?.execution);
+   onExecution?.(masterExecution?{...masterExecution,
+    independent_worker_seen_at:lastIndependentSeenAt}:null);
    if(!opts.managed_task)throw new MatchError(502,'任务恢复状态异常。');
    if(data.progress?.stage)onProgress?.(data.progress.stage);
    if(data.progress?.activity)onActivity?.(data.progress.activity);
