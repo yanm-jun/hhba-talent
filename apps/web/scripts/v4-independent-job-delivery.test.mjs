@@ -6,7 +6,7 @@ import {sha256Hex} from '../functions/_lib/real-auth.js';
 import {candidateRevision} from '../functions/_lib/v4-research-pipeline.js';
 import {reconcileV4JobWork,claimV4JobWork,finishV4JobWork} from '../functions/_lib/v4-job-work-queue.js';
 import {independentJobKey} from '../functions/_lib/v4-job-executor.js';
-import {completedV4JobDeltas,v4CompactProgress} from '../functions/_lib/v4-independent-job-delivery.js';
+import {completedV4JobDeltas,referenceV4MaterialPreview,v4CompactProgress} from '../functions/_lib/v4-independent-job-delivery.js';
 const schema=readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8');
 const taskKey='b'.repeat(64);
 const url=i=>'https://careers.synthetic.cn/jobs/'+i;
@@ -138,4 +138,52 @@ test('cursor cannot advance past a committed row whose encrypted result is tempo
  assert.equal(ready.blocked,false);
  assert.ok(ready.cursor.ms>=1000);
  assert.equal((await completedV4JobDeltas(env,taskKey,7,ready.cursor,{read})).jobs.length,0);
+});
+
+test('reviewed reference material is readable before scoring, without a completed-report claim or exposing private checkpoint',async()=>{
+ const {db,env}=fixture(),target=url(1),candidateRow=candidate(1);
+ const cp={phase:'research',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[target,candidateRow]],matches:[],processedEarlier:[],processedEvidence:[]};
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:500});
+ const claim=await claimV4JobWork(db,taskKey,0,'reporting',{now:600,owner:'first-reference'});
+ assert.ok(claim);
+ // A valid materials review may finish before personal score evidence passes.
+ assert.equal(await finishV4JobWork(db,claim,{now:601,completed:false,error:'AI_REPORT_NOT_READY'}),true);
+ const key=await independentJobKey(taskKey,0,'reporting',claim.job_key,claim.revision);
+ const privateMaterial={...scored(1),research_candidate_url:target,match_score:null,report_status:'UNAVAILABLE',
+  reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:'经审核的岗位研究资料',
+  reference_jd_basis:'依据岗位名称，未核实公司要求',private_resume_text:'非常敏感的简历原文'};
+ const files=new Map([[taskKey,{generation:0,checkpoint:cp,private_resume_text:'绝不能输出'}],
+  [key,{kind:'V4_INDEPENDENT_JOB_V1',generation:0,lane:'reporting',job_key:claim.job_key,
+   revision:claim.revision,source_url:target,reference_first:true,complete:false,
+   job:privateMaterial,checkpoint:{matches:[privateMaterial],resume:'秘密'}}]]);
+ const read=async(_env,id)=>files.get(id)||null;
+ const materials=await referenceV4MaterialPreview(env,taskKey,0,{read});
+ assert.equal(materials.length,1);
+ assert.equal(materials[0].reference_jd,'经审核的岗位研究资料');
+ assert.equal(materials[0].match_score,null);
+ assert.equal(materials[0].report_status,'UNAVAILABLE','cannot impersonate a complete score report');
+ assert.equal(JSON.stringify(materials).includes('秘密'),false);
+ assert.equal(JSON.stringify(materials).includes('非常敏感'),false);
+ assert.deepEqual((await completedV4JobDeltas(env,taskKey,0,null,{read})).jobs,[],
+  'unscored dossier is never considered a completed report');
+ // Old or forged revisions cannot disclose material after the candidate changes.
+ const revised={...cp,rows:[[target,{...candidateRow,requirements:'新的岗位细节'}]]};
+ files.set(taskKey,{generation:0,checkpoint:revised});
+ assert.deepEqual(await referenceV4MaterialPreview(env,taskKey,0,{read}),[]);
+ files.set(taskKey,{generation:1,checkpoint:cp});
+ assert.deepEqual(await referenceV4MaterialPreview(env,taskKey,0,{read}),[]);
+});
+test('material reads require authenticated match endpoint and never create provider calls',()=>{
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ const client=readFileSync(new URL('../src/services/resumeMatch.ts',import.meta.url),'utf8');
+ const view=readFileSync(new URL('../src/components/ReportFirstMatchExperience.tsx',import.meta.url),'utf8');
+ assert.match(route,/assertSessionTaskActive\(env,session,body.task_id,body.generation\)/);
+ assert.match(route,/body\.material_probe===true/);
+ assert.match(route,/referenceV4MaterialPreview\(env,input.taskKey,generation\)/);
+ assert.match(client,/Date\.now\(\)-lastMaterialProbeAt>=15000/,'no costlier than one check per 15 seconds per active browser');
+ assert.match(client,/liveCandidates\.snapshot\(completed\.materials\)/);
+ assert.match(view,/data-hhba-material-ready="true"/);
+ assert.match(view,/完整匹配报告仍未完成/);
+ assert.match(view,/不把未确认的信息当成事实/);
 });
