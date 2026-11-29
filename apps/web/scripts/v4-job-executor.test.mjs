@@ -51,8 +51,12 @@ test('independent report result can replace only the selected ranked job',async(
  const records=await db.prepare("SELECT lane,job_key,revision,state FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=?").bind(taskKey,1).all();
  assert.equal(records.results.filter(r=>r.lane==='reporting'&&r.state==='COMPLETED').length,1);
  const result=await mergeIndependentV4Jobs(env,taskKey,1,cp,{read});
- assert.equal(result.count,1,JSON.stringify({records:records.results,original:cp.matches,merged:result.checkpoint.matches}));assert.equal(result.checkpoint.matches[0].report_status,'UNAVAILABLE');
- assert.equal((await mergeIndependentV4Jobs(env,taskKey,1,result.checkpoint,{read})).count,0);
+ assert.equal(result.count,0,'UNAVAILABLE is not a user-deliverable complete report');
+ assert.equal(result.checkpoint,cp,'unavailable sidecar must never replace the original validated score');
+ const reopened=await db.prepare("SELECT state,lease_owner FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane='reporting'").bind(taskKey,1).first();
+ assert.equal(reopened.state,'PENDING','old pre-fix completed/unavailable jobs must be reopened safely');
+ assert.equal(reopened.lease_owner,null);
+ assert.ok(await claimV4JobWork(db,taskKey,1,'reporting'), 'the same revision remains eligible for recovery');
 });
 
 test('independent JD preserves a transport-specific SSE failure across a durable per-job continuation',async()=>{
@@ -299,4 +303,14 @@ test('reference-first AI writes the first full report without a slow employer-pa
  assert.equal(qualifiedReport(job),false,'AI reference alone is not a verified formal recommendation');
  assert.equal(job.reference_vacancy_verified,undefined,'reference must not invent vacancy confirmation');
  assert.ok(live.some(jobs=>jobs.some(completedReferenceReport)),'completed report must be published immediately');
+});
+
+test('reference recovery ignores a previous reference_complete flag until a validated full report exists',()=>{
+ const source=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
+ const worker=readFileSync(new URL('../functions/_lib/v4-job-executor.js',import.meta.url),'utf8');
+ assert.match(source,/checkpoint\.reference_complete&&completedReferenceReport\(prior\)/);
+ assert.doesNotMatch(worker,/\['DECLINED','UNAVAILABLE'\]\.includes\(job\?\.report_status\)/,
+  'an unavailable AI response must never count as a delivered full report');
+ assert.match(worker,/state='PENDING',lease_owner=NULL,lease_until_ms=0/,
+  'legacy false-completions are returned to their original pending reservation');
 });
