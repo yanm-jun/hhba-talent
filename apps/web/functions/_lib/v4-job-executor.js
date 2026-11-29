@@ -252,7 +252,7 @@ export async function mergeIndependentV4Jobs(env,taskKey,generation,checkpoint,{
   if(record.lane==='verification'&&done.has(current.url)&&revisions.get(current.url)===candidateRevision(current.job))continue;
   // The encrypted locator is an optimization hint, not authorization:
   // re-check the actual candidate URL against the D1 claim before merging.
-  const candidateKey=await activeReportKey(taskKey,current.url,isReferenceResult,checkpoint);
+  const candidateKey=record.lane==='verification'?await workKey(taskKey,current.url):await activeReportKey(taskKey,current.url,isReferenceResult,checkpoint);
   const legacyKey=await workKey(taskKey,current.url);
   // Legacy formal rows created before the separated-key rollout remain
   // eligible for delivery. New first-look work must never own the formal key.
