@@ -68,7 +68,7 @@ test('sidecar cannot replace main research evidence or bypass active session',as
  assert.ok(route.includes('await assertSessionTaskActive(env,session,task.id,generation)'));
  assert.ok(route.includes('await renewV4JobWork(db,claim,{leaseMs:300000})'));
  assert.ok(route.includes('exactSeed'));
- assert.ok(route.includes('await workKey(taskKey,seedUrl)===claim.job_key'));
+ assert.ok(route.includes("lane==='verification'?workKey(taskKey,seedUrl):activeReportKey("),'same revision-fenced URL proof is required for both legacy verification and independent formal report jobs');
  assert.ok(route.includes("previous.reference_first?referenceWorkRevision(seedSource):reportWorkRevision(seedSource,seedScore)"),'reference and formal report revisions remain separately fenced');
  assert.ok(route.includes('candidateRevision(seedSource))===claim.revision'),'independent verification revision must remain fenced');
  assert.ok(latest.includes("saved.revision!==record.revision"));
