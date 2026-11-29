@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {newV5State} from '../functions/_lib/v5-core.js';
+import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release,
+ v5Cancel,v5Ready} from '../functions/_lib/v5-store.js';
+import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
+const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
+const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
+const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const sessionHash='b'.repeat(64),phone='13100000000';
+function fixture(){
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(sql);
+ sqlite.exec('CREATE TABLE hhba_auth_sessions(token_hash TEXT PRIMARY KEY,phone TEXT,revoked INTEGER NOT NULL DEFAULT 0,expires_at TEXT)');
+ sqlite.prepare('INSERT INTO hhba_auth_sessions VALUES(?,?,?,?)').run(sessionHash,phone,0,new Date(Date.now()+3600000).toISOString());
+ const blobs=new Map();
+ const db={prepare(query){return {bind(...args){return {
+  async first(){return sqlite.prepare(query).get(...args)},
+  async all(){return {results:sqlite.prepare(query).all(...args)}},
+  async run(){const r=sqlite.prepare(query).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}
+ }}}}};
+ const r2={async put(key,value){blobs.set(key,new Uint8Array(value));},
+  async get(key){const b=blobs.get(key);return b?{arrayBuffer:async()=>b.slice().buffer}:null;},
+  async delete(key){blobs.delete(key)}};
+ const env={HHBA_PNVS_AUTH_DB:db,HHBA_PRIVATE_RESUMES:r2,
+  HHBA_RESUME_AGENT_CHECKPOINT_SECRET:'v5-test-secret-never-used-in-real-production-64chars',
+  HHBA_AGENT_RELAY_API_KEY:'v5-test-openai-key-with-sufficient-length'};
+ return {env,sqlite,blobs};
+}
+async function begin(env,taskId=id){
+ const owner=await v5Owner(env,phone),digest=await v5InputDigest(env,resume,'区域督导','济南');
+ const state=newV5State(taskId,resume,'区域督导','济南');
+ state.session_hash=sessionHash;state.session_phone=phone;
+ await v5Create(env,owner,digest,state);
+ return owner;
+}
+const jd='这是一份AI根据区域督导职位方向编写的参考JD，不是企业的真实招聘要求。主要负责门店销售团队培训、区域渠道活动执行、客户管理跟进、定期经营复盘，以及跨部门协同工作。岗位可能需要熟悉运营指标的分析方法和客户沟通流程。工作地点和待遇以企业具体公开信息为准。';
+function fakeProvider(){
+ const requests=[];
+ const fetcher=async(url,opts)=>{
+  assert.match(url,/\/responses$/);
+  const body=JSON.parse(opts.body);requests.push(body);
+  const data=body.tools?.length?{jobs:[{company:'示例企业',title:'区域督导',location:'济南',
+    source_url:'https://careers.example.cn/jobs/v5-director',
+    source_snippet:'区域销售与门店培训工作'}],research_summary:'企业官网候选'}:{
+     decision:'RECOMMEND',match_score:86,resume_quote:'负责门店销售流程监督',
+     reference_jd:jd,jd_quote:'负责门店销售团队培训',reason:'有运营督导及培训经历',
+     comparisons:[{requirement:'门店培训',resume_evidence:'员工培训',status:'MATCH',analysis:'曾培训员工'},
+       {requirement:'区域渠道执行',resume_evidence:'区域渠道活动组织',status:'PARTIAL',analysis:'有相关经验'}],
+     strengths:['门店经营基础'],gaps:['具体业绩需补充'],advice:['完善岗位指标及对应数据']
+    };
+  return new Response(JSON.stringify({status:'completed',output:[{type:'message',
+   content:[{type:'output_text',text:JSON.stringify(data)}]}],
+   usage:{input_tokens:30,output_tokens:50}}),{status:200,headers:{'content-type':'application/json'}});
+ };
+ return {fetcher,requests};
+}
+test('real encrypted R2 + D1 business cycle: one search call then one reference report, no JD dependency',async()=>{
+ const {env,sqlite,blobs}=fixture();
+ const owner=await begin(env);
+ assert.equal(v5Ready(env),true);
+ assert.ok(blobs.get('v5-secure-tasks/'+id));
+ assert.equal(new TextDecoder().decode(blobs.get('v5-secure-tasks/'+id)).includes(resume),false,'private CV is encrypted');
+ const provider=fakeProvider();
+ const search=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(search.status,'CONTINUE');assert.equal(search.stage,'REPORT');
+ assert.equal(search.candidates_found,1);
+ const score=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(score.status,'CONTINUE');assert.equal(score.qualified_reports,1);
+ const result=await v5Progress(env,id,owner);
+ assert.equal(result.qualified_reports,1);
+ assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
+ assert.equal(result.reports[0].source_status,'NOT_VERIFIED');
+ assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
+ assert.equal(provider.requests.length,2);
+ assert.equal(provider.requests[0].tools[0].type,'web_search');
+ assert.equal(provider.requests[1].tool_choice,'none');
+ assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,2);
+ const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
+ sqlite.close();
+});
+test('lease contention and explicit user cancellation prevent duplicate paid work',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const first=await v5Acquire(env,id,owner);
+ assert.ok(first);
+ assert.equal(await v5Acquire(env,id,owner),null);
+ await v5Release(env,first);
+ assert.ok(await v5Acquire(env,id,owner));
+ assert.equal(await v5Cancel(env,id,owner),true);
+ assert.equal(blobs.has('v5-secure-tasks/'+id),false,'cancel purges private CV immediately');
+ assert.equal((await v5Execute(env,id,{owner})).status,'CANCELLED');
+ sqlite.close();
+});
+test('different signed owners cannot read or execute a private applicant task',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const other=await v5Owner(env,'13999999999');
+ await assert.rejects(()=>v5TaskRow(env,id,other),/V5_TASK_NOT_FOUND/);
+ await assert.rejects(()=>v5Progress(env,id,other),/V5_TASK_NOT_FOUND/);
+ assert.equal(await v5Acquire(env,id,other).catch(()=>null),null);
+ assert.equal(await v5Cancel(env,id,other),false);
+ const row=await v5TaskRow(env,id,owner);
+ assert.equal(row.state,'RUNNING');
+ sqlite.close();
+});
+test('revoked authenticated sessions stop background provider calls',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.prepare('UPDATE hhba_auth_sessions SET revoked=1').run();
+ let called=false;
+ const result=await v5Execute(env,id,{owner,fetcher:async()=>{called=true;throw Error('should not fetch')}});
+ assert.equal(result.status,'CANCELLED');
+ assert.equal(called,false);
+ sqlite.close();
+});
