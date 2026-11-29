@@ -54,6 +54,11 @@ export async function v5FindActive(env,owner){
 export async function v5Create(env,owner,inputDigest,state){
  const now=Date.now();
  if(!v5Ready(env))throw v5Error('V5_STORAGE_NOT_READY');
+ // A former task whose 23-hour encrypted retention has expired must not
+ // permanently block a fresh user-authorized match in the unique owner index.
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0 WHERE owner_hash=? AND state='RUNNING' AND expires_at_ms<=?"
+ ).bind(owner,now).run();
  await v5WriteState(env,state);
  try{
   await env.HHBA_PNVS_AUTH_DB.prepare(
@@ -102,6 +107,19 @@ export async function v5Release(env,claim){
  await env.HHBA_PNVS_AUTH_DB.prepare(
   "UPDATE hhba_v5_tasks SET lease_owner=NULL,lease_until_ms=0 WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
  ).bind(claim.task_id,claim.lease).run();
+}
+// Re-authorization after a normal login. The private resume never leaves
+// encrypted R2; another applicant's session cannot take over a task.
+export async function v5RebindSession(env,id,owner,session){
+ const claim=await v5Acquire(env,id,owner);
+ if(!claim)throw v5Error('V5_TASK_BUSY',409);
+ let committed=false;
+ try{
+  const state=await v5ReadState(env,id);
+  if(state.session_phone!==session.phone)throw v5Error('V5_OWNER_MISMATCH',403);
+  state.session_hash=session.token_hash;
+  await v5Commit(env,claim,state);committed=true;
+ }finally{if(!committed)await v5Release(env,claim).catch(()=>{});}
 }
 export async function v5Cancel(env,id,owner){
  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
