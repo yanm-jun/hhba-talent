@@ -105,7 +105,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   const exactSeed=previous?.kind==='V4_INDEPENDENT_JOB_V1'&&previous.generation===generation&&
    previous.lane===lane&&previous.job_key===claim.job_key&&previous.revision===claim.revision&&
    typeof seedUrl==='string'&&seedSource&&previous.checkpoint&&
-   await activeReportKey(taskKey,seedUrl,previous.reference_first===true,{search_mode:previous.checkpoint.search_mode,source_stop_target:previous.checkpoint.source_stop_target,final_target:previous.checkpoint.final_target})===claim.job_key&&
+   await (lane==='verification'?workKey(taskKey,seedUrl):activeReportKey(taskKey,seedUrl,previous.reference_first===true,previous.checkpoint))===claim.job_key&&
    await revKey(lane==='reporting'?(previous.reference_first?referenceWorkRevision(seedSource):reportWorkRevision(seedSource,seedScore)):candidateRevision(seedSource))===claim.revision;
   let checkpoint=null,url=seedUrl,source=seedSource,activeScore=seedScore;
   let referenceFirst=exactSeed&&previous.reference_first===true;
