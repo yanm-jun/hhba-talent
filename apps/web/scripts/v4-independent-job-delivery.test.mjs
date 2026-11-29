@@ -259,7 +259,8 @@ test('browser recovery is separate from progress, uses authenticated original ta
 
 test('reporting can run out after five candidates while verification continues, and matching safely resumes discovery',async()=>{
  const {v4IndependentReportingQueue}=await import('../functions/_lib/v4-job-executor.js');
- const {v4PlanReferenceReplenishment}=await import('../functions/_lib/v4-curated-reports.js');
+ const {v4PlanReferenceReplenishment,v4ReportFirstTask}=await import('../functions/_lib/v4-curated-reports.js');
+ const {desiredV4JobWork}=await import('../functions/_lib/v4-job-work-queue.js');
  const {db,sqlite,env}=fixture();
  env.HHBA_V4_JOB_EXECUTOR_ENABLED='1';
  env.HHBA_V4_JOB_QUEUE_ENABLED='1';
@@ -281,6 +282,15 @@ test('reporting can run out after five candidates while verification continues, 
  assert.ok(backfill,'do not wait for independent official-JD verification to unblock new resume matches');
  assert.equal(backfill.phase,'research');
  assert.equal(backfill.source_stop_target,22,'replace unsuitable candidates while preserving the 20-report goal');
+ assert.equal(v4ReportFirstTask(backfill),true,
+  'replenishment must never disable the early-reference lane when expanding beyond twenty concrete candidates');
+ const nextWork=await desiredV4JobWork(taskKey,3,backfill);
+ assert.equal(nextWork.filter(x=>x.lane==='reporting').length,5,
+  'all five already known sources retain their independent reference-first report work');
+ assert.equal(v4ReportFirstTask({...backfill,source_stop_target:37}),true,
+  'a later forty-role search wave still delivers 20 resume-fit reference reports');
+ assert.equal(v4ReportFirstTask({...backfill,final_target:30}),false,
+  'old thirty-report users remain on their original execution contract');
  assert.deepEqual(backfill.priorState.matches,references,'prior valid AI reports are carried into the next discovery wave');
  assert.equal(backfill.rows.length,5);
  assert.equal(v4PlanReferenceReplenishment({...backfill,phase:'verification'},pending),null,
