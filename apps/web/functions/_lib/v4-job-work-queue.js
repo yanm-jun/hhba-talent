@@ -164,15 +164,22 @@ export async function claimV4JobWork(db,taskKey,generation,lane,{now=Date.now(),
    ELSE 3 END,
    lease_until_ms,updated_at_ms,job_key LIMIT 1)
  AND (SELECT COUNT(*) FROM hhba_v4_job_work_queue
- WHERE task_key=? AND generation=? AND state='LEASED' AND lease_until_ms>?)<
- (CASE WHEN ?='verification' AND EXISTS(
+ WHERE task_key=? AND generation=? AND state='LEASED' AND lease_until_ms>?)<2
+ -- Reserve a report slot only when a verification lease already occupies
+ -- one slot. An ACTIVE report already satisfies the reservation, so it
+ -- must not block the first verification claim. Expired report leases
+ -- are due work and receive the same protection as due PENDING rows.
+ AND (?!='verification' OR NOT EXISTS(
+   SELECT 1 FROM hhba_v4_job_work_queue
+   WHERE task_key=? AND generation=? AND lane='verification'
+   AND state='LEASED' AND lease_until_ms>?
+ ) OR NOT EXISTS(
    SELECT 1 FROM hhba_v4_job_work_queue
    WHERE task_key=? AND generation=? AND lane='reporting'
-   AND ((state='PENDING' AND lease_until_ms<=?)
-       OR (state='LEASED' AND lease_until_ms>?))
- ) THEN 1 ELSE 2 END)
+   AND (state='LEASED' OR (state='PENDING' AND lease_until_ms<=?))
+ ))
  RETURNING job_key,revision,attempts,lease_until_ms`;
- const result=await db.prepare(sql).bind(owner,until,now,taskKey,generation,lane,now,now,taskKey,generation,now,lane,taskKey,generation,now,now).all();
+ const result=await db.prepare(sql).bind(owner,until,now,taskKey,generation,lane,now,now,taskKey,generation,now,lane,taskKey,generation,now,taskKey,generation,now).all();
  const job=result?.results?.[0];
  return job?{...job,task_key:taskKey,generation,lane,owner}:null;
 }
