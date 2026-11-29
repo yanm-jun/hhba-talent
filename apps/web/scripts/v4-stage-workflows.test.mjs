@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {wakeDueV4IndependentJobs} from '../functions/_lib/v4-independent-job-wake.js';
 import {v4CheckpointLane,stageWorkflowSignal,stagedV4WorkflowsEnabled} from '../functions/_lib/v4-stage-workflows.js';
 const candidate=url=>[url,{company:'真实企业',title:'区域督导',location:'上海'}];
 test('autonomous discovery, JD/score and reporting use independent durable stage ownership',()=>{
@@ -87,4 +89,58 @@ test('independent staged work cannot hand off the master research lease or enter
  assert.equal(independentStagedMatchingEnabled({...env,HHBA_V4_JOB_EXECUTOR_ENABLED:'0'}),false);
  assert.equal(independentStagedMatchingEnabled({...env,HHBA_V4_JOB_QUEUE_ENABLED:'0'}),false);
  assert.equal(independentStagedMatchingEnabled({...env,HHBA_V4_STAGE_WORKFLOWS:'0'}),false);
+});
+
+test('missed initial worker wake recovers independently due D1 leases on unchanged WAIT_JOBS',async()=>{
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8'));
+ const key='a'.repeat(64),ticket='b'.repeat(64);
+ const add=(lane,state,at,job)=>sqlite.prepare(
+  "INSERT INTO hhba_v4_job_work_queue(task_key,generation,lane,job_key,revision,state,lease_owner,lease_until_ms,attempts,created_at_ms,updated_at_ms) VALUES(?,0,?,?,?, ?,NULL,?,0,100,100)"
+ ).run(key,lane,job,'f'.repeat(64),state,at);
+ add('verification','LEASED',110,'1'.repeat(64)); // previously abandoned
+ add('reporting','PENDING',0,'2'.repeat(64));     // first report has never been picked up
+ add('reporting','PENDING',25000,'3'.repeat(64)); // cooling down, not ready
+ add('verification','LEASED',25000,'4'.repeat(64)); // live, not recoverable
+ const db={prepare(q){return {bind(...args){return {async all(){return {results:sqlite.prepare(q).all(...args)}}}}}}};
+ const env={HHBA_V4_JOB_QUEUE_ENABLED:'1',HHBA_V4_STAGE_WORKFLOWS:'1',
+  HHBA_PNVS_AUTH_DB:db,HHBA_MATCH_BACKGROUND:{fetch(){}}};
+ const calls=[];
+ const signal=async(_env,_ticket,{lane})=>{calls.push(lane);return true;};
+ const recovered=await wakeDueV4IndependentJobs(env,key,0,ticket,{now:200,signal});
+ assert.deepEqual(recovered,{available:true,due:['reporting','verification'],
+  signaled:['reporting','verification'],failed:[]});
+ assert.deepEqual(calls,['reporting','verification'],'first report receives the earliest wake');
+ assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM hhba_v4_job_work_queue WHERE state='LEASED'").get().n,2,
+  'wake is a durable event and must not steal a lease or create new AI work');
+ assert.equal((await wakeDueV4IndependentJobs(env,key,0,ticket,{now:200,signal})).due.length,2,
+  'unchanged WAIT_JOBS continues retrying the wake and cannot deadlock again');
+ // This module never sees URLs, resumes or AI keys.
+ assert.equal(JSON.stringify(recovered).includes(key),false);
+ assert.deepEqual(await wakeDueV4IndependentJobs({...env,HHBA_V4_STAGE_WORKFLOWS:'0'},key,0,ticket,{now:200,signal}),
+  {available:false,due:[],signaled:[],failed:[]});
+ assert.deepEqual(await wakeDueV4IndependentJobs(env,'not-a-key',0,ticket,{now:200,signal}),
+  {available:false,due:[],signaled:[],failed:[]});
+ sqlite.close();
+});
+test('master continues safely when stage wake is unavailable and retries at next durable wait',async()=>{
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8'));
+ const key='a'.repeat(64),ticket='b'.repeat(64);
+ sqlite.prepare("INSERT INTO hhba_v4_job_work_queue(task_key,generation,lane,job_key,revision,state,lease_owner,lease_until_ms,attempts,created_at_ms,updated_at_ms) VALUES(?,0,'reporting',?,?,'PENDING',NULL,0,0,100,100)")
+  .run(key,'1'.repeat(64),'f'.repeat(64));
+ const db={prepare(q){return {bind(...args){return {async all(){return {results:sqlite.prepare(q).all(...args)}}}}}}};
+ const env={HHBA_V4_JOB_QUEUE_ENABLED:'1',HHBA_V4_STAGE_WORKFLOWS:'1',
+  HHBA_PNVS_AUTH_DB:db,HHBA_MATCH_BACKGROUND:{fetch(){}}};
+ const failed=await wakeDueV4IndependentJobs(env,key,0,ticket,{now:1000,signal:async()=>false});
+ assert.deepEqual(failed.failed,['reporting']);
+ assert.deepEqual(failed.signaled,[]);
+ const resumed=await wakeDueV4IndependentJobs(env,key,0,ticket,{now:1200,signal:async()=>true});
+ assert.deepEqual(resumed.signaled,['reporting']);
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ assert.match(route,/await publishProgress\(\);await releaseTask\(\);\s*if\(result\.waitingIndependentJobs\)/);
+ assert.match(route,/await wakeDueV4IndependentJobs\(env,input\.taskKey,input\.generation\|\|0,input\.backgroundTicket\)/);
+ assert.ok(route.includes("send('complete',{status:'CONTINUE',waiting_for_jobs:true})"),
+  'even failed wake retains the original task and does not report fake completion');
+ sqlite.close();
 });
