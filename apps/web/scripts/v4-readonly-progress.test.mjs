@@ -106,7 +106,7 @@ test('master prioritizes the next truthful matching-report wave over a stale opt
   'while reports are being processed the normal recovery continues');
  assert.equal(v4MasterRescueLane('reporting',cp,{pendingReports:0,completedReports:5}),'reporting',
   'never interfere with urgent reference report recovery');
- assert.equal(v4MasterRescueLane('verification',{...cp,final_target:30},{pendingReports:0,completedReports:5}),'verification',
+ assert.equal(v4MasterRescueLane('verification',{...cp,final_target:30,source_stop_target:30},{pendingReports:0,completedReports:5}),'verification',
   'legacy thirty-report Workflow behavior is unchanged');
  const expanded={...cp,source_stop_target:22};
  assert.equal(v4ReportFirstTask(expanded),true,'expanded twenty-report tasks keep reference-first semantics');
