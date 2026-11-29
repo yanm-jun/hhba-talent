@@ -66,5 +66,5 @@ export async function completedV4JobDeltas(env,taskKey,generation,cursorValue,{r
   jobs.push(saved.job);
   ack(record);
  }
- return {cursor:acknowledged,jobs,more:blocked||records.length>=limit};
+ return {cursor:acknowledged,jobs,more:blocked||records.length>=limit,blocked};
 }
