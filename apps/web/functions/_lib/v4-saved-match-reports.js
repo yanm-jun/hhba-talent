@@ -28,6 +28,24 @@ export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resum
  const safe=safeHistoryJobs([{...job,v4_source:true}])[0];
  if(!safe||safe.report_status!=='COMPLETE'||!Number.isInteger(safe.match_score))
   return {saved:false};
+ // The legacy history view intentionally redacts every resume quotation.
+ // This separate owner-scoped archive is explicitly requested as a COMPLETE
+ // report: retain the precise, already-model-validated resume evidence only
+ // inside the private report. Never persist the uploaded CV, raw prompts,
+ // session credentials, or unrelated applicant data.
+ if(safe.research_detail&&Array.isArray(job.research_detail?.comparisons)){
+  const originals=job.research_detail.comparisons.filter(c=>c&&
+   ['supported','partial','missing'].includes(c.status));
+  safe.research_detail.comparisons=safe.research_detail.comparisons.map((c,i)=>({
+   ...c,
+   resume_evidence:typeof originals[i]?.resume_evidence==='string'?
+    originals[i].resume_evidence.slice(0,8000):null
+  }));
+ }
+ if(typeof job.resume_quote==='string')safe.resume_quote=job.resume_quote.slice(0,8000);
+ if(typeof job.jd_quote==='string')safe.jd_quote=job.jd_quote.slice(0,8000);
+ if(safe.jd_source_status==='VERIFIED_JD'&&typeof job.full_jd==='string'&&job.full_jd.trim())
+  safe.official_jd=job.full_jd.slice(0,200000);
  const run=await savedV4ReportRunId(taskKey,generation);
  const jobHash=await sha256Hex('hhba:private-job:v1:'+safe.official_url);
  const owned=await ownerResume(db,phone,resumeId);
