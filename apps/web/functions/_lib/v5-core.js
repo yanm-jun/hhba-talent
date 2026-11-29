@@ -93,6 +93,6 @@ export const publicSnapshot=state=>({
  updated_at:state.updated_at,blocked_reason:state.blocked_reason||null
 });
 export const newV5State=(id,resume,role,city)=>({
- version:5,id,status:'RUNNING',stage:'SEARCH',resume,role,city,created_at:Date.now(),updated_at:Date.now(),
+ version:5,id,status:'RUNNING',stage:'PROFILE',resume,role,city,created_at:Date.now(),updated_at:Date.now(),
  search_rounds:0,empty_searches:0,candidates:[],reports:[],blocked_reason:null
 });
