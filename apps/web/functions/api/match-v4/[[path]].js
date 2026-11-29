@@ -14,6 +14,7 @@ import {recordV4MinuteOps} from '../../_lib/v4-minute-performance.js';
 import {v4CheckpointLane,isV4StageLane,stagedV4WorkflowsEnabled,stageWorkflowSignal} from '../../_lib/v4-stage-workflows.js';
 import {mergeLiveJobProgress,createV4JobEventJournal} from '../../_lib/v4-job-progress.js';
 import {v4JobWorkQueueEnabled,reconcileV4JobWork,clearV4JobWork} from '../../_lib/v4-job-work-queue.js';
+import {wakeDueV4IndependentJobs} from '../../_lib/v4-independent-job-wake.js';
 import {v4JobExecutorEnabled,runIndependentV4Job,mergeIndependentV4Jobs,pendingIndependentV4Work} from '../../_lib/v4-job-executor.js';
 import {completedV4JobDeltas,referenceV4MaterialPreview,v4CompactProgress} from '../../_lib/v4-independent-job-delivery.js';
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
@@ -388,8 +389,22 @@ function events(env,request,input,waitUntil){
        }
        await publishProgress();await releaseTask();
        if(result.waitingIndependentJobs){
-        // The Workflow performs a durable timer-based wait; this signal
-        // cannot be mistaken for completed JD research or a finished task.
+        // Critical recovery: when previously enqueued jobs remain due,
+        // independently staged Workflows may still be asleep on their FIRST
+        // wake event. WAIT_JOBS skips enqueueEarlyVerification() because the
+        // checkpoint has not changed, so no other path can wake them.
+        // One bounded D1 lookup re-signals only due/expired work; never
+        // touches a resume, increases AI concurrency or restarts discovery.
+        if(input.background&&input.backgroundTicket&&v4JobExecutorEnabled(env)){
+         try{
+          const wake=await wakeDueV4IndependentJobs(env,input.taskKey,input.generation||0,input.backgroundTicket);
+          if(wake.due.length)console.info('HHBA_V4_WAIT_JOBS_RECOVERY_WAKE',JSON.stringify({
+           due:wake.due,signaled:wake.signaled,failed:wake.failed
+          }));
+         }catch{console.warn('HHBA_V4_WAIT_JOBS_RECOVERY_WAKE_DEFERRED');}
+        }
+        // The Workflow still sleeps durably and NEVER counts a wake as a
+        // completed JD or finished matching report.
         send('complete',{status:'CONTINUE',waiting_for_jobs:true});
        }else await stageCompleteOrHandoff(result.checkpoint);
        succeeded=true;return;
