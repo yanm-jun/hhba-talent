@@ -80,6 +80,7 @@ test('an already validated report survives a new request and cannot be viewed by
  const detail=await getSavedV4Report(d,phone,summaries[0].id);
  assert.equal(detail.job.reference_jd,j.reference_jd);
  assert.equal(detail.job.research_detail.comparisons.length,1);
+ assert.equal(detail.job.research_detail.comparisons[0].resume_evidence,'区域销售督导');
  assert.equal(await getSavedV4Report(d,other,summaries[0].id),null);
  assert.deepEqual(await listSavedV4Reports(d,other),[]);
 });
