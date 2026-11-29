@@ -700,7 +700,7 @@ export async function onRequest(context){
    if(view?.generation!==body.generation||view.status!=='PENDING')
     return reply({status:'CHECK_DRIVER'});
    return pendingManagedView(env,{managed:true,taskKey},body.generation,
-    {job_delta:body.job_delta,job_cursor:body.job_cursor,progress_stamp:body.progress_stamp},
+    {job_delta:body.job_delta,job_cursor:body.job_cursor,progress_stamp:body.progress_stamp,material_probe:body.material_probe===true},
     view.progress,view.failure);
   }catch(e){return fail(/^AI_(?:AGENT_CANCELLED|TASK_USER_CANCELLED|AUTH_SESSION_EXPIRED|TASK_SUPERSEDED|TASK_CLOSED|TASK_NOT_ACTIVE)$/.test(e?.code||'')?e.code:'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
  }
