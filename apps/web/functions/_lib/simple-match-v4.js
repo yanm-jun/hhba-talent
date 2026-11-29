@@ -1322,7 +1322,11 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    onPartial(mergeJobEvidence((priorState?.matches||[]).filter(j=>acceptedLiveUrl(j.research_candidate_url||j.official_url)),previews));
   };
   const acceptStreamed=(event,candidate,meta)=>{
-   // Search source count never fences newly discovered concrete jobs.
+   // Admission is bounded by real concrete jobs, never raw search snippets.
+   // A single model response can contain hundreds of cited links; preserve
+   // the observed source count without flooding R2 with 500+ job records.
+   if(sourceStopTarget&&!rows.has(candidate.url)&&!earlyRows.has(candidate.url)&&
+      (concreteCount()+[...earlyRows].filter(([u,j])=>!rows.has(u)&&concreteCandidate(j)).length)>=sourceStopTarget)return;
    if(curated&&meta?.source!=='terminal'&&acceptedLiveUrl(candidate.url)&&!rows.has(candidate.url)&&!earlyRows.has(candidate.url)){
     // Use the same meaningful-field representation as terminal reconciliation.
     // Empty strings/arrays are not newly discovered evidence revisions.
