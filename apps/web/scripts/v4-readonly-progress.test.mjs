@@ -52,3 +52,24 @@ test('full progress reconnect and evidence revisions retain previously verified 
  assert.ok(completed.includes('read(env,taskKey)'),'only when completed jobs are found');
  assert.ok(completed.includes('v4CompactProgress(progress,body.progress_stamp)')===false,'view compaction must remain controlled by the authorized route');
 });
+
+
+test('master Workflow rescues only genuinely abandoned original job work, never mutates readonly progress',()=>{
+ const start=route.indexOf('async function backgroundStep(');
+ const end=route.indexOf('export async function onRequest(',start);
+ const master=route.slice(start,end);
+ const m=master.indexOf('if(runtime?.recovery_lane){');
+ const lease=master.indexOf('input.lease=await leaseMatchTask(');
+ assert.ok(m>=0&&m<lease,'the abandoned-job fallback runs without taking the master checkpoint lease');
+ assert.ok(master.includes('const {task,taskKey}=await loadBackgroundMatch(env,ticket)'),'original Workflow ticket must be checked');
+ assert.ok(master.includes('v4IndependentJobRuntime(env,taskKey,task.generation)'),'must check the exact task and generation');
+ assert.ok(master.includes("['verification','reporting'].includes(saved.checkpoint?.phase)"),'never bypass discovery with a pending job');
+ assert.ok(master.includes('!saved.result'),'completed tasks may not be re-executed');
+ assert.ok(master.includes('executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true,masterFallback:true})'));
+ const job=route.slice(route.indexOf('async function executeBackgroundJob('),start);
+ assert.ok(job.includes("['DONE','CONTINUE','RETRY','EMPTY','STALE','FINISHED'].includes(result.status)"));
+ assert.ok(job.includes("body:{status:'CONTINUE',waiting_for_jobs:true}"),
+  'main Workflow must keep waiting while the original job results become visible');
+ const progress=route.slice(route.indexOf("if(suffix==='/progress'){"),route.indexOf('if(activeTaskRoute){'));
+ assert.ok(!progress.includes('executeBackgroundJob('),'progress polling stays strictly readonly');
+});
