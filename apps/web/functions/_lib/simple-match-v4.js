@@ -551,7 +551,8 @@ async function researchIncompleteJd(fetcher,provider,url,job,checked,{signal,bro
 async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,browser,ledger,note,taskNotes,fullResearch=false,publicMaterial=null,onMaterial=()=>{}}){
  const facts=job.jd_research?.facts||[];
  if(!concreteCandidate(job))return;
- let repair='',previous=null,retainedMaterial=publicMaterial?{reference_jd:publicMaterial.reference_jd,reference_jd_basis:publicMaterial.reference_basis,reference_jd_kind:'AI_GENERATED_REFERENCE'}:null;const seen=new Set();
+ let repair='',previous=null,activePublicMaterial=publicMaterial,
+  retainedMaterial=publicMaterial?{reference_jd:publicMaterial.reference_jd,reference_jd_basis:publicMaterial.reference_basis,reference_jd_kind:'AI_GENERATED_REFERENCE'}:null;const seen=new Set();
  const finishMaterialOnly=(declined=false)=>{
   if(retainedMaterial)Object.assign(job,retainedMaterial);
   Object.assign(job,{match_score:null,reference_score:0,evidence_score_status:undefined,score_evidence_status:undefined,research_detail:undefined,jd_comparisons:undefined,curated_suitable:declined?false:undefined,report_status:declined?'DECLINED':'UNAVAILABLE',recommendation_reason:'',matched:[],not_evidenced:[],score_basis:declined?'AI 判断不宜正式推荐；保留已核验的岗位资料。':retainedMaterial?'参考岗位资料已整理；简历匹配证据不足，未给出分数。':'尚无可靠匹配分；保留已独立读取的公开资料和待核实事项。'});
@@ -559,11 +560,11 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
  };
  for(;;){try{
   const reply=await v4StageResearchCall(p=>v4Call(fetcher,provider,p,{signal,stage:'jd_reference'}),{
-   instructions:'你是专业职业顾问。当前岗位的完整官方JD无法取得，但不能仅因缺少JD而放弃真实岗位。优先依据该企业实际公开的招聘内容、同一岗位资料及相关企业公开信息自主整理一份实用参考JD；同类岗位只能作为明确标注的比较背景，通用职业知识只能解释已有线索或提出准备建议，并直接比较真实简历。已读原文与AI推断必须严格分开；生成的职责和能力方向不是企业已发布要求，不得编造企业硬性学历、年限、证书、薪资、招聘状态、录用概率。自由选择分析维度、研究深度及篇幅，不设置固定权重。仅用公开企业和岗位关键词联网，不得搜索简历或个人数据。返回JSON {reference_jd:字符串（可能职责与能力方向的完整参考文本，非官网原文）,reference_basis:说明实际原文依据、推断范围及未知项,suitable:boolean,score:0至100整数或null,reason,matched,gaps,resume_quote,jd_quote（只能引用本次生成的reference_jd，并明确它是推断）,comparisons:[{jd_quote,resume_quote,status,analysis}],strengths,risks,career_development,optimization_advice,competition,extra_sections}。必须引用真实简历原文；不得把参考JD的引文当作官方证据。不能可靠评分时返回null，仍保留参考JD。独立完成 strengths、risks、career_development、optimization_advice、competition，资料不足时说明未知项及核实方向，不用通用套话。未确认岗位真实性时只形成研究参考，不宣称真实在招。'+(fullResearch?' 参考JD必须有清晰、具体且与该岗位相称的可能工作职责和能力要求；不可仅复述岗位名称、给通用短句或把猜测当作雇主要求。以已独立核对的招聘资料为首要依据，逐项整理职责、能力方向、与真实经历的关系。企业未公布具体要求时，从实际职责推导建议准备的能力，并标为AI建议而非企业要求；若只有岗位名称，仍给出与该岗位方向相符的求职准备及简历分析，明确仅依据岗位名称，不声称是该企业职责或资格。不要用空白或单独的待确认占位代替可用分析。未公布的硬性资格、薪资等不猜测，说明已知依据及可操作核实方式。完成逐项对照与匹配理由后，主动复核实际覆盖面、差距、适配逻辑和可操作建议；按具体岗位自主决定详略，不规定篇幅、条数或固定权重。输出应达到可直接用于求职决策和面试准备的专业报告深度，而非几条关键词或原文同义改写。按实际资料自然分组，每项职责展开说明工作对象、涉及业务环节、典型工作内容与目的；原文未说明的具体执行方式只作为可选的准备示例，不冒充事实。能力方向逐项解释对应哪项职责、为何相关、可用哪些真实经历或成果证明；分别呈现已有明确证据、可迁移经验及待补证的差距。匹配理由说明适配逻辑、实际竞争优势、潜在不足、投递前需核实的关键问题、面试可准备的真实案例及简历优化方向，避免重复泛泛结论。优先覆盖所有具有独立信息价值的已读资料，不遗漏细节，不用重复套话凑长度。reference_jd 以自然分段和小标题呈现，区分资料整理、推导能力和求职建议。quality_review 应具体检查是否仅复述原文、遗漏重要资料或没有解释分析依据，存在可改善的遗漏则返回revise。增加 reference_coverage:{duties_quote,capabilities_quote}（分别逐字引用参考JD中不同的职责与能力要求片段）及 reference_source_anchors:{duties:{kind:public_excerpt或title_direction,url,quote},capabilities:{kind:public_excerpt或title_direction,url,quote}}（public_excerpt必须引用independent_public_excerpts内对应URL的连续原文；title_direction只能逐字使用job.title且url为空，代表求职方向建议而非企业要求；有可用公开原文时必须实际引用，不能仅依据标题）及 quality_review:{status:complete或revise,explanation,missing:需要补充的实际遗漏数组}。真正未知的事实不是待编造的缺项；只有实质内容充分且不存在可修复遗漏才返回complete。另返回 reference_material_review:{status:complete或revise,explanation,missing:数组}，独立审核参考JD本身的资料来源、职责和能力方向覆盖、明确的事实与推断界限，不要求简历匹配分或比较报告已经通过；即便没有可靠分数或判断不适合，也应尽力交付来源明确的岗位参考材料。':'')+(publicMaterial?' public_reference_material 是已单独审核的公开参考材料；不要重新生成它，直接按该参考JD原文和依据进行当前求职者的个性化评分、逐项比较及报告。':'') ,
-   input:JSON.stringify({resume_text:resume,preferred_job_or_city:roleHint,job:{company:job.company,title:job.title,location:job.location,url:job.official_url,vacancy_confirmed:job.reference_vacancy_verified===true},independent_public_excerpts:facts,public_research_inference:job.jd_research?.inference||'',unknowns:job.jd_research?.unknowns||[],...(publicMaterial?{public_reference_material:publicMaterial}:{}),...(repair?{previous_validation_error:repair,previous_reference_result:previous}:{})}),
+   instructions:'你是专业职业顾问。当前岗位的完整官方JD无法取得，但不能仅因缺少JD而放弃真实岗位。优先依据该企业实际公开的招聘内容、同一岗位资料及相关企业公开信息自主整理一份实用参考JD；同类岗位只能作为明确标注的比较背景，通用职业知识只能解释已有线索或提出准备建议，并直接比较真实简历。已读原文与AI推断必须严格分开；生成的职责和能力方向不是企业已发布要求，不得编造企业硬性学历、年限、证书、薪资、招聘状态、录用概率。自由选择分析维度、研究深度及篇幅，不设置固定权重。仅用公开企业和岗位关键词联网，不得搜索简历或个人数据。返回JSON {reference_jd:字符串（可能职责与能力方向的完整参考文本，非官网原文）,reference_basis:说明实际原文依据、推断范围及未知项,suitable:boolean,score:0至100整数或null,reason,matched,gaps,resume_quote,jd_quote（只能引用本次生成的reference_jd，并明确它是推断）,comparisons:[{jd_quote,resume_quote,status,analysis}],strengths,risks,career_development,optimization_advice,competition,extra_sections}。必须引用真实简历原文；不得把参考JD的引文当作官方证据。不能可靠评分时返回null，仍保留参考JD。独立完成 strengths、risks、career_development、optimization_advice、competition，资料不足时说明未知项及核实方向，不用通用套话。未确认岗位真实性时只形成研究参考，不宣称真实在招。'+(fullResearch?' 参考JD必须有清晰、具体且与该岗位相称的可能工作职责和能力要求；不可仅复述岗位名称、给通用短句或把猜测当作雇主要求。以已独立核对的招聘资料为首要依据，逐项整理职责、能力方向、与真实经历的关系。企业未公布具体要求时，从实际职责推导建议准备的能力，并标为AI建议而非企业要求；若只有岗位名称，仍给出与该岗位方向相符的求职准备及简历分析，明确仅依据岗位名称，不声称是该企业职责或资格。不要用空白或单独的待确认占位代替可用分析。未公布的硬性资格、薪资等不猜测，说明已知依据及可操作核实方式。完成逐项对照与匹配理由后，主动复核实际覆盖面、差距、适配逻辑和可操作建议；按具体岗位自主决定详略，不规定篇幅、条数或固定权重。输出应达到可直接用于求职决策和面试准备的专业报告深度，而非几条关键词或原文同义改写。按实际资料自然分组，每项职责展开说明工作对象、涉及业务环节、典型工作内容与目的；原文未说明的具体执行方式只作为可选的准备示例，不冒充事实。能力方向逐项解释对应哪项职责、为何相关、可用哪些真实经历或成果证明；分别呈现已有明确证据、可迁移经验及待补证的差距。匹配理由说明适配逻辑、实际竞争优势、潜在不足、投递前需核实的关键问题、面试可准备的真实案例及简历优化方向，避免重复泛泛结论。优先覆盖所有具有独立信息价值的已读资料，不遗漏细节，不用重复套话凑长度。reference_jd 以自然分段和小标题呈现，区分资料整理、推导能力和求职建议。quality_review 应具体检查是否仅复述原文、遗漏重要资料或没有解释分析依据，存在可改善的遗漏则返回revise。增加 reference_coverage:{duties_quote,capabilities_quote}（分别逐字引用参考JD中不同的职责与能力要求片段）及 reference_source_anchors:{duties:{kind:public_excerpt或title_direction,url,quote},capabilities:{kind:public_excerpt或title_direction,url,quote}}（public_excerpt必须引用independent_public_excerpts内对应URL的连续原文；title_direction只能逐字使用job.title且url为空，代表求职方向建议而非企业要求；有可用公开原文时必须实际引用，不能仅依据标题）及 quality_review:{status:complete或revise,explanation,missing:需要补充的实际遗漏数组}。真正未知的事实不是待编造的缺项；只有实质内容充分且不存在可修复遗漏才返回complete。另返回 reference_material_review:{status:complete或revise,explanation,missing:数组}，独立审核参考JD本身的资料来源、职责和能力方向覆盖、明确的事实与推断界限，不要求简历匹配分或比较报告已经通过；即便没有可靠分数或判断不适合，也应尽力交付来源明确的岗位参考材料。':'')+(activePublicMaterial?' public_reference_material 是已单独审核的公开参考材料；不要重新生成它，直接按该参考JD原文和依据进行当前求职者的个性化评分、逐项比较及报告。':'') ,
+   input:JSON.stringify({resume_text:resume,preferred_job_or_city:roleHint,job:{company:job.company,title:job.title,location:job.location,url:job.official_url,vacancy_confirmed:job.reference_vacancy_verified===true},independent_public_excerpts:facts,public_research_inference:job.jd_research?.inference||'',unknowns:job.jd_research?.unknowns||[],...(activePublicMaterial?{public_reference_material:activePublicMaterial}:{}),...(repair?{previous_validation_error:repair,previous_reference_result:previous}:{})}),
    tools:[{type:'web_search'}],tool_choice:'auto',include:['web_search_call.action.sources']
   },{parse:v4ParseJson,sourceUrls:[job.official_url,...facts.map(f=>f.url)],fetcher,browser,signal,resume,ledger,note,taskNotes});
-  const value={...v4ParseJson(reply),...(publicMaterial||{})},reference=text(value.reference_jd),basis=text(value.reference_basis);
+  const value={...v4ParseJson(reply),...(activePublicMaterial||{})},reference=text(value.reference_jd),basis=text(value.reference_basis);
   if(reply.status!=='completed'||!reference||!basis){const issue=JSON.stringify([reply.status,reference,basis]);if(seen.has(issue)){note('JD_REFERENCE_NO_NEW_PROGRESS');finishMaterialOnly();return;}seen.add(issue);previous=value;repair='输出不完整或缺少参考JD及依据，请保留已完成内容并独立补全，分段使用研究工具，不必重新搜索完整官方JD。';continue;}
   if(typeof value.score==='number'&&Number.isFinite(value.score)&&value.score>=0&&value.score<=100)value.score=Math.round(value.score);
   const report=validateCuratedReport(value,resume,reference);
@@ -595,7 +596,21 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
      reference_material_review:value.reference_material_review||value.quality_review
     }:{})};
   };
-  if(independentlyAudited){retainedMaterial=material();Object.assign(job,retainedMaterial);onMaterial();}
+  if(independentlyAudited){
+   retainedMaterial=material();Object.assign(job,retainedMaterial);onMaterial();
+   // The *next repair call in this same invocation* must not regenerate a
+   // separately audited reference JD. We can retain original source proofs
+   // and focus the remaining provider call on grounded personal comparisons.
+   if(!activePublicMaterial){
+    activePublicMaterial={
+     reference_jd:reference,reference_basis:retainedMaterial.reference_jd_basis,
+     reference_coverage:value.reference_coverage,
+     reference_source_anchors:value.reference_source_anchors,
+     reference_material_review:value.reference_material_review||value.quality_review
+    };
+    note('JD_REFERENCE_MATERIAL_REUSED_IN_ATTEMPT');
+   }
+  }
   if(report.ok){
    Object.assign(job,material());
    Object.assign(job,{match_score:value.score,reference_score:value.score,evidence_score_status:'AI_REFERENCE_JD_SCORED',score_evidence_status:undefined,curated_suitable:true,score_basis:'AI 参考JD适配分（依据真实简历与推断职责，不是官方JD匹配分或录用概率）',recommendation_reason:text(value.reason),matched:texts(value.matched),not_evidenced:texts(value.gaps),research_detail:report.report,report_status:'COMPLETE'});
