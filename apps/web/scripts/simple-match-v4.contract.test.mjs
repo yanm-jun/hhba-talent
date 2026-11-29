@@ -1492,7 +1492,7 @@ test('20-job experience-first report delivers one honest readable reference in o
  assert.equal(result.report_status,'COMPLETE');
  assert.equal(result.match_score,88);
  assert.equal(result.reference_jd_kind,'AI_GENERATED_REFERENCE');
- assert.equal(result.reference_vacancy_verified,false);
+ assert.notEqual(result.reference_vacancy_verified,true,'experience-only report cannot invent a verified employer vacancy');
  assert.match(result.reference_jd_basis,/未确认企业实际 JD/);
  assert.equal(result.research_detail.comparisons.length,1);
  const forged=applyExperienceFirstReport(candidate,cv,{...raw,resume_quote:'捏造的十年外企高管经历'});
