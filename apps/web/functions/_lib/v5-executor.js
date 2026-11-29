@@ -4,9 +4,10 @@ import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSna
 import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5TaskRow} from './v5-store.js';
+import {v5ProbeJobSource} from './v5-source-check.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 const projectedNext=state=>state.candidates.find(eligibleJob)||null;
-export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
+export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5ProbeJobSource}={}){
  const task=await v5TaskRow(env,id,owner);
  if(task.state!=='RUNNING')return {status:task.state};
  const claim=await v5Acquire(env,id,owner);
@@ -42,6 +43,16 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
    const next=projectedNext(state);
    if(next){
     state.stage='REPORT';
+    if(!next.source_checked_at){
+     next.source_status=await probeSource(next.source_url,{fetcher});
+     next.source_checked_at=Date.now();
+    }
+    if(next.source_status==='SOURCE_CLOSED'||next.source_status==='SOURCE_REJECTED'){
+     next.reference_status='DECLINED';next.excluded=true;
+     next.reject_reason='原始岗位来源不存在或已关闭，不计入参考报告。';
+     state.stage=state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+     state.last_event={kind:'SOURCE_EXCLUDED',at:Date.now(),position:next.id};
+    }else{
     const output=await v5Call(env,reportPrompt(state,next),'reference-report',{fetcher});
     const assessment=acceptsReport(output.json,state.resume,next);
     putReport(state,next.id,assessment);
@@ -50,6 +61,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch}={}){
       at:Date.now(),position:next.id,reason:assessment.kind==='INVALID'?assessment.reason:undefined};
     state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
      output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    }
    }else{
     state.stage='SEARCH';
     const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
