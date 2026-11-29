@@ -1,4 +1,4 @@
-import {Component,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {Component,useEffect,useMemo,useRef,useState,type ReactNode,type TouchEvent} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronDown,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
 import {isVerifiedMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
@@ -150,11 +150,11 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
   noNewEvidence?'已经超过 5 分钟没有新的完整报告成果，正在持续确认原任务状态。':
   safePlainText(activity?.message)||stageText[progressStage]||stageText.waiting;
  const choose=(index:number)=>{if(index<0||index>=order.length)return;setSelectedUrl(order[index].official_url);};
- const onReportTouchStart=(event:React.TouchEvent<HTMLElement>)=>{
+ const onReportTouchStart=(event:TouchEvent<HTMLElement>)=>{
   const touch=event.touches[0];
   if(touch)touchStart.current={x:touch.clientX,y:touch.clientY};
  };
- const onReportTouchEnd=(event:React.TouchEvent<HTMLElement>)=>{
+ const onReportTouchEnd=(event:TouchEvent<HTMLElement>)=>{
   const start=touchStart.current;touchStart.current=null;
   const touch=event.changedTouches[0];if(!start||!touch||order.length<2)return;
   const deltaX=touch.clientX-start.x,deltaY=touch.clientY-start.y;
@@ -262,7 +262,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     {pending&&<div className="hhba-rf-continuing"><LoaderCircle size={16} className="hhba-rf-spin"/><span>其他岗位正在继续研究，新的完整报告将自动加入这里。</span></div>}
    </>}
   </div>}
-  <details className="hhba-rf-research-receipt" data-hhba-research-record="true">
+  {view==='reports'&&<details className="hhba-rf-research-receipt" data-hhba-research-record="true">
    <summary>查看研究记录 <ChevronDown size={15} aria-hidden="true"/></summary>
    <div className="hhba-rf-receipt-body">
     <p>这里仅显示真实获得的研究证据和累计数量，不用虚构的进度百分比替代实际成果。</p>
@@ -276,7 +276,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
      {realRounds.map((round,i)=><li key={i}>第 {round.round} 轮 · 收到 {Number.isSafeInteger(round.cited_count)?round.cited_count:0} 条引用来源 · 新增 {Number.isSafeInteger(round.added)?round.added:0} 条候选</li>)}
     </ol>}
    </div>
-  </details>
+  </details>}
   {view==='explore'&&<div className="hhba-rf-body" role="tabpanel" aria-label="机会探索">
    <div className="hhba-rf-explore-head"><div><span className="hhba-rf-kicker">LIVE OPPORTUNITY RESEARCH</span><h2>正在为你探索更多机会</h2></div>{pending&&<span className="hhba-rf-live"><LoaderCircle className="hhba-rf-spin" size={14}/>研究中</span>}</div>
    <div className="hhba-rf-facts">
