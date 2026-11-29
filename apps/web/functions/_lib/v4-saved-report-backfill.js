@@ -13,7 +13,7 @@ const resultKey=(taskKey,generation,jobKey,revision)=>
 const newer=(row,current)=>row.updated_at_ms>current.ms||
  row.updated_at_ms===current.ms&&row.job_key>current.key;
 export async function backfillCompletedV4Reports(env,{
- phone,taskKey,generation,resumeId=null,roleHint='',maxPerPass=4
+ phone,taskKey,generation,resumeId=null,roleHint='',maxPerPass=4,read=readMatchTask
 }={}){
  if(typeof phone!=='string'||!phone||!digest.test(taskKey)||
   !Number.isSafeInteger(generation)||generation<0)return {scanned:0,saved:0};
@@ -36,7 +36,7 @@ export async function backfillCompletedV4Reports(env,{
  for(const row of data?.results||[]){
   if(!digest.test(row.job_key)||!digest.test(row.revision)||!newer(row,cursor))continue;
   const key=await resultKey(taskKey,generation,row.job_key,row.revision);
-  const stored=await readMatchTask(env,key);
+  const stored=await read(env,key);
   if(stored?.kind==='V4_INDEPENDENT_JOB_V1'&&
    stored.complete===true&&stored.generation===generation&&
    stored.lane==='reporting'&&stored.job_key===row.job_key&&
