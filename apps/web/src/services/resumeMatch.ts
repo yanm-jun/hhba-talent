@@ -338,7 +338,7 @@ export function matchExecutionFromServer(value:unknown):MatchExecution|null{
  return x as MatchExecution;
 }
 type CompletedJobCursor={ms:number;lane:''|'verification'|'reporting';key:string};
-type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];materials?:MatchedJob[];more:boolean;blocked?:boolean};job_runtime?:{outstanding:number;active:number;refreshed_at:number};failure?:{error:string;retryable?:boolean}|null};
+type PendingManagedMatch={status:'PENDING'|'FAILED'|'CHECK_DRIVER';progress?:{stage?:NativeMatchProgress;activity?:NativeMatchActivity;execution?:MatchExecution;report?:MatchResearchReport;jobs?:MatchedJob[];job_events?:{seq:number;kind:'candidate'|'jd'|'score'|'report';url:string;at:number}[];delivery_stamp?:DeliveryStamp}|null;completed_jobs?:{cursor:CompletedJobCursor;jobs:MatchedJob[];materials?:MatchedJob[];more:boolean;blocked?:boolean};job_runtime?:{outstanding:number;active:number;refreshed_at:number;recovery_lane?:'verification'|'reporting'|null};failure?:{error:string;retryable?:boolean}|null};
 // Only an opaque ID and expiry are persisted locally; no raw CV, access
 // token, signed continuation or model output is written to localStorage.
 async function matchTaskReference(text:string,opts:MatchOptions,resumeId?:string){
@@ -488,6 +488,7 @@ export async function submitExtractedResumeText(
  let completedCursor:CompletedJobCursor|null=null;
  let lastMaterialProbeAt=0;
  let lastJobRuntimeProbeAt=0,lastIndependentSeenAt=0;
+ let recoveryInFlight=false,lastRecoveryAt=0;
  // First registration/recovery stays on /resume. Routine reads use the
  // authenticated CV-free endpoint with periodic original-driver checks.
  let progressOnly=false,checkDriverAt=0;
@@ -552,6 +553,24 @@ export async function submitExtractedResumeText(
     Number.isSafeInteger(data.job_runtime.refreshed_at)){
     lastIndependentSeenAt=data.job_runtime.active>0&&data.job_runtime.refreshed_at<=Date.now()
      ?data.job_runtime.refreshed_at:0;
+   }
+   // A separate same-origin request can resume one genuinely abandoned job.
+   // The server rechecks eligibility and uses the original atomic lease.
+   if(data.status==='PENDING'&&opts.managed_task&&task&&
+    (data.job_runtime?.recovery_lane==='reporting'||data.job_runtime?.recovery_lane==='verification')&&
+    !recoveryInFlight&&Date.now()-lastRecoveryAt>=60000&&!requestSignal.aborted){
+    recoveryInFlight=true;lastRecoveryAt=Date.now();
+    const recover=async()=>{
+     try{
+      const r=await fetch(EFFECTIVE_API+'/recover-job',{method:'POST',credentials:'same-origin',cache:'no-store',signal:requestSignal,
+       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'Accept':'text/event-stream'},
+       body:JSON.stringify({task_id:task!.id,generation:opts.research_generation??0})});
+      // Drain control-only heartbeats without publishing invented progress.
+      const reader=r.body?.getReader();if(reader){try{while(!(await reader.read()).done){/* control frames */}}finally{reader.releaseLock()}}
+     }catch{/* ordinary polling remains the source of delivery and recovery */}
+     finally{recoveryInFlight=false;}
+    };
+    void recover();
    }
    const masterExecution=matchExecutionFromServer(data.progress?.execution);
    onExecution?.(masterExecution?{...masterExecution,
