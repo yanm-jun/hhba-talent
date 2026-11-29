@@ -44,6 +44,8 @@ export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resum
  }
  if(typeof job.resume_quote==='string')safe.resume_quote=job.resume_quote.slice(0,8000);
  if(typeof job.jd_quote==='string')safe.jd_quote=job.jd_quote.slice(0,8000);
+ if(safe.jd_source_status==='VERIFIED_JD'&&typeof job.full_jd==='string'&&job.full_jd.trim())
+  safe.official_jd=job.full_jd.slice(0,200000);
  const run=await savedV4ReportRunId(taskKey,generation);
  const jobHash=await sha256Hex('hhba:private-job:v1:'+safe.official_url);
  const owned=await ownerResume(db,phone,resumeId);
