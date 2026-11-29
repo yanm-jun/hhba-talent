@@ -3,6 +3,8 @@
 // This avoids re-hashing up to 500 candidate URLs for every leased JD worker.
 // A missing/stale index always falls back to the original verified URL scan.
 import {sha256Hex} from './real-auth.js';
+import {formalReportJobKey} from './v4-job-work-queue.js';
+import {v4ReportFirstTask} from './v4-curated-reports.js';
 const validTask=key=>typeof key==='string'&&/^[a-f0-9]{64}$/.test(key);
 const jobKey=(taskKey,url)=>sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+url);
 const urlsOf=rows=>rows.map(row=>typeof row?.[0]==='string'?row[0]:'');
@@ -43,6 +45,12 @@ export async function locateV4ClaimCandidate(checkpoint,taskKey,claimKey){
  for(let i=0;i<checkpoint.rows.length;i++){
   const [url,source]=checkpoint.rows[i]||[];
   if(url&&source&&await jobKey(taskKey,url)===claimKey)return {url,source,index:i};
+ }
+ // The second URL-derived hash is used only for FORMAL reports on new
+ // report-first tasks. Avoid an extra 500 hashes on legacy large checkpoints.
+ if(v4ReportFirstTask(checkpoint))for(let i=0;i<checkpoint.rows.length;i++){
+  const [url,source]=checkpoint.rows[i]||[];
+  if(url&&source&&await formalReportJobKey(taskKey,url)===claimKey)return {url,source,index:i};
  }
  return null;
 }

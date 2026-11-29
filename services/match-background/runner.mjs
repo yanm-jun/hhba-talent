@@ -167,9 +167,18 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
   }
   if(state?.status==='COMPLETE'||state?.status==='STOP'||state?.status==='FAILED')return state;
   if(state?.status==='CONTINUE')continue;
-  // Empty or cooled-down job queues are not terminal. The next discovery
-  // checkpoint can enqueue more rows, so sleep durably and re-check the same
-  // authenticated ticket without any new main research invocation.
+  if(state?.status==='IDLE'&&typeof step.waitForEvent==='function'){
+   // No eligible/leased/pending job exists. Discovery signals wake_<lane>
+   // as soon as it persists more work; do not waste hundreds of 30-second
+   // Workflow steps and then claim a workflow rollover is research progress.
+   // A timeout is only a durability recheck, not a research or model cap.
+   try{await step.waitForEvent('independent-'+lane+'-wake-'+phase,{
+    type:'wake_'+lane,timeout:'5 minutes'
+   });}catch{console.info('HHBA_V4_INDEPENDENT_IDLE_RECHECK',JSON.stringify({lane}));}
+   continue;
+  }
+  // Busy/cooling-down job queues need a timed retry, not an idle event wait.
+  // A renewed lease or retry window can become ready without a queue wake.
   const cooldown=state?.error==='AI_PROVIDER_RATE_LIMITED'?'120 seconds':
    state?.error==='AI_EDGE_RESOURCE_EXHAUSTED'?'90 seconds':
    state?.status==='RETRY'?'45 seconds':'30 seconds';
@@ -181,7 +190,7 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
 // Rotate before the free Workflow step ceiling; the Pages checkpoint, not
 // the Workflow step history, is authoritative. This is not a task-wide cap.
 export async function driveBackgroundMatch(step,ticket,fetcher,{maxSteps=400,lane,jobsEnabled=false}={}){
- let streak=0,recovery,currentLane=validStageLane(lane)?lane:null,stagedOrigin=validStageLane(lane);
+ let streak=0,waitJobsStreak=0,recovery,currentLane=validStageLane(lane)?lane:null,stagedOrigin=validStageLane(lane);
  // A sleeping stage consumes no new AI requests or repeated polling steps.
  // Cloudflare buffers an event even if it arrives before waitForEvent.
  if(currentLane&&currentLane!=='discovery'){
@@ -235,13 +244,17 @@ export async function driveBackgroundMatch(step,ticket,fetcher,{maxSteps=400,lan
     // Independent job invocations were already dispatched during this
     // phase. Sleep durably rather than hot-looping on the same R2 checkpoint.
     // There is no cap on jobs or total research rounds.
-    streak=0;recovery=undefined;
-    await step.sleep('wait-independent-jobs-'+phase,'30 seconds');
+    streak=0;recovery=undefined;waitJobsStreak++;
+    // The independent result stream already delivers directly to the user.
+    // Reduce background coordinator polling after prolonged unchanged waits,
+    // preserving both queued work and unrestricted model research.
+    const wait=waitJobsStreak<=2?'30 seconds':waitJobsStreak<=8?'2 minutes':'5 minutes';
+    await step.sleep('wait-independent-jobs-'+phase,wait);
     continue;
    }
   if(result?.status==='CONTINUE'){
     if(result.fallback===true)currentLane=null;
-    streak=0;recovery=undefined;continue;
+    waitJobsStreak=0;streak=0;recovery=undefined;continue;
    }
    if(result?.status==='HANDOFF'){
     if(currentLane==='verification'&&jobsEnabled&&result.next_lane==='discovery'){

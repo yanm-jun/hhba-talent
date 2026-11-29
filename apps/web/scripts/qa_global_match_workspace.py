@@ -156,6 +156,7 @@ def malformed_report_view(browser,viewport):
     page.evaluate('window.qaShowMalformedReport()')
     report=page.get_by_test_id('qa-malformed-report')
     expect(report.get_by_text('仅用于验收的 AI 参考岗位详情')).to_be_visible(timeout=15000)
+    expect(report.get_by_text('后台心跳暂未确认')).to_be_visible(timeout=15000)
     expect(report.get_by_text('准备真实运营案例')).to_be_visible()
     expect(report.get_by_text('不应显示')).to_have_count(0)
     expect(report.get_by_text('这份报告有有效的分析摘要',exact=False)).to_be_visible()

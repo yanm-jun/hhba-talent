@@ -547,7 +547,7 @@ async function backgroundJobStep(env,request){
      const stamp=Date.now(),events=[];
      if(observed.verified_jds)events.push({at:stamp,kind:'jd'});
      if(observed.scored_jobs)events.push({at:stamp,kind:'score'});
-     if(observed.completed_reports)events.push({at:stamp,kind:'report'});
+     if(observed.completed_reports||observed.reference_reports)events.push({at:stamp,kind:'report'});
      if(events.length)await recordV4MinuteOps(env.HHBA_METRICS_DB,events,{source:'independent'});
     }catch{console.warn('HHBA_V4_INDEPENDENT_JOB_METRICS_DEFERRED');}
    }

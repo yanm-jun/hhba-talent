@@ -105,3 +105,37 @@ test('first independently completed AI report reaches authenticated polling with
  assert.equal((await completedV4JobDeltas(env,taskKey,0,null,{read})).jobs.length,0,
   'changing the source revision invalidates a stale reference without leaking it');
 });
+
+test('cursor cannot advance past a committed row whose encrypted result is temporarily unreadable',async()=>{
+ const {db,sqlite,env}=fixture(),rows=[1,2].map(i=>[url(i),candidate(i)]);
+ const checkpoint={phase:'verification',rows,matches:[],processedEarlier:[],processedEvidence:[]};
+ await reconcileV4JobWork(db,taskKey,7,checkpoint,{now:500});
+ for(let i=0;i<2;i++){
+  const claim=await claimV4JobWork(db,taskKey,7,'verification',{owner:'wait-'+i,now:600+i});
+  assert.ok(claim);
+  assert.equal(await finishV4JobWork(db,claim,{now:1000}),true);
+ }
+ const entries=sqlite.prepare("SELECT lane,job_key,revision FROM hhba_v4_job_work_queue ORDER BY updated_at_ms,lane,job_key").all();
+ const files=new Map([[taskKey,{generation:7,checkpoint}]]);
+ for(const entry of entries){
+  const links=await Promise.all(rows.map(async([u])=>({url:u,key:await sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+u)})));
+  const n=links.findIndex(x=>x.key===entry.job_key);
+  const key=await independentJobKey(taskKey,7,entry.lane,entry.job_key,entry.revision);
+  files.set(key,{kind:'V4_INDEPENDENT_JOB_V1',complete:true,lane:entry.lane,generation:7,
+   revision:entry.revision,source_url:links[n].url,job:scored(n+1)});
+ }
+ const firstKey=await independentJobKey(taskKey,7,entries[0].lane,entries[0].job_key,entries[0].revision);
+ const delayed=files.get(firstKey);files.delete(firstKey);
+ const read=async(_env,id)=>files.get(id)||null;
+ const first=await completedV4JobDeltas(env,taskKey,7,null,{read,pageSize:2});
+ assert.deepEqual(first.cursor,{ms:0,lane:'',key:''},'do not acknowledge unreadable first result');
+ assert.equal(first.jobs.length,0);
+ assert.equal(first.more,true,'caller must keep polling the same composite cursor');
+ assert.equal(first.blocked,true,'consumer backs off instead of hammering unreadable R2 sidecar');
+ files.set(firstKey,delayed);
+ const ready=await completedV4JobDeltas(env,taskKey,7,first.cursor,{read,pageSize:2});
+ assert.equal(ready.jobs.length,2,'both records are delivered after the first result becomes readable');
+ assert.equal(ready.blocked,false);
+ assert.ok(ready.cursor.ms>=1000);
+ assert.equal((await completedV4JobDeltas(env,taskKey,7,ready.cursor,{read})).jobs.length,0);
+});

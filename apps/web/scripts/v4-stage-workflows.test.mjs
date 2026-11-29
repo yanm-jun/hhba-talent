@@ -52,7 +52,7 @@ test('independent job wait does not re-save unchanged private checkpoints or fak
  assert.ok(route.includes("send('complete',{status:'CONTINUE',waiting_for_jobs:true})"),
   'pending JD progress must never be reported as finished');
  assert.ok(runner.includes("value?.waiting_for_jobs===true"));
- assert.ok(runner.includes("step.sleep('wait-independent-jobs-'+phase,'30 seconds')"));
+ assert.ok(runner.includes("step.sleep('wait-independent-jobs-'+phase,wait)"),'master housekeeping waits adapt while independent workers retain full research');
 });
 test('fallback driver retains authorized task cleanup without adding an AI provider call',()=>{
  const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');

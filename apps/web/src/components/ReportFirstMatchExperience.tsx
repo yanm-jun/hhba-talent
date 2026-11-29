@@ -2,7 +2,7 @@ import {Component,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
 import {isVerifiedMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
-import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress} from '../services/resumeMatch';
+import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import '../styles/report-first-experience.css';
 
 /** Contain unexpected report rendering errors without unmounting the
@@ -24,7 +24,7 @@ export class ReportFirstErrorBoundary extends Component<{children:ReactNode},{fa
 type View='reports'|'explore'|'profile';
 type Props={
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];
- pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;
+ pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
  elapsed?:number;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
 };
 // Untrusted model data must never break rendering or cancel an active task.
@@ -69,7 +69,7 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pending=false,failed=false,progressStage='preparing',activity,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
  const [view,setView]=useState<View>('reports');
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
@@ -116,7 +116,18 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
  const profileData=report?.profile||profile;
  const sourceCount=report?.search_source_count||0;
  const officialReady=(Array.isArray(officialJobs)?officialJobs:[]).filter(isVerifiedMatchReport).length;
- const progressMessage=safePlainText(activity?.message)||stageText[progressStage]||stageText.waiting;
+ // Heartbeat = transport liveness, not proof of fresh job research.
+ // A stale connection must not be presented as continuously researching.
+ const now=Date.now();
+ const staleHeartbeat=!!(pending&&execution&&execution.worker_seen_at>0&&now-execution.worker_seen_at>150000);
+ const evidenceAt=execution?.last_result_at||execution?.phase_started_at||0;
+ const noNewEvidence=!!(pending&&!ready.length&&evidenceAt>0&&now-evidenceAt>300000);
+ const activityLabel=failed?'本次研究已中断':!pending?'本轮研究已结束':
+  staleHeartbeat?'后台心跳暂未确认':noNewEvidence?'暂无新的研究报告成果':
+  execution?.state==='recovering'?'正在接续原研究':!execution?'正在确认后台执行状态':'研究任务正在执行';
+ const progressMessage=staleHeartbeat?'最近没有收到执行心跳，原任务仍保留，等待状态恢复。':
+  noNewEvidence?'已经超过 5 分钟没有新的完整报告成果，正在持续确认原任务状态。':
+  safePlainText(activity?.message)||stageText[progressStage]||stageText.waiting;
  const choose=(index:number)=>{if(index<0||index>=order.length)return;setSelectedUrl(order[index].official_url);};
  return <div className="hhba-report-first" data-hhba-report-first="true">
   <div className="hhba-rf-topline">
@@ -124,7 +135,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     <p>一份报告研究完成，就先交付这一份。其余机会继续探索。</p></div>
    <div className={'hhba-rf-running'+(!pending?' hhba-rf-running-done':'')} role="status">
     {pending?<LoaderCircle className="hhba-rf-spin" size={15} aria-hidden="true"/>:<CheckCircle2 size={15} aria-hidden="true"/>}
-    <span>{pending?'研究持续进行':failed?'本次研究已中断':'本轮研究已结束'}</span>
+    <span>{activityLabel}</span>
    </div>
   </div>
   <div className="hhba-rf-tabs" role="tablist" aria-label="职业研究工作区">

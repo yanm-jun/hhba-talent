@@ -38,23 +38,33 @@ export async function completedV4JobDeltas(env,taskKey,generation,cursorValue,{r
  const current=await read(env,taskKey);
  if(current?.generation!==generation||current.result||!current.checkpoint)return {cursor,jobs:[],more:false};
  const checkpoint=current.checkpoint,jobs=[];
+ let acknowledged={...cursor},blocked=false;
+ const ack=record=>{acknowledged={ms:record.updated_at_ms,lane:record.lane,key:record.job_key};};
  for(const record of records){
   const found=await locateV4ClaimCandidate(checkpoint,taskKey,record.job_key);
-  if(!found)continue;
+  if(!found){ack(record);continue;} // superseded/deleted source revision
   const score=[...(checkpoint.priorState?.matches||[]),...(checkpoint.matches||[])]
    .find(x=>itemUrl(x)===found.url);
   const revisions=record.lane==='reporting'?
    [reportWorkRevision(found.source,score),...(v4ReportFirstTask(checkpoint)?[referenceWorkRevision(found.source)]:[])]:
    [candidateRevision(found.source)];
   const expected=await Promise.all(revisions.filter(Boolean).map(x=>sha256Hex('HHBA_V4_JOB_REV:'+x)));
-  if(!expected.includes(record.revision))continue;
+  if(!expected.includes(record.revision)){ack(record);continue;} // stale revision
   const key=await independentJobKey(taskKey,generation,record.lane,record.job_key,record.revision);
   const saved=await read(env,key);
-  if(saved?.kind!=='V4_INDEPENDENT_JOB_V1'||!saved.complete||saved.generation!==generation||
+  // D1 completion can become visible slightly before the encrypted sidecar
+  // on a different storage read. Never acknowledge a live revision until its
+  // actual evidence is readable; otherwise a composite cursor skips it forever.
+  if(!saved||saved.kind==='V4_INDEPENDENT_JOB_V1'&&!saved.complete){
+   blocked=true;break;
+  }
+  if(saved.kind!=='V4_INDEPENDENT_JOB_V1'||saved.generation!==generation||
    saved.lane!==record.lane||saved.revision!==record.revision||
-   saved.source_url!==found.url||!saved.job||itemUrl(saved.job)!==found.url)continue;
+   saved.source_url!==found.url||!saved.job||itemUrl(saved.job)!==found.url){
+   ack(record);continue; // invalid or mismatched proof is never delivered.
+  }
   jobs.push(saved.job);
+  ack(record);
  }
- const last=records[records.length-1];
- return {cursor:{ms:last.updated_at_ms,lane:last.lane,key:last.job_key},jobs,more:records.length>=limit};
+ return {cursor:acknowledged,jobs,more:blocked||records.length>=limit,blocked};
 }

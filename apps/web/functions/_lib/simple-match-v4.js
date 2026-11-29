@@ -725,7 +725,10 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   const [url,source]=checkpoint.rows[0];
   if(!concreteCandidate(source)||isCommercialRecruitmentBoard(url,source))throw fault('AI_REFERENCE_CANDIDATE_INVALID');
   const prior=checkpoint.matches?.[0];
-  if(checkpoint.reference_complete&&prior)return {status:'CONTINUE',checkpoint};
+  if(checkpoint.reference_complete&&completedReferenceReport(prior))return {status:'CONTINUE',checkpoint};
+  // A stored UNAVAILABLE attempt contains useful material and model replay,
+  // but is not a delivered report. Re-enter validation on the same job instead
+  // of reusing the earlier reference_complete marker as fake success.
   const candidate=prior?structuredClone(prior):renderCandidatePreview(source,url,resume,false,0,new Set());
   candidate.research_candidate_url=url;
   // Model replay and this task-scoped checkpoint are persisted by the
