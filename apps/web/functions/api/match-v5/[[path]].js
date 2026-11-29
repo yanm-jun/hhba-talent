@@ -34,6 +34,13 @@ const secureEqual=(a,b)=>{
 };
 const taskTicket=(env,row)=>v5Digest(env,'background-ticket',row.task_id+':'+row.owner_hash);
 const workflowInstance=(env,row)=>v5Digest(env,'workflow-instance',row.task_id+':'+row.owner_hash);
+async function driverReady(env){
+ if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
+ try{
+  const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/ready',{method:'POST'});
+  return response.ok&&(await response.json().catch(()=>null))?.ok===true;
+ }catch{return false;}
+}
 async function schedule(env,row){
  if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
  const [instance,ticket]=await Promise.all([workflowInstance(env,row),taskTicket(env,row)]);
@@ -63,7 +70,8 @@ export async function onRequest(context){
   engine:'HHBA_V5',version:5,enabled:ENABLED(env),
   readiness:{database:!!env?.HHBA_PNVS_AUTH_DB?.prepare,
    encrypted_private_storage:v5Ready(env),provider:!!v5Provider(env),
-   background_binding:typeof env?.HHBA_MATCH_BACKGROUND?.fetch==='function'},
+   background_binding:typeof env?.HHBA_MATCH_BACKGROUND?.fetch==='function',
+   background_driver_ready:await driverReady(env)},
   target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
  if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
  if(route==='/background-step')return backgroundStep(env,request);
@@ -93,6 +101,9 @@ export async function onRequest(context){
    body=JSON.parse(text);
   }catch{return fail('V5_BAD_REQUEST',400);}
   if(route==='/start'){
+   // Never acknowledge a task which has no durable executor: this was a
+   // production V4 failure mode and V5 makes readiness a hard precondition.
+   if(!await driverReady(env))return fail('V5_BACKGROUND_NOT_READY',503);
    if(body?.consent!==true||body?.recovery_consent!==true)return fail('V5_EXPLICIT_CONSENT_REQUIRED',403);
    const resume=redactForModel(String(body?.resume_text||body?.text||''),20000);
    if(resume.replace(/\s/g,'').length<40)return fail('V5_RESUME_REQUIRED',400);
