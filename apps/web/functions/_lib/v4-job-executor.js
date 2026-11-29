@@ -13,6 +13,7 @@ import {v4JobProvider,v4Match} from './simple-match-v4.js';
 import {v4IndependentJobBudget,phaseModelReplay} from './v4-phase-budget.js';
 import {locateV4ClaimCandidate,v4VerifiedJobLocator} from './v4-job-locator.js';
 import {archiveAcceptedV4Report,acceptedV4Report} from './v4-saved-match-reports.js';
+import {backfillCompletedV4Reports} from './v4-saved-report-backfill.js';
 
 const keyOk=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 export async function pendingIndependentV4Work(env,taskKey,generation){
@@ -96,6 +97,14 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
  if(!v4JobExecutorEnabled(env)||!['verification','reporting'].includes(lane))return {status:'DISABLED'};
  const {session,task,taskKey}=await loadBackgroundMatch(env,ticket);
  const generation=task.generation,db=env.HHBA_PNVS_AUTH_DB;
+ // Opportunistically recover old COMPLETE reports using the same authorized
+ // session that owns this job. Each invocation reads only a small page of
+ // encrypted sidecars; it does not request model inference or require the
+ // browser to remain open.
+ try{
+  await backfillCompletedV4Reports(env,{phone:session.phone,taskKey,generation,
+   resumeId:task.resume_id,roleHint:task.role,maxPerPass:4});
+ }catch(e){console.warn('HHBA_V4_PREVIOUS_REPORT_BACKFILL_DEFERRED',e?.message||'STORAGE_RETRY');}
  const claim=await claimV4JobWork(db,taskKey,generation,lane,{leaseMs:300000});
  if(!claim){
   // This lane has no more claimable work *right now*. Do not mistake a
