@@ -181,7 +181,7 @@ def material_preview_view(browser,viewport):
     expect(pane.get_by_text('完整匹配报告仍未完成')).to_be_visible()
     expect(pane.locator('[data-hhba-material-ready]')).to_have_count(1)
     expect(pane.get_by_text('已交付完整报告')).to_be_visible()
-    expect(pane.get_by_text('00',exact=False)).to_be_visible()
+    expect(pane.locator('.hhba-rf-summary strong')).to_contain_text('00')
     assert pane.get_by_text('完整报告 01').count()==0,'unscored material must never use full report pager'
     assert not errors,errors
     print('HHBA_MATERIAL_MILESTONE_BROWSER_PASS',json.dumps({'viewport':viewport}))
