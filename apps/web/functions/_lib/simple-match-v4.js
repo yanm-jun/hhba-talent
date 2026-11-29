@@ -564,7 +564,7 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
    input:JSON.stringify({resume_text:resume,preferred_job_or_city:roleHint,job:{company:job.company,title:job.title,location:job.location,url:job.official_url,vacancy_confirmed:job.reference_vacancy_verified===true},independent_public_excerpts:facts,public_research_inference:job.jd_research?.inference||'',unknowns:job.jd_research?.unknowns||[],...(activePublicMaterial?{public_reference_material:activePublicMaterial}:{}),...(repair?{previous_validation_error:repair,previous_reference_result:previous}:{})}),
    tools:[{type:'web_search'}],tool_choice:'auto',include:['web_search_call.action.sources']
   },{parse:v4ParseJson,sourceUrls:[job.official_url,...facts.map(f=>f.url)],fetcher,browser,signal,resume,ledger,note,taskNotes});
-  const value={...v4ParseJson(reply),...(activePublicMaterial||{})},reference=text(value.reference_jd),basis=text(value.reference_basis);
+  const providerValue=v4ParseJson(reply),value={...providerValue,...(activePublicMaterial||{})},reference=text(value.reference_jd),basis=text(value.reference_basis);
   if(reply.status!=='completed'||!reference||!basis){const issue=JSON.stringify([reply.status,reference,basis]);if(seen.has(issue)){note('JD_REFERENCE_NO_NEW_PROGRESS');finishMaterialOnly();return;}seen.add(issue);previous=value;repair='输出不完整或缺少参考JD及依据，请保留已完成内容并独立补全，分段使用研究工具，不必重新搜索完整官方JD。';continue;}
   if(typeof value.score==='number'&&Number.isFinite(value.score)&&value.score>=0&&value.score<=100)value.score=Math.round(value.score);
   const report=validateCuratedReport(value,resume,reference);
@@ -621,7 +621,9 @@ async function scoreIncompleteJd(fetcher,provider,resume,roleHint,job,{signal,br
    if(fullResearch&&!retainedMaterial&&!seen.has('material_after_decline')){seen.add('material_after_decline');previous=value;repair='保留真实的不适配结论；独立完成岗位参考资料本身的职责、能力、公开依据与未知项审核，不因不推荐而省略参考JD。无需编造分数。';continue;}
    finishMaterialOnly(true);return;
   }
-  else {const issue=JSON.stringify([report.errors,value]);const repeated=seen.has(issue);
+  else { // Detect repeated *provider* output, not the previously audited
+   // JD overlay, which is deliberately added only after the first call.
+   const issue=JSON.stringify([report.errors,providerValue]);const repeated=seen.has(issue);
    if(repeated){note('JD_REFERENCE_SCORE_UNCONFIRMED');finishMaterialOnly();return;}seen.add(issue);previous=value;repair='独立复核参考分析：'+report.errors.join(',')+'。根据真实企业资料补充具体职责、能力建议及逐项对照，核对reference_source_anchors，不把推断冒充官方要求；只有标题时提供明确标注的求职准备方向，保留可信内容与未知项；检查真实简历引文与参考文本引文；没有可靠依据允许null，不编造。';if(value.score===null&&seen.size>1){finishMaterialOnly();return;}continue;}
  }catch(e){if(signal?.aborted)throw fault('AI_AGENT_CANCELLED');if(isV4RetryableProviderError(e?.code))throw e;const issue=e?.code||'JD_REFERENCE_UNAVAILABLE';if(seen.has(issue)){note(issue);finishMaterialOnly();return;}seen.add(issue);repair='重新组织完整参考JD及证据评分，修复 '+issue;}
  }
