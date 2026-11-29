@@ -65,7 +65,9 @@ test('master Workflow rescues only genuinely abandoned original job work, never 
  assert.ok(master.includes('v4IndependentJobRuntime(env,taskKey,task.generation)'),'must check the exact task and generation');
  assert.ok(master.includes("['verification','reporting'].includes(saved.checkpoint?.phase)"),'never bypass discovery with a pending job');
  assert.ok(master.includes('!saved.result'),'completed tasks may not be re-executed');
- assert.ok(master.includes('executeBackgroundJob(env,{ticket,lane:runtime.recovery_lane,stream:true,masterFallback:true})'));
+ assert.ok(master.includes('executeBackgroundJob(env,{ticket,lane:rescueLane,stream:true,masterFallback:true})'));
+ assert.ok(master.includes("const reportState=await v4IndependentReportingQueue(env,taskKey,task.generation)"));
+ assert.ok(master.includes('v4MasterRescueLane(rescueLane,saved.checkpoint,reportState)'));
  const job=route.slice(route.indexOf('async function executeBackgroundJob('),start);
  assert.ok(job.includes('v4MasterFallbackControl(result.status)'));
  assert.ok(job.includes('if(control)return {ok:true,body:control}'),
@@ -84,4 +86,30 @@ test('successful master rescue immediately continues to the next due report whil
   assert.deepEqual(v4MasterFallbackControl(status),{status:'CONTINUE',waiting_for_jobs:true},
    'genuinely failing/idle jobs must not hot-loop paid provider calls');
  assert.equal(v4MasterFallbackControl('UNRECOGNIZED'),null);
+});
+
+
+test('master prioritizes the next truthful matching-report wave over a stale optional JD lease',async()=>{
+ const {v4MasterRescueLane}=await import('../functions/api/match-v4/[[path]].js');
+ const {v4ReportFirstTask}=await import('../functions/_lib/v4-curated-reports.js');
+ const rows=[1,2,3,4,5].map(i=>['https://careers.example.cn/jobs/'+i,{company:'测试企业',title:'区域督导'+i,location:'济南'}]);
+ const cp={phase:'verification',search_mode:'source_pool',final_target:20,source_stop_target:20,rows,
+  matches:[1,2,3].map(i=>({
+   research_candidate_url:rows[i-1][0],official_url:rows[i-1][0],
+   report_status:'COMPLETE',curated_suitable:true,match_score:80+i,
+   reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:'参考管理职责',
+   reference_jd_basis:'未经官方JD确认',
+   research_detail:{score_explanation:'简历相关',comparisons:[{analysis:'经历适配'}]}}))};
+ assert.equal(v4MasterRescueLane('verification',cp,{pendingReports:0,completedReports:5}),null,
+  'do not spend master transport on verification when accepted reports still need replacements');
+ assert.equal(v4MasterRescueLane('verification',cp,{pendingReports:1,completedReports:4}),'verification',
+  'while reports are being processed the normal recovery continues');
+ assert.equal(v4MasterRescueLane('reporting',cp,{pendingReports:0,completedReports:5}),'reporting',
+  'never interfere with urgent reference report recovery');
+ assert.equal(v4MasterRescueLane('verification',{...cp,final_target:30},{pendingReports:0,completedReports:5}),'verification',
+  'legacy thirty-report Workflow behavior is unchanged');
+ const expanded={...cp,source_stop_target:22};
+ assert.equal(v4ReportFirstTask(expanded),true,'expanded twenty-report tasks keep reference-first semantics');
+ assert.equal(v4MasterRescueLane('verification',expanded,{pendingReports:0,completedReports:5}),null,
+  'a second batch is still allowed when genuine new job evidence exists');
 });
