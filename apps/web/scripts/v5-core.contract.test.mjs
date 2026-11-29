@@ -23,6 +23,8 @@ test('search preserves concrete company vacancies and excludes boards/duplicates
   {...candidate(4),source_url:'https://careers.example.cn/jobs/regional-operations-4?utm_source=ad'}]);
  assert.equal(first.added,2);assert.equal(state.candidates.length,2);assert.equal(state.stage,'REPORT');
  assert.equal(jobUrl('https://www.indeed.com/viewjob?jk=1'),null);
+ assert.equal(jobUrl('https://127.0.0.1/internal'),null);
+ assert.equal(jobUrl('https://192.168.1.100/jobs/1'),null);
  assert.equal(jobUrl('https://careers.example.cn/jobs/one?utm_source=x'),'https://careers.example.cn/jobs/one');
  const next=addResearchBatch(state,[candidate(5)]);
  assert.equal(next.added,1);assert.equal(state.search_rounds,2);
