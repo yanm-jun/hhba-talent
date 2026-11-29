@@ -204,8 +204,15 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   await saveMatchTask(env,resultKey,{kind:'V4_INDEPENDENT_JOB_V1',generation,lane,revision:claim.revision,
    job_key:claim.job_key,checkpoint:snapshot,phaseReplay:replay.snapshot(),job:result,complete:done,source_url:url,seed_source:source,seed_score:activeScore,reference_first:referenceFirst,
    ...(jobTransport==='json'?{transport_mode:'json'}:{})});
-  await finishV4JobWork(db,claim,{completed:done,continued:!done});
-  return {status:done?'DONE':'CONTINUE',lane,
+  // An inadequate reference report is NOT a normal fast continuation:
+  // preserve its encrypted evidence, then apply a durable retry cooldown.
+  // Otherwise an always-invalid upstream model response can burn tokens and
+  // Cloudflare invocations in a tight loop without delivering one report.
+  const incompleteReport=lane==='reporting'&&!done&&result?.report_status==='UNAVAILABLE';
+  if(incompleteReport)retryError='AI_REPORT_NOT_READY';
+  await finishV4JobWork(db,claim,{completed:done,continued:!done&&!incompleteReport,error:retryError||''});
+  return {status:done?'DONE':incompleteReport?'RETRY':'CONTINUE',lane,
+   ...(incompleteReport?{error:retryError}:{}),
    ...(done?{evidence:{verified_jd:lane==='verification'&&result?.jd_source_status==='VERIFIED_JD',
      scored:lane==='verification'&&Number.isInteger(result?.match_score),
      report:lane==='reporting'&&qualifiedReport(result),
