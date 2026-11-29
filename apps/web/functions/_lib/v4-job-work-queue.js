@@ -13,6 +13,11 @@ export const reportWorkRevision=(candidate,scored)=>scored?JSON.stringify([candi
 // Separate revision identity lets a fast AI reference report run concurrently
 // with the ordinary source verification job without weakening either result.
 export const referenceWorkRevision=candidate=>JSON.stringify(['HHBA_REFERENCE_REPORT_FIRST_V1',candidateRevision(candidate)]);
+// Do not reuse the single reporting job_key for both first-look and official
+// reports: an upsert for the latter used to invalidate an active reference
+// lease before its paid result was persisted. Keep the old URL key for
+// reference work, so already-running reference sidecars remain recoverable.
+export const formalReportJobKey=(taskKey,url)=>sha256Hex('HHBA_V4_FORMAL_REPORT_JOB_WORK:'+taskKey+':'+url);
 const valid=(key,generation)=>taskId(key)&&generationOk(generation);
 export const v4JobWorkQueueEnabled=env=>env?.HHBA_V4_JOB_QUEUE_ENABLED==='1'&&typeof env?.HHBA_PNVS_AUTH_DB?.prepare==='function';
 
@@ -27,8 +32,8 @@ export async function desiredV4JobWork(taskKey,generation,checkpoint,{candidateR
  // A long report is expensive: queue only the AI-confirmed task-scoped global top N,
  // never every scored candidate or a provisional order during discovery.
  const reportSelection=new Set(checkpoint.phase==='reporting'&&checkpoint.globalRankState?.done===true&&Array.isArray(checkpoint.globalOrder)?checkpoint.globalOrder.slice(0,finalTarget):[]);
- const digest=async(url,lane,revision)=>{
-  const job_key=await sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+url);
+ const digest=async(url,lane,revision,{formal=false}={})=>{
+  const job_key=formal?await formalReportJobKey(taskKey,url):await sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+url);
   const rev=await sha256Hex('HHBA_V4_JOB_REV:'+revision);
   const id=lane+':'+job_key;if(dedupe.has(id))return;
   dedupe.add(id);return {lane,job_key,revision:rev,state:'PENDING'};
@@ -42,9 +47,10 @@ export async function desiredV4JobWork(taskKey,generation,checkpoint,{candidateR
   const formal=scored&&reportSelection.has(scored.official_url)&&(eligibleCuratedScore(scored)||qualifiedReport(scored));
   if(formal){
    const reportVersion=reportWorkRevision(job,scored);
-   const report=await digest(url,'reporting',reportVersion);
+   const report=await digest(url,'reporting',reportVersion,{formal:v4ReportFirstTask(checkpoint)});
    if(report){report.state=qualifiedReport(scored)?'COMPLETED':'PENDING';results.push(report);}
-  }else if(v4ReportFirstTask(checkpoint)&&concreteCandidate(job)&&scored?.curated_suitable!==false&&!qualifiedReport(scored)){
+  }
+  if(v4ReportFirstTask(checkpoint)&&concreteCandidate(job)&&scored?.curated_suitable!==false&&!qualifiedReport(scored)){
    // A first reference report requires only a discovered concrete job. It
    // never waits for global ranking, nor claims the vacancy has been verified.
    const report=await digest(url,'reporting',referenceWorkRevision(job));
