@@ -150,7 +150,7 @@ export function V5TestPage({user}:{user:User|null}){
       <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} style={{marginTop:5}}/>
       我已阅读并同意《隐私政策》，授权进行 AI 简历分析与岗位匹配，并允许加密保存执行状态以恢复任务。
      </label>
-     <button onClick={()=>{void start();}} disabled={busy||!consent} style={{...BTN,background:'#173451',color:'#fff',border:0,padding:'13px 22px',marginTop:17,opacity:busy||!consent?.5:1}}>
+     <button onClick={()=>{void start();}} disabled={busy||!consent} style={{...BTN,background:'#173451',color:'#fff',border:0,padding:'13px 22px',marginTop:17,opacity:(busy||!consent)?0.5:1}}>
       {busy?'正在处理…':'开始 V5 岗位研究'}
      </button>
     </section>:<section style={BOX}>
