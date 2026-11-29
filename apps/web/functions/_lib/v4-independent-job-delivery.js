@@ -34,12 +34,22 @@ export async function v4IndependentJobRuntime(env,taskKey,generation,{now=Date.n
  const row=await env.HHBA_PNVS_AUTH_DB.prepare(
   "SELECT COUNT(*) AS outstanding,"+
   " SUM(CASE WHEN state='LEASED' AND lease_until_ms>? AND updated_at_ms>? THEN 1 ELSE 0 END) AS active,"+
-  " MAX(CASE WHEN state='LEASED' AND lease_until_ms>? AND updated_at_ms>? THEN updated_at_ms ELSE 0 END) AS refreshed_at"+
+  " MAX(CASE WHEN state='LEASED' AND lease_until_ms>? AND updated_at_ms>? THEN updated_at_ms ELSE 0 END) AS refreshed_at,"+
+  " SUM(CASE WHEN state='LEASED' AND lease_until_ms>? THEN 1 ELSE 0 END) AS live_leases,"+
+  " MAX(updated_at_ms) AS latest_update,"+
+  " SUM(CASE WHEN lane='reporting' AND lease_until_ms<=? THEN 1 ELSE 0 END) AS report_due,"+
+  " SUM(CASE WHEN lane='verification' AND lease_until_ms<=? THEN 1 ELSE 0 END) AS verify_due"+
   " FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND state IN ('PENDING','LEASED')"
- ).bind(now,now-150000,now,now-150000,taskKey,generation).first();
+ ).bind(now,now-150000,now,now-150000,now,now,now,taskKey,generation).first();
+ // A browser may assist only when every lease has expired, the entire
+ // outstanding queue is stale, and an original job is actually eligible.
+ // A valid lease or retry cooldown must never be bypassed.
+ const recoveryLane=Number(row?.live_leases)===0&&Number(row?.latest_update)>0&&Number(row.latest_update)<=now-120000
+  ?Number(row?.report_due)>0?'reporting':Number(row?.verify_due)>0?'verification':null:null;
  return {outstanding:Math.max(0,Number(row?.outstanding)||0),
   active:Math.max(0,Number(row?.active)||0),
-  refreshed_at:Math.max(0,Number(row?.refreshed_at)||0)};
+  refreshed_at:Math.max(0,Number(row?.refreshed_at)||0),
+  recovery_lane:recoveryLane};
 }
 
 // Affordable, read-only, account-authorized first-look material pickup.
