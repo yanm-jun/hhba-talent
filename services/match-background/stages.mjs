@@ -17,7 +17,7 @@ export async function startStageWorkflows(workflow,registry,base,ticket,{registe
  }catch{}
  for(const lane of ['verification','reporting','discovery']){
   const id=await stageWorkflowId(base,lane);
-  await register(registry,id);
+  await register(registry,id,Date.now(),lane);
   const state=await schedule(workflow,id,ticket,{diagnostic:true,lane,jobsEnabled});
   if(state!==true&&state?.status!=='RECOVERING')throw Error('AI_BACKGROUND_STAGE_SCHEDULE_UNAVAILABLE');
  }

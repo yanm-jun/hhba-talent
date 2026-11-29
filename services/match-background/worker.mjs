@@ -73,7 +73,7 @@ export default {async scheduled(event,env){
   if(!env.MATCH_REGISTRY)return Response.json({ok:false},{status:503});
   let body;try{body=await request.json();}catch{return new Response('Invalid',{status:400});}
   if(!hex64(body.instance))return new Response('Invalid',{status:400});
-  if(body.staged===true){for(const lane of STAGE_LANES)await registerWatchdogInstance(env.MATCH_REGISTRY,await stageWorkflowId(body.instance,lane));}
+  if(body.staged===true){for(const lane of STAGE_LANES)await registerWatchdogInstance(env.MATCH_REGISTRY,await stageWorkflowId(body.instance,lane),Date.now(),lane);}
   else await registerWatchdogInstance(env.MATCH_REGISTRY,body.instance);
   return Response.json({ok:true});
  }
