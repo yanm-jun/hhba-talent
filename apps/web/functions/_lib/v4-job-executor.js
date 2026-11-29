@@ -5,7 +5,7 @@ import {sha256Hex} from './real-auth.js';
 import {candidateRevision} from './v4-research-pipeline.js';
 import {preserveJobEvidence} from './v4-jd-research.js';
 import {eligibleCuratedScore,qualifiedReport,completedReferenceReport,v4ReportFirstTask} from './v4-curated-reports.js';
-import {claimV4JobWork,renewV4JobWork,finishV4JobWork,v4JobWorkQueueEnabled,reportWorkRevision,referenceWorkRevision} from './v4-job-work-queue.js';
+import {claimV4JobWork,renewV4JobWork,finishV4JobWork,v4JobWorkQueueEnabled,reportWorkRevision,referenceWorkRevision,formalReportJobKey} from './v4-job-work-queue.js';
 import {readMatchTask,saveMatchTask,readMatchProgress} from './v4-match-checkpoint-storage.js';
 import {loadBackgroundMatch} from './v4-background-match.js';
 import {assertSessionTaskActive} from './v4-session-match-task.js';
@@ -24,9 +24,14 @@ export const v4JobExecutorEnabled=env=>env?.HHBA_V4_JOB_EXECUTOR_ENABLED==='1'&&
 export const independentJobKey=(taskKey,generation,lane,jobKey,revision)=>
  sha256Hex(JSON.stringify(['HHBA_V4_INDEPENDENT_JOB_RESULT_V1',taskKey,generation,lane,jobKey,revision]));
 const workKey=(taskKey,url)=>sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+url);
+const activeReportKey=async(taskKey,url,referenceFirst,checkpoint)=>!referenceFirst&&v4ReportFirstTask(checkpoint)?formalReportJobKey(taskKey,url):workKey(taskKey,url);
 const revKey=revision=>sha256Hex('HHBA_V4_JOB_REV:'+revision);
 const itemUrl=job=>job?.research_candidate_url||job?.official_url||job?.url||'';
-const doneReport=job=>qualifiedReport(job)||completedReferenceReport(job)||['DECLINED','UNAVAILABLE'].includes(job?.report_status);
+// Only an evidence-validated, readable report is a completed REPORT.
+// Explicitly unsuitable jobs are a separate terminal screening outcome;
+// UNAVAILABLE is retryable, never a fake successful report.
+const doneReport=job=>qualifiedReport(job)||completedReferenceReport(job);
+const screenedOut=job=>job?.report_status==='DECLINED'&&job?.curated_suitable===false;
 const suitableScore=job=>job&&(!completedReferenceReport(job)||job.reference_vacancy_verified===true||job.jd_source_status==='VERIFIED_JD')&&
  (Number.isInteger(job.match_score)||job.evidence_score_status==='AI_REFERENCE_JD_SCORED'||job.score_evidence_status==='GROUNDED_JD_RESUME_QUOTES'||job.curated_suitable===false);
 const eligibleJob=(checkpoint,url)=>new Map(checkpoint?.rows||[]).get(url);
@@ -100,7 +105,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   const exactSeed=previous?.kind==='V4_INDEPENDENT_JOB_V1'&&previous.generation===generation&&
    previous.lane===lane&&previous.job_key===claim.job_key&&previous.revision===claim.revision&&
    typeof seedUrl==='string'&&seedSource&&previous.checkpoint&&
-   await workKey(taskKey,seedUrl)===claim.job_key&&
+   await activeReportKey(taskKey,seedUrl,previous.reference_first===true,{search_mode:previous.checkpoint.search_mode,source_stop_target:previous.checkpoint.source_stop_target,final_target:previous.checkpoint.final_target})===claim.job_key&&
    await revKey(lane==='reporting'?(previous.reference_first?referenceWorkRevision(seedSource):reportWorkRevision(seedSource,seedScore)):candidateRevision(seedSource))===claim.revision;
   let checkpoint=null,url=seedUrl,source=seedSource,activeScore=seedScore;
   let referenceFirst=exactSeed&&previous.reference_first===true;
@@ -128,7 +133,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   const vettedPrevious=previous?.kind==='V4_INDEPENDENT_JOB_V1'&&previous.generation===generation&&
    previous.lane===lane&&previous.revision===claim.revision&&previous.job_key===claim.job_key&&
    previous.source_url===url;
-  if(vettedPrevious&&previous.complete&&previous.job){
+  if(vettedPrevious&&previous.complete&&previous.job&&(lane==='verification'||doneReport(previous.job)||screenedOut(previous.job))){
    done=true;await finishV4JobWork(db,claim,{completed:true});
    return {status:'DONE',lane,cached:true};
   }
@@ -189,7 +194,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   const snapshot=run.status==='CONTINUE'?run.checkpoint:run.resume_checkpoint||recovery();
   const result=jobFromCheckpoint(snapshot,url,source)||run.matches?.find(x=>itemUrl(x)===url)||null;
   done=lane==='verification'?!!result&&(snapshot?.phase==='reporting'||run.status==='COMPLETE'):
-   !!result&&doneReport(result);
+   !!result&&(doneReport(result)||screenedOut(result));
   await assertSessionTaskActive(env,session,task.id,generation);
   // The active session plus exact D1 lease authorize tentative job storage.
   // The authoritative master snapshot is verified later by both merge and
@@ -203,7 +208,9 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   return {status:done?'DONE':'CONTINUE',lane,
    ...(done?{evidence:{verified_jd:lane==='verification'&&result?.jd_source_status==='VERIFIED_JD',
      scored:lane==='verification'&&Number.isInteger(result?.match_score),
-     report:lane==='reporting'&&qualifiedReport(result)}}:{})};
+     report:lane==='reporting'&&doneReport(result),
+     reference_report:lane==='reporting'&&completedReferenceReport(result),
+     screened_out:lane==='reporting'&&screenedOut(result)}}:{})};
  }catch(e){
   retryError=errorCode(e);return {status:'RETRY',error:retryError};
  }finally{
@@ -230,8 +237,10 @@ export async function mergeIndependentV4Jobs(env,taskKey,generation,checkpoint,{
   if(typeof url!=='string'||!job)continue;
   const scored=scoredByUrl.get(url),rr=reportWorkRevision(job,scored);
   const key=locator?.[i]||await workKey(taskKey,url);
-  byKey.set(key,{url,job,revision:await revKey(candidateRevision(job)),reportRevision:rr?await revKey(rr):null,
-   referenceRevision:v4ReportFirstTask(checkpoint)?await revKey(referenceWorkRevision(job)):null});
+  const identity={url,job,revision:await revKey(candidateRevision(job)),reportRevision:rr?await revKey(rr):null,
+   referenceRevision:v4ReportFirstTask(checkpoint)?await revKey(referenceWorkRevision(job)):null};
+  byKey.set(key,identity);
+  if(v4ReportFirstTask(checkpoint))byKey.set(await formalReportJobKey(taskKey,url),identity);
  }
  let next=null;
  const done=new Set(checkpoint.processedEarlier||[]),revisions=new Map(checkpoint.processedEvidence||[]);
@@ -243,11 +252,24 @@ export async function mergeIndependentV4Jobs(env,taskKey,generation,checkpoint,{
   if(record.lane==='verification'&&done.has(current.url)&&revisions.get(current.url)===candidateRevision(current.job))continue;
   // The encrypted locator is an optimization hint, not authorization:
   // re-check the actual candidate URL against the D1 claim before merging.
-  if(await workKey(taskKey,current.url)!==record.job_key)continue;
+  const candidateKey=await activeReportKey(taskKey,current.url,isReferenceResult,checkpoint);
+  const legacyKey=await workKey(taskKey,current.url);
+  // Legacy formal rows created before the separated-key rollout remain
+  // eligible for delivery. New first-look work must never own the formal key.
+  if(record.job_key!==candidateKey&&!(record.lane==='reporting'&&!isReferenceResult&&record.job_key===legacyKey))continue;
   const resultKey=await independentJobKey(taskKey,generation,record.lane,record.job_key,record.revision);
   const saved=await read(env,resultKey);
   if(saved?.kind!=='V4_INDEPENDENT_JOB_V1'||!saved.complete||saved.generation!==generation||saved.revision!==record.revision||saved.source_url!==current.url||!saved.job)continue;
-  if(record.lane==='reporting'&&!doneReport(saved.job))continue;
+  if(record.lane==='reporting'&&!doneReport(saved.job)){
+   if(screenedOut(saved.job))continue; // honest exclusion, not a report.
+   // Repair older deployments that set COMPLETED on UNAVAILABLE. A revision-
+   // fenced, already-saved response is kept as a retry continuation, and a
+   // new lease can make another report attempt without discarding paid work.
+   if(saved.job.report_status==='UNAVAILABLE')await db.prepare(
+    "UPDATE hhba_v4_job_work_queue SET state='PENDING',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_key=? AND generation=? AND lane=? AND job_key=? AND revision=? AND state='COMPLETED'"
+   ).bind(Date.now(),taskKey,generation,record.lane,record.job_key,record.revision).run();
+   continue;
+  }
   const available=(next||checkpoint);
   const existingMatches=(available.phase==='research'?available.priorState?.matches:available.matches)||[];
   const present=existingMatches.findIndex(x=>itemUrl(x)===current.url);
