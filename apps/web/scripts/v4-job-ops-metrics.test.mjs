@@ -4,8 +4,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {v4JobMetricSample,recordV4JobOps,readV4JobOps} from '../functions/_lib/v4-job-ops-metrics.js';
 const schema=readFileSync(new URL('../d1/20261127_v4_job_ops_daily.sql',import.meta.url),'utf8');
+const referenceMigration=readFileSync(new URL('../d1/20261129_v4_reference_reports_metrics.sql',import.meta.url),'utf8');
 function fixture(){
- const db=new DatabaseSync(':memory:');db.exec(schema);
+ const db=new DatabaseSync(':memory:');db.exec(schema);db.exec(referenceMigration);
  const cloud={prepare(sql){return {bind(...params){return {
   async run(){const r=db.prepare(sql).run(...params);return {success:true,meta:{changes:Number(r.changes)}};},
   async all(){return {results:db.prepare(sql).all(...params)};}
@@ -29,15 +30,17 @@ test('independent JD and report execution metrics contain no candidate or accoun
  const failure=v4JobMetricSample({started,finished:started+5000,lane:'verification',status:'RETRY',error:'AI_PROVIDER_UPSTREAM_ERROR'});
  assert.equal(await recordV4JobOps(cloud,failure),true);
  assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+1000,lane:'reporting',status:'DONE',evidence:{report:true}})),true);
+ assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+1200,lane:'reporting',status:'DONE',evidence:{reference_report:true}})),true);
  const results=await readV4JobOps(cloud,'2026-11-27','2026-11-27');
  assert.equal(results.quality,'collected');
- assert.equal(results.summary.attempts,5);
- assert.equal(results.summary.done,3);
+ assert.equal(results.summary.attempts,6);
+ assert.equal(results.summary.done,4);
  assert.equal(results.summary.cached,1);
  assert.equal(results.summary.retries,1);
  assert.equal(results.summary.verifiedJds,2);
  assert.equal(results.summary.scoredJobs,2);
  assert.equal(results.summary.completedReports,1);
+ assert.equal(results.summary.referenceReports,1,'AI reference reports are not miscounted as employer-verified formal reports');
  assert.equal(results.stages.find(x=>x.lane==='verification').done,2);
  assert.deepEqual(results.errors,[{lane:'verification',code:'AI_PROVIDER_UPSTREAM_ERROR',count:1}]);
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hhba_v4_job_ops_daily').get().n,4);
@@ -63,4 +66,15 @@ test('the authenticated administrator sees an independent job panel, separate fr
  assert.ok(dash.includes('renderV4JobOperations()'));
  assert.ok(dash.includes("growth?.v4IndependentJobs"));
  assert.ok(html.includes('id="v4-job-ops-details"'));
+});
+
+test('metrics remain a no-op without the additive reference-report migration',async()=>{
+ const old=new DatabaseSync(':memory:');old.exec(schema);
+ const legacy={prepare(q){return {bind(...args){return {async run(){return {success:true,...old.prepare(q).run(...args)}}}}}}};
+ const observation=v4JobMetricSample({started:1,finished:2,lane:'reporting',status:'DONE',evidence:{reference_report:true}});
+ assert.equal(await recordV4JobOps(legacy,observation),false,'old table must fail closed without claiming a saved metric');
+ const values=old.prepare('PRAGMA table_info(hhba_v4_job_ops_daily)').all();
+ assert.equal(values.some(v=>v.name==='reference_reports'),false);
+ old.exec(referenceMigration);
+ assert.equal(old.prepare('PRAGMA table_info(hhba_v4_job_ops_daily)').all().some(v=>v.name==='reference_reports'),true);
 });
