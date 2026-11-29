@@ -363,7 +363,7 @@ export async function registerWatchdogInstance(db,instance,now=Date.now(),lane=n
  if(registered?.success!==true)throw Error('AI_BACKGROUND_WATCHDOG_UNAVAILABLE');
 }
 export async function inspectWatchdogInstances(db,workflow,{now=Date.now(),batch=8}={}){
- if(!db||!workflow)return {checked:0,restarted:0};
+ if(!db||!workflow)return {checked:0,restarted:0,awakened:0};
  // Fair, due-time pagination. A subsequent cron pass handles remaining rows.
  const result=await db.prepare('SELECT instance_id,expires_at,stage_lane FROM match_watchdog_instances WHERE next_check<=? ORDER BY next_check,instance_id LIMIT ?').bind(now,batch).all();
  let checked=0,restarted=0,awakened=0;
