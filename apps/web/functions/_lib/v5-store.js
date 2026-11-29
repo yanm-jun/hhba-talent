@@ -89,6 +89,17 @@ export async function v5Acquire(env,id,owner=null,{now=Date.now(),ttl=150000}={}
  if(result.meta?.changes!==1)return null;
  return {lease,revision:row.revision,task_id:id};
 }
+export async function v5RenewLease(env,claim,now=Date.now()){
+ const updated=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET lease_until_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING' AND lease_until_ms>?"
+ ).bind(now+150000,claim.task_id,claim.lease,now).run();
+ return updated.meta?.changes===1;
+}
+export async function v5RecordFailure(env,claim,errorCode){
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET last_error_code=?,failure_streak=failure_streak+1,updated_at_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
+ ).bind(errorCode,Date.now(),claim.task_id,claim.lease).run();
+}
 export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  const row=await env.HHBA_PNVS_AUTH_DB.prepare(
   'SELECT lease_owner,lease_until_ms,revision,state FROM hhba_v5_tasks WHERE task_id=?'
