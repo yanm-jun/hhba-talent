@@ -96,8 +96,8 @@ test('missed initial worker wake recovers independently due D1 leases on unchang
  sqlite.exec(readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8'));
  const key='a'.repeat(64),ticket='b'.repeat(64);
  const add=(lane,state,at,job)=>sqlite.prepare(
-  "INSERT INTO hhba_v4_job_work_queue(task_key,generation,lane,job_key,revision,state,lease_owner,lease_until_ms,attempts,created_at_ms,updated_at_ms) VALUES(?,0,?,?,?, ?,NULL,?,0,100,100)"
- ).run(key,lane,job,'f'.repeat(64),state,at);
+  "INSERT INTO hhba_v4_job_work_queue(task_key,generation,lane,job_key,revision,state,lease_owner,lease_until_ms,attempts,created_at_ms,updated_at_ms) VALUES(?,0,?,?,?, ?,?,?,0,100,100)"
+ ).run(key,lane,job,'f'.repeat(64),state,state==='LEASED'?'test-owner':null,at);
  add('verification','LEASED',110,'1'.repeat(64)); // previously abandoned
  add('reporting','PENDING',0,'2'.repeat(64));     // first report has never been picked up
  add('reporting','PENDING',25000,'3'.repeat(64)); // cooling down, not ready
