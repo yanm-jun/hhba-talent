@@ -32,7 +32,7 @@ export async function onRequest({request,env}){
   const user=await getUserByPhone(db,session.phone);
   if(user?.role!=='candidate')return error('FORBIDDEN',403);
  }catch{return error('SESSION_INVALID',401);}
- const savedDetail=route.match(/^\\/saved-reports\\/([a-f0-9]{64}-[a-f0-9]{64})$/i)?.[1];
+ const savedDetail=route.match(/^\/saved-reports\/([a-f0-9]{64}-[a-f0-9]{64})$/i)?.[1];
  const id=route.match(/^\/([0-9a-f-]{36})$/i)?.[1];
  const link=route.match(/^\/([0-9a-f-]{36})\/link$/i)?.[1];
  try{
