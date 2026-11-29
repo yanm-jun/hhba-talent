@@ -1,6 +1,6 @@
 import {Component,useEffect,useMemo,useRef,useState,type ReactNode,type TouchEvent} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronDown,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
-import {isVerifiedMatchReport} from '../services/verifiedMatchPresentation.mjs';
+import {isVerifiedMatchReport,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import '../styles/report-first-experience.css';
@@ -34,6 +34,7 @@ const safePlainText=(v:unknown)=>safeText(v).trim();
 const safeScore=(job:MatchedJob)=>{const score=job.match_score;return typeof score==='number'&&Number.isInteger(score)&&score>=0&&score<=100?score:null;};
 const fullReport=(job:MatchedJob)=>!!job&&job.report_status==='COMPLETE'&&
  !!safePlainText(job.research_detail?.score_explanation)&&Array.isArray(job.research_detail?.comparisons)&&
+ !!readableMatchReport(job)&&
  !!(safePlainText(job.reference_jd)||safePlainText(job.evidence_excerpt))&&
  !job.excluded_board&&!job.excluded_closed&&!['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(job.availability_status||'UNKNOWN');
 // Preserve a completed AI reference while a separate worker verifies the JD.
