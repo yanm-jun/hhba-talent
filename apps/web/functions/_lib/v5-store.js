@@ -63,7 +63,7 @@ export async function v5Create(env,owner,inputDigest,state){
  try{
   await env.HHBA_PNVS_AUTH_DB.prepare(
    'INSERT INTO hhba_v5_tasks(task_id,owner_hash,state,phase,input_digest,created_at_ms,updated_at_ms,expires_at_ms) VALUES(?,?,?,?,?,?,?,?)'
-  ).bind(state.id,owner,'RUNNING','SEARCH',inputDigest,now,now,now+V5_TTL).run();
+  ).bind(state.id,owner,'RUNNING',state.stage,inputDigest,now,now,now+V5_TTL).run();
  }catch{
   await env.HHBA_PRIVATE_RESUMES.delete(path(state.id)).catch(()=>{});
   throw v5Error('V5_ACTIVE_TASK_EXISTS',409);
