@@ -1429,7 +1429,7 @@ test('new V4 research counts 20 concrete jobs rather than search snippets; older
  assert.match(source,/search_source_count:observedSearchSources.size/);
  assert.match(source,/已找到20个具体岗位候选/);
  assert.match(source,/if\(sourceStopReached\(\)\)/);
- assert.match(source,/const needsReview=!sourceStopReached\(\)/);
+ assert.match(source,/const needsReview=\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\)/);
  assert.match(source,/can_continue:allowContinue&&!sourceStopReached\(\)/);
  assert.match(source,/生成最多'\+finalTarget\+'份详细报告/);
  assert.match(source,/final.length<finalTarget/);
@@ -1519,4 +1519,30 @@ test('20-job reference phase uses one direct experience match, not employer JD c
  assert.equal(result.checkpoint.matches[0].match_score,86);
  assert.ok(!payload.tools?.some(x=>x.type==='web_search'),'first match must not burn extra web-research calls');
  assert.match(payload.instructions,/个人经历与岗位方向匹配报告/);
+});
+
+
+test('source-pool only expands after evaluating real suitability, never to pad web-source counts',async()=>{
+ const {v4TaskTargets,v4AdaptiveSourceTarget,v4SourceStopReached}=await import('../functions/_lib/v4-curated-reports.js');
+ const first={phase:'reporting',search_mode:'source_pool',source_stop_target:20,final_target:20};
+ assert.equal(v4TaskTargets(first).sourceStopTarget,20);
+ assert.equal(v4AdaptiveSourceTarget({sourceDriven:true,sourceStopTarget:20,candidateCount:19,referenceCount:0,finalTarget:20}),null,
+  'do not backfill before the first candidate wave is finished');
+ assert.equal(v4AdaptiveSourceTarget({sourceDriven:true,sourceStopTarget:20,candidateCount:20,referenceCount:3,finalTarget:20}),37,
+  '17 rejected/unfinished reports require a next wave of 17 concrete candidates');
+ assert.equal(v4AdaptiveSourceTarget({sourceDriven:true,sourceStopTarget:20,candidateCount:20,referenceCount:20,finalTarget:20}),null);
+ assert.equal(v4AdaptiveSourceTarget({sourceDriven:false,sourceStopTarget:null,candidateCount:500,referenceCount:1,finalTarget:50}),null);
+ const next={...first,source_stop_target:37};
+ assert.equal(v4TaskTargets(next).sourceStopTarget,37,'next research phase must preserve the expanded threshold');
+ assert.equal(v4TaskTargets({...next,phase:'verification'}).sourceStopTarget,37,'verification handoff must not erase it');
+ assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:37,candidateCount:20,sourceCount:800}),false,
+  'hundreds of web citations still do not end a new actual-position wave');
+ assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:37,candidateCount:37}),true);
+ assert.equal(v4TaskTargets({phase:'research',search_mode:'source_pool',final_target:30,source_stop_target:30}).finalTarget,30,
+  'old 30-target session remains pinned to its own compatibility contract');
+ const source=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
+ assert.match(source,/const referenceReady=combined\.filter\(j=>completedReferenceReport/);
+ assert.match(source,/const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild\?/);
+ assert.match(source,/adaptiveSourceTarget!==null/);
+ assert.match(source,/source_stop_target:adaptiveSourceTarget/);
 });

@@ -8,7 +8,7 @@ import {v4PublicJobUrl,v4ReadEmployerJob,v4EmployerAuthorization,createEmployerP
 import {directOfficialJobEvidence} from './official-job-evidence.js';
 import {sha256Hex} from './real-auth.js';
 import {recruitmentSourceKind,isCommercialRecruitmentBoard,commercialBoardDomains} from './match-employer-source.js';
-import {v4TaskTargets,v4SourceStopReached,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
+import {v4TaskTargets,v4SourceStopReached,v4AdaptiveSourceTarget,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
 import {findMainlandCity} from './mainland-job-location.js';
 import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead} from './v4-research-tools.js';
 import {jdArchiveConfigured,saveVerifiedJobJd,saveV4PublicJobJd} from './job-jd-archive.js';
@@ -1219,12 +1219,24 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   // Only re-enter discovery if the actual candidate set differs from the last expansion.
   // Never repeat an unchanged pool indefinitely or discard previously paid scoring work.
   const unresolved=ranked.filter(j=>!eligibleCuratedScore(j)&&j.curated_suitable!==false||j.report_status==='UNAVAILABLE');
-  const needsReview=!sourceStopReached()&&(!!globalRankError||final.length<finalTarget||(!sourceDriven&&concreteCount()<candidateTarget)||unresolved.length>0||[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
+  // The user needs twenty suitable resume-to-role reports, not merely twenty
+  // researched leads. Run a new discovery wave after the previous wave has
+  // actually been assessed if truthful suitability exclusions left a deficit.
+  // Only the original task's checkpoint grows; all previously validated
+  // reference/official reports and revisions remain intact.
+  const referenceReady=combined.filter(j=>completedReferenceReport(j)||completedReferenceReport(j?.reference_report)).length;
+  // Only independent first-look report jobs can guarantee that a completed
+  // reference count is available before requesting more candidate waves.
+  // Legacy direct-search consumers keep their existing completion contract.
+  const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild?
+   v4AdaptiveSourceTarget({sourceDriven,sourceStopTarget,candidateCount:concreteCount(),referenceCount:referenceReady,finalTarget}):null;
+  const needsReview=(!sourceStopReached()||adaptiveSourceTarget!==null)&&
+   (!!globalRankError||final.length<finalTarget||(!sourceDriven&&concreteCount()<candidateTarget)||unresolved.length>0||[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
   if(!pipelineChild&&needsReview&&candidateSetSignature!==backfillSignature&&!reviewedOutcomes.has(candidateSetSignature)&&(!researchError||['AI_RESEARCH_NO_NEW_EVIDENCE','AI_RESEARCH_COMPLETION_UNCONFIRMED','AI_PROVIDER_INCOMPLETE','AI_WEB_SEARCH_NOT_USED'].includes(researchError))){
    if(final.length<finalTarget)note('UNDERFILLED_EXPANSION');
    note('AI_FINAL_REVIEW');reviewedOutcomes.add(candidateSetSignature);
    onActivity('searching','AI 正在复盘候选覆盖与未完成核验的岗位，自主补充研究及官方证据。');
-   return continuation('research',{...(globalRankError&&globalRankState?.exhausted?{globalRankState:{...globalRankState,mode:'compare',exhausted:false,done:false}}:{}),pipelineActive:false,processedEarlier:[...rows.keys()],processedEvidence:[...rows.entries()].map(([u,j])=>[u,candidateEvidence(j)]),explicitRechecks:[],recheckedEvidence:[],actionSeen:[],submittedSources:[...reviewedSources.keys()],researchToolResult:null,backfillSignature:candidateSetSignature,priorState:{matches:combined,read:checkpoint.read||0,scored:checkpoint.scored||0,archived:checkpoint.archived||0,scoreFailures:checkpoint.scoreFailures||0,reportFailures},stalledStrategy:'',stalledSearches:[],providerRecovery:'',researchError:null,recoveryHint:'已尝试核验全部现有候选，当前有 '+final.length+' 份正式推荐，'+concreteCount()+' 个具体候选。请自主复盘搜索覆盖、失败原因及尚未解决的候选，可选择寻找新机会或补充旧岗位的新官方证据。不要重复无变化的候选，不凑数。若确无新增可信证据，请明确完成并说明原因。诊断：'+JSON.stringify(diag)});
+   return continuation('research',{...(adaptiveSourceTarget!==null?{source_stop_target:adaptiveSourceTarget}:{}),...(globalRankError&&globalRankState?.exhausted?{globalRankState:{...globalRankState,mode:'compare',exhausted:false,done:false}}:{}),pipelineActive:false,processedEarlier:[...rows.keys()],processedEvidence:[...rows.entries()].map(([u,j])=>[u,candidateEvidence(j)]),explicitRechecks:[],recheckedEvidence:[],actionSeen:[],submittedSources:[...reviewedSources.keys()],researchToolResult:null,backfillSignature:candidateSetSignature,priorState:{matches:combined,read:checkpoint.read||0,scored:checkpoint.scored||0,archived:checkpoint.archived||0,scoreFailures:checkpoint.scoreFailures||0,reportFailures},stalledStrategy:'',stalledSearches:[],providerRecovery:'',researchError:null,recoveryHint:'已尝试核验全部现有候选，当前有 '+final.length+' 份正式推荐，'+concreteCount()+' 个具体候选。请自主复盘搜索覆盖、失败原因及尚未解决的候选，可选择寻找新机会或补充旧岗位的新官方证据。不要重复无变化的候选，不凑数。若确无新增可信证据，请明确完成并说明原因。诊断：'+JSON.stringify(diag)});
   }
   const incomplete=!!globalRankError||!!researchError||(searchResumePaged&&searchResumeOffset<resume.length)||(!sourceDriven&&concreteCount()<candidateTarget)||(!sourceStopReached()&&final.length<finalTarget)||!!checkpoint.scoreFailures||reportFailures>0||(!sourceStopReached()&&[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
   if(!final.length)note('NO_FORMAL_RECOMMENDATIONS');

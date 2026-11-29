@@ -13,7 +13,12 @@ export const SOURCE_POOL_MODE='source_pool';
 export function v4TaskTargets(checkpoint=null){
  if(checkpoint?.search_mode===SOURCE_POOL_MODE){
   const former=checkpoint.final_target===PREVIOUS_SOURCE_POOL_FINAL_TARGET&&checkpoint.source_stop_target!==SOURCE_STOP_TARGET;
-  return {candidateTarget:null,finalTarget:former?PREVIOUS_SOURCE_POOL_FINAL_TARGET:FINAL_TARGET,sourceDriven:true,sourceStopTarget:former?null:SOURCE_STOP_TARGET};
+  // The first discovery wave aims for 20 concrete roles. If some were
+  // rejected, an explicitly persisted larger wave target lets the same task
+  // find replacements without deleting previously validated reports.
+  const adaptive=Number.isSafeInteger(checkpoint?.source_stop_target)&&checkpoint.source_stop_target>=SOURCE_STOP_TARGET
+   ?checkpoint.source_stop_target:SOURCE_STOP_TARGET;
+  return {candidateTarget:null,finalTarget:former?PREVIOUS_SOURCE_POOL_FINAL_TARGET:FINAL_TARGET,sourceDriven:true,sourceStopTarget:former?null:adaptive};
  }
  if(checkpoint?.candidate_target===PREVIOUS_CANDIDATE_TARGET&&checkpoint?.final_target===PREVIOUS_FINAL_TARGET)
   return {candidateTarget:PREVIOUS_CANDIDATE_TARGET,finalTarget:PREVIOUS_FINAL_TARGET,sourceDriven:false,sourceStopTarget:null};
@@ -22,6 +27,17 @@ export function v4TaskTargets(checkpoint=null){
   Array.isArray(checkpoint.rows)||checkpoint?.candidate_target===LEGACY_CANDIDATE_TARGET))
   return {candidateTarget:LEGACY_CANDIDATE_TARGET,finalTarget:LEGACY_FINAL_TARGET,sourceDriven:false,sourceStopTarget:null};
  return {candidateTarget:null,finalTarget:FINAL_TARGET,sourceDriven:true,sourceStopTarget:SOURCE_STOP_TARGET};
+}
+// Do not mistake twenty researched vacancies for twenty suitable matches.
+// A new wave is requested only after the previous candidate wave has been
+// researched, and only for the deficit in completed, resume-grounded reports.
+// No extra simultaneous jobs, fabricated vacancies, or new model limits.
+export function v4AdaptiveSourceTarget({sourceDriven=false,sourceStopTarget=null,candidateCount=0,referenceCount=0,finalTarget=20}={}){
+ if(!sourceDriven||!Number.isSafeInteger(sourceStopTarget)||sourceStopTarget<=0||
+  !Number.isSafeInteger(candidateCount)||candidateCount<sourceStopTarget||
+  !Number.isSafeInteger(referenceCount)||referenceCount>=finalTarget||
+  !Number.isSafeInteger(finalTarget)||finalTarget<=0)return null;
+ return candidateCount+Math.max(1,finalTarget-Math.max(0,referenceCount));
 }
 export function v4SourceStopReached({sourceDriven=false,sourceStopTarget=null,sourceCount=0,candidateCount=0}={}){
  return sourceDriven&&Number.isSafeInteger(sourceStopTarget)&&sourceStopTarget>0&&
