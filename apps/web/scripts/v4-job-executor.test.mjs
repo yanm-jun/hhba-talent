@@ -393,3 +393,59 @@ test('previously reviewed AI JD is reused on the next report attempt without rep
  assert.equal(ready.reference_jd,reference,'original reviewed JD remains exact');
  assert.equal(ready.reference_vacancy_verified,undefined,'score improvement cannot invent a verified vacancy');
 });
+
+
+test('first reference report repairs an invalid score using the already reviewed JD in the very next provider call',async()=>{
+ const {v4Match,v4Provider}=await import('../functions/_lib/simple-match-v4.js');
+ const {completedReferenceReport}=await import('../functions/_lib/v4-curated-reports.js');
+ const cv='我负责区域门店运营和销售人员培训，也参与销售数据分析。';
+ const reference='岗位职责：负责区域门店运营与销售管理。\\n能力方向：需要整理经营数据与分析业务结果。';
+ const material={
+  reference_jd:reference,
+  reference_basis:'仅依据岗位名称整理的求职准备参考，雇主尚未公布职责。',
+  reference_coverage:{duties_quote:'负责区域门店运营',capabilities_quote:'整理经营数据'},
+  reference_source_anchors:{
+   duties:{kind:'title_direction',url:'',quote:'区域督导'},
+   capabilities:{kind:'title_direction',url:'',quote:'区域督导'}
+  },
+  reference_material_review:{status:'complete',explanation:'只依据角色名称，不假装官方JD。',missing:[]}
+ };
+ const assessment={
+  suitable:true,score:84,reason:'简历的区域门店运营经历与参考职责有关，企业具体要求未核实。',
+  resume_quote:'区域门店运营',jd_quote:'负责区域门店运营',
+  comparisons:[{jd_quote:'负责区域门店运营',resume_quote:'区域门店运营',status:'supported',analysis:'有区域门店经验但不能证明满足未公布的企业条件。'}],
+  strengths:'有实际经营管理经验。',risks:'岗位要求及招聘状态待核验。',
+  career_development:'准备区域运营业绩案例。',
+  optimization_advice:'突出可核实的真实经营改善成果。',
+  competition:'完整企业要求仍未知，无法保证录用。',
+  quality_review:{status:'complete',explanation:'岗位参考和真实简历对照充分，未知项明确。',missing:[]}
+ };
+ const first={...material,...assessment,score:null};
+ const second={...assessment}; // no reference JD, no coverage or source anchors
+ let calls=0;
+ const provider=v4Provider({HHBA_AGENT_RELAY_API_KEY:'TEST_ONLY_FAKE_KEY_0123456789'});
+ provider.stream=false;
+ const fetcher=async(link,opts)=>{
+  assert.ok(String(link).includes('/responses'),'no extra job-page calls are required');
+  calls++;
+  if(calls===2){
+   const payload=JSON.stringify(JSON.parse(opts.body));
+   assert.match(payload,/public_reference_material/,'second request must reuse the audited JD immediately');
+   assert.match(payload,/负责区域门店运营/);
+  }
+  if(calls>2)throw Error('a second repair needs no third paid provider call');
+  return Response.json({status:'completed',output:[{type:'message',
+   content:[{type:'output_text',text:JSON.stringify(calls===1?first:second)}]}]});
+ };
+ const cp={phase:'reference',search_mode:'source_pool',source_stop_target:20,final_target:20,
+  rows:[[url,candidate()]],matches:[],publicEvidence:[],profile:{skills:[]}};
+ const result=await v4Match(fetcher,provider,cv,'',{checkpoint:cp,curated:true,officialOnly:true,
+  stepMode:true,pipelineChild:true,env:{HHBA_MATCH_V4_READY:'1'}});
+ assert.equal(calls,2);
+ assert.equal(result.status,'CONTINUE');
+ const job=result.checkpoint.matches[0];
+ assert.ok(completedReferenceReport(job),JSON.stringify(job));
+ assert.equal(job.reference_jd,reference);
+ assert.equal(job.reference_material_reviewed,true);
+ assert.equal(job.reference_vacancy_verified,undefined,'the employer vacancy remains unverified');
+});
