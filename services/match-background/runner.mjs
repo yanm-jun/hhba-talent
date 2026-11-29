@@ -118,10 +118,35 @@ export async function readIndependentJobControlResponse(response){
  }finally{try{reader.releaseLock();}catch{}}
  return {status:'DEFERRED',error:'AI_BACKGROUND_RESPONSE_INCOMPLETE'};
 }
+// Canonical Cloudflare Pages production and the same project's verified custom
+// hostname are the only two job-step destinations. Background tickets never
+// leave HHBA-owned origins and redirects are never followed.
+const V4_JOB_PAGES_ORIGIN='https://hhba-talent.pages.dev';
+const V4_JOB_CUSTOM_ORIGIN='https://hhba.work';
 export async function requestIndependentJobPhase(fetcher,ticket,lane){
  if(!['verification','reporting'].includes(lane))return {status:'INVALID'};
+ const pathname='/api/match-v4/background-job-step';
+ const init={method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,lane,stream:true})};
+ let response;
  try{
-  const response=await fetcher('https://hhba.work/api/match-v4/background-job-step',{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,lane,stream:true})});
+  // Pages' own production hostname bypasses optional custom-domain routing.
+  // One origin fetch is the normal case: NO extra calls or model work.
+  response=await fetcher(V4_JOB_PAGES_ORIGIN+pathname,init);
+ }catch{
+  // Production observation: dozens of repeated Worker-to-Pages transport
+  // interruptions while both workflows stayed "running" but delivered 0
+  // reports. Only a failure before receiving any HTTP response may invoke
+  // this same-project transport fallback. D1 lease fencing protects against
+  // a delayed first request, and only the original job ticket is reused.
+  console.warn('HHBA_V4_JOB_TRANSPORT_PRIMARY_INTERRUPTED',JSON.stringify({lane}));
+  try{response=await fetcher(V4_JOB_CUSTOM_ORIGIN+pathname,init);}
+  catch{return {status:'DEFERRED',error:'AI_BACKGROUND_TRANSPORT_INTERRUPTED'};}
+ }
+ try{
+  if(response.status>=300&&response.status<400){
+   await response.body?.cancel().catch(()=>{});
+   return {status:'FAILED',error:'AI_BACKGROUND_REDIRECT_BLOCKED'};
+  }
   if(!response.ok){
    const raw=(await response.text().catch(()=>'' )).slice(0,4096);
    let body=null;try{body=JSON.parse(raw);}catch{}
