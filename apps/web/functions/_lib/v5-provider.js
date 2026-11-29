@@ -46,10 +46,17 @@ export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
  if(data.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
  return {json:v5ParseJson(data),usage:data.usage||null,stage};
 }
+export function profilePrompt(state){
+ return {
+  instructions:'你是 HHBA V5 的履历理解顾问。只根据用户授权简历提取可迁移的真实职业经历和求职方向。输出纯 JSON {career_summary,role_directions,skills,industry_experience,location_preference}；各字段均为不含个人姓名、联系方式、学校、身份证、私密地址、逐字简历、内部客户信息的概括性职业表达。不要虚构工作年限、学历或业绩。此步骤不得联网检索。',
+  input:JSON.stringify({resume_text:state.resume,desired_role:state.role,preferred_city:state.city}),
+  tool_choice:'none'
+ };
+}
 export function discoveryPrompt(state){
  return {
   instructions:'你是 HHBA V5 的求职研究员。目标：找到与用户真实经历有关的、仍有公开招聘入口的具体企业岗位，优先企业官网。务必调用联网检索，禁止编造公司、职位、招聘链接，不收录 Boss直聘/智联/猎聘/LinkedIn/Indeed 等第三方平台。可自主决定研究方向和深度，不得把用户简历的私人信息发给搜索引擎。输出一个 JSON 对象 {jobs:[{company,title,location,source_url,source_snippet,evidence_origin}],research_summary,more_research_needed}；只返回有可信来源 URL 的具体职位；无法确认时返回空数组并明确原因。请避开之前发现的候选；地域偏好优先，其次可研究适合的其他城市。招聘来源尚未独立确认，不得声称招聘真实有效或已经核验。',
-  input:JSON.stringify({career_experience:state.resume,desired_roles:state.role,
+  input:JSON.stringify({career_profile:state.search_profile||null,desired_roles:state.role,
     preferred_city:state.city,discovered_jobs:state.candidates.map(j=>({
      company:j.company,title:j.title,location:j.location,url:j.source_url})),
     previous_direction:state.search_context||null,
