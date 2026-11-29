@@ -10,7 +10,7 @@ import {sha256Hex} from './real-auth.js';
 import {recruitmentSourceKind,isCommercialRecruitmentBoard,commercialBoardDomains} from './match-employer-source.js';
 import {v4TaskTargets,v4SourceStopReached,v4AdaptiveSourceTarget,v4PlanReferenceReplenishment,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
 import {findMainlandCity} from './mainland-job-location.js';
-import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead,v4DiscoveryHttp524Recovery} from './v4-research-tools.js';
+import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead,v4DiscoveryHttp524Recovery,v4RecoverOfficialCandidatesFromSources} from './v4-research-tools.js';
 import {jdArchiveConfigured,saveVerifiedJobJd,saveV4PublicJobJd} from './job-jd-archive.js';
 import {groundJdResearch,mergeJdResearch,mergeJobEvidence,nextVerificationBatch} from './v4-jd-research.js';
 import {initialDiscoveryWidth,nextDiscoveryWidth,admittedDiscoveryWidth,discoveryLaneContext,runDiscoveryWave,combineDiscovery,runReadyWork} from './v4-parallel-discovery.js';
@@ -1035,6 +1035,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
  const stalledSearches=new Set(checkpoint?.stalledSearches||[]),reviewedStalls=new Set(checkpoint?.reviewedStalls||[]),stalledExpansion=new Set(checkpoint?.stalledExpansion||[]);
  const processedEarlier=new Set(checkpoint?.processedEarlier||[]);
  const sourceLeads=new Set(checkpoint?.sourceLeads||[]),submittedSources=new Set(checkpoint?.submittedSources||[]);
+ let sourceFallbackCursor=Number.isSafeInteger(checkpoint?.sourceFallbackCursor)&&checkpoint.sourceFallbackCursor>=0?checkpoint.sourceFallbackCursor:0;
  const reviewedSources=new Map(checkpoint?.reviewedSources||[]),publicEvidence=checkpoint?.publicEvidence||[];
  const processedEvidence=new Map(checkpoint?.processedEvidence||[]);
  const explicitRechecks=new Set(checkpoint?.explicitRechecks||[]),recheckedEvidence=new Set(checkpoint?.recheckedEvidence||[]);
@@ -1063,7 +1064,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
  let completionReason=checkpoint?.completionReason||'';
  const note=code=>{diag[code]=(diag[code]||0)+1;};
  const publishResearch=()=>onResearch(report());
- const continuation=(phase,extra={})=>({status:'CONTINUE',checkpoint:{phase,search_mode:sourceDriven?'source_pool':'candidate_target',candidate_target:candidateTarget,final_target:finalTarget,source_stop_target:sourceStopTarget,verificationReads:reusableReads(rows),rows:[...rows],toolUrls:[...toolUrls],profile,round,researchError,recoveryHint,lastSignature,stalledStrategy,providerRecovery,rejectedBoards:[...rejectedBoards],observedSearchSources:[...observedSearchSources],rounds,diagnostics:diag,stalledSearches:[...stalledSearches],reviewedStalls:[...reviewedStalls],stalledExpansion:[...stalledExpansion],completionReason,processedEarlier:[...processedEarlier],processedEvidence:[...processedEvidence],explicitRechecks:[...explicitRechecks],recheckedEvidence:[...recheckedEvidence],actionSeen:[...actionSeen],stallSourceReads:[...stallSourceReads],researchToolResult,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot(),researchContextBudget,researchContext,memoryCursors,liveDeliveryTurn:checkpoint?.liveDeliveryTurn,discoveryWidth,discoveryElapsed,searchResumePaged,searchResumeOffset,sourceLeads:[...sourceLeads],submittedSources:[...submittedSources],reviewedSources:[...reviewedSources],publicEvidence,priorState,verificationDeferred:checkpoint?.verificationDeferred||[],pipelineActive:!!checkpoint?.pipelineActive,pipelineVerificationWidth:checkpoint?.pipelineVerificationWidth,pipelineVerificationCost:checkpoint?.pipelineVerificationCost,managedVerification:checkpoint?.managedVerification,managedReport:checkpoint?.managedReport,reference_backfill_signature:checkpoint?.reference_backfill_signature||null,backfillSignature,reviewedOutcomes:[...reviewedOutcomes],scoreRecoveryKeys:checkpoint?.scoreRecoveryKeys||[],scoreRecoveryModes:checkpoint?.scoreRecoveryModes||[],globalOrder:checkpoint?.globalOrder||null,globalRankState:checkpoint?.globalRankState||null,globalRankError:checkpoint?.globalRankError||null,...extra}});
+ const continuation=(phase,extra={})=>({status:'CONTINUE',checkpoint:{phase,search_mode:sourceDriven?'source_pool':'candidate_target',candidate_target:candidateTarget,final_target:finalTarget,source_stop_target:sourceStopTarget,verificationReads:reusableReads(rows),rows:[...rows],toolUrls:[...toolUrls],profile,round,researchError,recoveryHint,lastSignature,stalledStrategy,providerRecovery,rejectedBoards:[...rejectedBoards],observedSearchSources:[...observedSearchSources],rounds,diagnostics:diag,stalledSearches:[...stalledSearches],reviewedStalls:[...reviewedStalls],stalledExpansion:[...stalledExpansion],completionReason,processedEarlier:[...processedEarlier],processedEvidence:[...processedEvidence],explicitRechecks:[...explicitRechecks],recheckedEvidence:[...recheckedEvidence],actionSeen:[...actionSeen],stallSourceReads:[...stallSourceReads],researchToolResult,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot(),researchContextBudget,researchContext,memoryCursors,liveDeliveryTurn:checkpoint?.liveDeliveryTurn,discoveryWidth,discoveryElapsed,searchResumePaged,searchResumeOffset,sourceLeads:[...sourceLeads],submittedSources:[...submittedSources],sourceFallbackCursor,reviewedSources:[...reviewedSources],publicEvidence,priorState,verificationDeferred:checkpoint?.verificationDeferred||[],pipelineActive:!!checkpoint?.pipelineActive,pipelineVerificationWidth:checkpoint?.pipelineVerificationWidth,pipelineVerificationCost:checkpoint?.pipelineVerificationCost,managedVerification:checkpoint?.managedVerification,managedReport:checkpoint?.managedReport,reference_backfill_signature:checkpoint?.reference_backfill_signature||null,backfillSignature,reviewedOutcomes:[...reviewedOutcomes],scoreRecoveryKeys:checkpoint?.scoreRecoveryKeys||[],scoreRecoveryModes:checkpoint?.scoreRecoveryModes||[],globalOrder:checkpoint?.globalOrder||null,globalRankState:checkpoint?.globalRankState||null,globalRankError:checkpoint?.globalRankError||null,...extra}});
  onRecoveryState(()=>checkpoint?{...checkpoint,publicEvidence,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot()}:null);
  const generateCompleteReport=async(job,reportFetcher,{early=false,onDone=()=>{},onFailure=()=>{}}={})=>{
    onActivity('writing',early?'已核验岗位正在生成完整匹配报告，最终排名仍待全量研究。':'正在按全局排名生成完整深度报告。');
@@ -1414,6 +1415,40 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   };
   if(curated)onRecoveryState(earlySnapshot);
   try{
+  // Before retrying a web-search invocation that has repeatedly timed out,
+  // spend one bounded I/O page checking *already discovered* official-source
+  // URLs. We admit only independently confirmed live JobPosting records.
+  // The user CV never travels to any of these public sites.
+  if(curated&&sourceDriven&&checkpoint?.providerRecovery==='AI_PROVIDER_HTTP_524'&&
+   sourceLeads.size&&sourceFallbackCursor<sourceLeads.size){
+   const result=await v4RecoverOfficialCandidatesFromSources([...sourceLeads],sourceFallbackCursor,{
+    existing:new Set(rows.keys()),maxChecks:2,
+    excluded:url=>excluded.has(url)||rejectedBoards.has(url)||isCommercialRecruitmentBoard(url),
+    read:async url=>{
+     if(signal?.aborted)throw fault('AI_AGENT_CANCELLED');
+     const readSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(6500)]):AbortSignal.timeout(6500);
+     return v4ReadEmployerJob(url,{fetcher,signal:readSignal,requireSpecificPosting:true});
+    }
+   });
+   sourceFallbackCursor=result.cursor;
+   const newCandidates=[];
+   for(const found of result.candidates){
+    const url=curatedUrl(found.url),candidate=candidateSummary(found,url);
+    if(!acceptedLiveUrl(url)||rows.has(url)||!concreteCandidate(candidate))continue;
+    rows.set(url,candidate);sourceLeads.add(url);toolUrls.add(url);
+    newCandidates.push(renderCandidatePreview(candidate,url,resume,true,rows.size-1,toolUrls));
+   }
+   if(newCandidates.length){
+    note('AI_524_PUBLIC_SOURCES_RECOVERED');
+    onActivity('searching','已从此前检索的公开企业岗位来源独立核实新职位，正在立即生成新的经历匹配报告。');
+    // Return a persisted checkpoint now so the independent report queue can
+    // start. Continue source recovery and AI research on subsequent steps.
+    onResearch({...report(),discovered:rows.size,concrete_count:concreteCount()});
+    onPartial(newCandidates);
+    onRecoveryState(()=>continuation('research').checkpoint);
+    return continuation('research');
+   }
+  }
   const sourcePoolGoal=sourceStopTarget?
    '本次用户只需要最多'+finalTarget+'份个人经历匹配报告。以'+sourceStopTarget+'个不同且信息具体的真实岗位候选为扩搜停止目标；检索来源数量不设上限，不能把网页来源当作岗位。已发现的岗位应及时进入匹配报告，无法核验的企业条件明确标为待核实，不为凑数造假。':
    '本次任务延续原有来源池目标，来源数不设门槛；充分研究真实岗位后按原有目标交付。';
@@ -1559,7 +1594,11 @@ export async function v4Match(fetcher,provider,resume,roleHint,
     providerRecovery='AI_PROVIDER_HTTP_524';
     note('AI_DISCOVERY_524_RECOVERY_SAVED');
     onActivity('searching','上游联网研究超时，已保存发现的候选和匹配成果。改为增量研究并在后台自动恢复。');
-    onRecoveryState(()=>continuation('research').checkpoint);
+    // The prior callback is a snapshot of the first candidate pool, while
+    // streamed candidates and source citations may have arrived before the
+    // provider 524. Retain them: otherwise every timeout drops paid research
+    // and leaves the 20-report queue permanently starved.
+    onRecoveryState(earlySnapshot);
     throw e;
    }
    // A partially streamed research round is already in the encrypted checkpoint.

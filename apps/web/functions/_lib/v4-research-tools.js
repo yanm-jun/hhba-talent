@@ -47,6 +47,41 @@ export function v4DiscoveryHttp524Recovery(context,{round=0}={}){
   searchResumePaged:true,
   recoveryHint:'上一轮联网检索被上游网关 524 超时中断。请继续自主研究真实企业和真实招聘来源。本轮优先将已经查到并能引用的具体岗位证据整理成完整 JSON 并尽快返回，尚未查完的方向、来源和细节放在后续轮次继续研究；不减少总研究轮次、候选规模或最终20份合格报告目标，不重复已经成功的发现。可使用分页记忆回查完整历史。第'+Math.max(1,Number(round)||1)+'轮恢复。'};
 }
+// After an upstream 524, reuse source URLs ALREADY found by the authorized
+// model instead of spending the next whole invocation on the same timed-out
+// search. Only independently read, explicitly live employer JobPosting pages
+// become candidate leads. No applicant data goes to any source website.
+// A cursor is checkpointed so successive invocations investigate different
+// sources; maxChecks limits only Cloudflare I/O PER invocation, not research.
+export async function v4RecoverOfficialCandidatesFromSources(sources,cursor,{
+  existing=new Set(),excluded=()=>false,read,maxChecks=3
+}={}){
+ const items=Array.isArray(sources)?sources:[];
+ let at=Number.isSafeInteger(cursor)&&cursor>=0?Math.min(cursor,items.length):0;
+ const limit=Math.max(1,Math.min(6,Number.isSafeInteger(maxChecks)?maxChecks:3));
+ const found=[],seen=new Set(),checked=[];
+ for(;at<items.length&&checked.length<limit;at++){
+  const raw=items[at];
+  if(typeof raw!=='string'||seen.has(raw)||existing.has(raw)||excluded(raw))continue;
+  seen.add(raw);
+  let u;try{u=new URL(raw);}catch{continue;}
+  if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))continue;
+  // Only likely vacancy-detail routes merit network I/O; general company
+  // homepages remain leads for the AI's unrestricted subsequent research.
+  if(!/(?:job|position|vacanc|recruit|hire|career|detail|apply|posting)/i.test(u.pathname+u.search))continue;
+  checked.push(raw);
+  let jd;try{jd=await read(raw);}catch{continue;}
+  if(jd?.source_confirmed!==true||jd?.independently_read!==true||
+     jd?.vacancy_confirmed!==true||jd.excluded_closed||jd.excluded_board)continue;
+  const url=typeof jd.canonical_url==='string'&&jd.canonical_url?jd.canonical_url:raw;
+  if(existing.has(url)||excluded(url)||!jd.company||!jd.title||!jd.location)continue;
+  found.push({url,company:jd.company,title:jd.title,location:jd.location,
+   requirements:jd.requirements||'',source_kind:'employer_official',
+   source_status:'INDEPENDENT_PUBLIC_EMPLOYER_READ'});
+  existing.add(url);
+ }
+ return {cursor:at,candidates:found,checked:checked.length,more:at<items.length};
+}
 export function v4RotatingMemoryPage(items,cursor,budget){
  return v4ResearchMemoryPage(items,Number.isSafeInteger(cursor)&&cursor>=0&&cursor<items.length?cursor:0,budget);
 }
