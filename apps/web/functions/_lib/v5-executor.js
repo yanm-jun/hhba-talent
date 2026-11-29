@@ -1,0 +1,109 @@
+// HHBA V5 deterministic single-step backend. A durable Workflow invokes this
+// endpoint repeatedly; no browser session or JD verifier owns a child queue.
+import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
+import {sessionValid} from './real-auth.js';
+import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
+import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow} from './v5-store.js';
+import {v5ProbeJobSource} from './v5-source-check.js';
+const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
+const projectedNext=state=>state.candidates.find(eligibleJob)||null;
+export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5ProbeJobSource}={}){
+ const task=await v5TaskRow(env,id,owner);
+ if(task.state!=='RUNNING')return {status:task.state};
+ const claim=await v5Acquire(env,id,owner);
+ if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
+ let committed=false;
+ // The model can spend minutes waiting on network I/O. Keep the SINGLE D1
+ // owner alive rather than allowing a second Worker to repeat a paid request.
+ let renewing=false;
+ const heartbeat=setInterval(()=>{
+  if(renewing)return;renewing=true;
+  void v5RenewLease(env,claim).catch(()=>false).finally(()=>{renewing=false;});
+ },45000);
+ try{
+  const state=await v5ReadState(env,id),now=Date.now();
+  if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.reports.length};
+  if(state.session_hash){
+   const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+    'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
+   ).bind(state.session_hash).first();
+   if(!sessionValid(row,now)||row.phone!==state.session_phone)
+    return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+  }
+  if(state.next_step_after&&state.next_step_after>now)return {
+   status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
+  if(state.reports.length>=V5_TARGET){
+   state.status='COMPLETE';state.stage='COMPLETE';
+  }else if(!state.search_profile){
+   // The public web-search tool never receives the raw applicant CV.
+   const output=await v5Call(env,profilePrompt(state),'resume-profile',{fetcher});
+   const profile=output.json,summary=typeof profile?.career_summary==='string'?profile.career_summary.trim():'';
+   if(summary.length<12||summary.length>1600)throw Object.assign(Error('AI_V5_PROFILE_INVALID'),{code:'AI_V5_PROFILE_INVALID'});
+   const onlyStrings=xs=>Array.isArray(xs)?xs.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.slice(0,180)):[]; 
+   state.search_profile={career_summary:summary,role_directions:onlyStrings(profile.role_directions),
+    skills:onlyStrings(profile.skills),industry_experience:onlyStrings(profile.industry_experience)};
+   state.stage='SEARCH';
+   state.last_event={kind:'PROFILE_READY',at:Date.now()};
+   state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+    output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+  }else{
+   const next=projectedNext(state);
+   if(next){
+    state.stage='REPORT';
+    if(!next.source_checked_at){
+     next.source_status=await probeSource(next.source_url,{fetcher});
+     next.source_checked_at=Date.now();
+    }
+    if(next.source_status==='SOURCE_CLOSED'||next.source_status==='SOURCE_REJECTED'){
+     next.reference_status='DECLINED';next.excluded=true;
+     next.reject_reason='原始岗位来源不存在或已关闭，不计入参考报告。';
+     state.stage=state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+     state.last_event={kind:'SOURCE_EXCLUDED',at:Date.now(),position:next.id};
+    }else{
+    const output=await v5Call(env,reportPrompt(state,next),'reference-report',{fetcher});
+    const assessment=acceptsReport(output.json,state.resume,next);
+    putReport(state,next.id,assessment);
+    state.last_event={kind:assessment.kind==='ACCEPT'?'REPORT_READY':
+      assessment.kind==='DECLINE'?'ROLE_DECLINED':'EVIDENCE_RETRY',
+      at:Date.now(),position:next.id,reason:assessment.kind==='INVALID'?assessment.reason:undefined};
+    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    }
+   }else{
+    state.stage='SEARCH';
+    const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
+    const {added}=addResearchBatch(state,output.json.jobs);
+    state.search_context=typeof output.json.research_summary==='string'?output.json.research_summary.slice(0,1600):'';
+    state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
+    // No total research-round limit. Repeated empty search results receive
+    // durable idle spacing to protect the user's paid tokens, not a terminal
+    // 20-candidate cutoff or a restriction on the AI model's research.
+    state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
+    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
+     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+   }
+  }
+  await v5Commit(env,claim,state);
+  committed=true;
+  return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
+   qualified_reports:state.reports.length,candidates_found:state.candidates.length,
+   next_step_after:state.next_step_after||0};
+ }catch(e){
+  const code=sanitizeCode(e);
+  await v5RecordFailure(env,claim,code).catch(()=>{});
+  console.warn('HHBA_V5_STEP',JSON.stringify({error:code}));
+  return {status:'RETRY',error:code,retry_after:Math.min(600,45*Math.pow(2,Math.min(4,Number(task.failure_streak)||0)))};
+ }finally{
+  clearInterval(heartbeat);
+  if(!committed)await v5Release(env,claim).catch(()=>{});
+ }
+}
+export async function v5Progress(env,id,owner){
+ const row=await v5TaskRow(env,id,owner);
+ if(row.state==='CANCELLED')return {id,status:'CANCELLED',qualified_reports:0};
+ const state=await v5ReadState(env,id);
+ const snapshot=publicSnapshot(state);
+ return {...snapshot,status:row.state==='COMPLETE'?'COMPLETE':snapshot.status,
+  next_step_after:state.next_step_after||0,
+  last_error_code:row.last_error_code||null,failure_streak:row.failure_streak||0};
+}

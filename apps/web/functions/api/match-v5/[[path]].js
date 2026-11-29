@@ -1,0 +1,121 @@
+// HHBA V5 standalone API: no V4 task table, queue, checkpoint, provider
+// state machine, or legacy resume-match endpoint. Candidate accounts only.
+// GET  /api/match-v5/status
+// POST /api/match-v5/start       (consented redacted resume text)
+// GET  /api/match-v5/task?id=... (read-only, authenticated)
+// GET  /api/match-v5/active     (read-only, authenticated)
+// POST /api/match-v5/step      (authorized recovery, one leased phase)
+// POST /api/match-v5/cancel    (revokes one task)
+// POST /api/match-v5/background-step (opaque Workflow capability, no bearer)
+import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
+import {redactForModel} from '../../_lib/resume-match-core.js';
+import {validId,newV5State} from '../../_lib/v5-core.js';
+import {v5Provider} from '../../_lib/v5-provider.js';
+import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
+ v5Digest,v5Cancel,v5RebindSession} from '../../_lib/v5-store.js';
+import {v5Execute,v5Progress} from '../../_lib/v5-executor.js';
+const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
+ 'content-type':'application/json; charset=utf-8','cache-control':'no-store',
+ 'x-content-type-options':'nosniff'}});
+const fail=(code,status=503)=>reply({ok:false,error:code},status);
+const ENABLED=env=>env?.HHBA_V5_ENABLED==='1'&&v5Ready(env)&&Boolean(v5Provider(env));
+const allowedOrigin=request=>{
+ const u=new URL(request.url);
+ return u.protocol==='https:'&&['hhba.work','www.hhba.work','hhba-talent.pages.dev'].includes(u.hostname);
+};
+const sameOrigin=request=>{
+ const origin=request.headers.get('Origin'),u=new URL(request.url);
+ return origin===u.origin&&request.headers.get('Sec-Fetch-Site')!=='cross-site';
+};
+const secureEqual=(a,b)=>{
+ if(typeof a!=='string'||typeof b!=='string'||a.length!==64||b.length!==64)return false;
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+ return diff===0;
+};
+const taskTicket=(env,row)=>v5Digest(env,'background-ticket',row.task_id+':'+row.owner_hash);
+const workflowInstance=(env,row)=>v5Digest(env,'workflow-instance',row.task_id+':'+row.owner_hash);
+async function schedule(env,row){
+ if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
+ const [instance,ticket]=await Promise.all([workflowInstance(env,row),taskTicket(env,row)]);
+ try{
+  const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/start',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({instance,ticket,task_id:row.task_id})});
+  return response.ok&&(await response.json().catch(()=>null))?.ok===true;
+ }catch{return false;}
+}
+async function backgroundStep(env,request){
+ if(!ENABLED(env)||request.method!=='POST')return fail('V5_DISABLED',503);
+ let body;try{const text=await request.text();if(text.length>500)return fail('V5_BAD_REQUEST',400);body=JSON.parse(text);}catch{return fail('V5_BAD_REQUEST',400);}
+ if(!validId(body?.task_id)||typeof body?.ticket!=='string')return fail('V5_BAD_REQUEST',400);
+ try{
+  const row=await v5TaskRow(env,body.task_id);
+  const expected=await taskTicket(env,row);
+  if(!secureEqual(body.ticket,expected))return fail('V5_BAD_TICKET',403);
+  const output=await v5Execute(env,row.task_id);
+  return reply(output);
+ }catch(e){return fail(/^V5_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKGROUND_FAILED',e?.status||503);}
+}
+export async function onRequest(context){
+ const {request,env}=context;
+ const path=new URL(request.url).pathname,route=path.slice('/api/match-v5'.length).replace(/\/$/,'')||'/';
+ if(route==='/status'&&request.method==='GET')return reply({
+  engine:'HHBA_V5',version:5,enabled:ENABLED(env),
+  readiness:{database:!!env?.HHBA_PNVS_AUTH_DB?.prepare,
+   encrypted_private_storage:v5Ready(env),provider:!!v5Provider(env),
+   background_binding:typeof env?.HHBA_MATCH_BACKGROUND?.fetch==='function'},
+  target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
+ if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
+ if(route==='/background-step')return backgroundStep(env,request);
+ if(!['/start','/task','/active','/step','/cancel'].includes(route))return fail('V5_NOT_FOUND',404);
+ if(!ENABLED(env))return fail('V5_DISABLED',503);
+ if(request.method==='POST'&&(!sameOrigin(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
+  return fail('V5_ORIGIN_OR_CONTENT_TYPE_INVALID',403);
+ if((route==='/task'||route==='/active')&&request.method!=='GET')return fail('V5_METHOD',405);
+ if((route==='/start'||route==='/step'||route==='/cancel')&&request.method!=='POST')return fail('V5_METHOD',405);
+ let session;try{
+  session=await sessionOfBearer(env.HHBA_PNVS_AUTH_DB,request,Date.now());
+  const person=session&&await getUserByPhone(env.HHBA_PNVS_AUTH_DB,session.phone);
+  if(!session||person?.role!=='candidate')return fail('V5_SESSION_REQUIRED',401);
+ }catch{return fail('V5_SESSION_REQUIRED',401);}
+ try{
+  const owner=await v5Owner(env,session.phone);
+  if(route==='/active'){
+   const row=await v5FindActive(env,owner);return reply({ok:true,task_id:row?.task_id||null,phase:row?.phase||null});
+  }
+  if(route==='/task'){
+   const id=new URL(request.url).searchParams.get('id');
+   return reply({ok:true,...await v5Progress(env,id,owner)});
+  }
+  let body;try{
+   const text=await request.text();
+   if(text.length>140000)return fail('V5_REQUEST_TOO_LARGE',413);
+   body=JSON.parse(text);
+  }catch{return fail('V5_BAD_REQUEST',400);}
+  if(route==='/start'){
+   if(body?.consent!==true||body?.recovery_consent!==true)return fail('V5_EXPLICIT_CONSENT_REQUIRED',403);
+   const resume=redactForModel(String(body?.resume_text||body?.text||''),20000);
+   if(resume.replace(/\s/g,'').length<40)return fail('V5_RESUME_REQUIRED',400);
+   const role=typeof body.role==='string'?body.role.trim().slice(0,300):'',
+    city=typeof body.city==='string'?body.city.trim().slice(0,150):'';
+   const digest=await v5InputDigest(env,resume,role,city),existing=await v5FindActive(env,owner);
+   if(existing){
+    if(existing.input_digest!==digest)return fail('V5_OTHER_ACTIVE_TASK',409);
+    const saved=await v5ReadState(env,existing.task_id);
+    if(saved.session_hash!==session.token_hash)
+     await v5RebindSession(env,existing.task_id,owner,session);
+    return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing)});
+   }
+   const state=newV5State(crypto.randomUUID(),resume,role,city);
+   state.session_hash=session.token_hash;state.session_phone=session.phone;
+   await v5Create(env,owner,digest,state);
+   const row=await v5TaskRow(env,state.id,owner);
+   const scheduled=await schedule(env,row);
+   return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,
+    ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
+  }
+  if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
+  if(route==='/cancel')return reply({ok:true,cancelled:await v5Cancel(env,body.task_id,owner)});
+  return reply({ok:true,...await v5Execute(env,body.task_id,{owner})});
+ }catch(e){return fail(/^V5_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKEND_FAILED',e?.status||503);}
+}

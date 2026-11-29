@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newV5State,normalizeJob,jobUrl,addResearchBatch,acceptsReport,putReport,
+ publicSnapshot,V5_TARGET} from '../functions/_lib/v5-core.js';
+import {v5Provider,v5ParseJson,discoveryPrompt,reportPrompt} from '../functions/_lib/v5-provider.js';
+const resume='任职山东区域督导，负责门店团队培训、销售流程跟进、CRM 数据分析和活动复盘。';
+const id='11111111-1111-4111-8111-111111111111';
+const url=i=>'https://careers.example.cn/jobs/regional-operations-'+i;
+const candidate=i=>({company:'虚构测试企业'+i,title:'区域门店运营经理',location:'济南',source_url:url(i),source_snippet:'门店培训和渠道运营'});
+const reference='这是一份 AI 参考 JD，仅根据岗位方向生成，不代表企业公开的具体招聘要求。区域运营岗位通常需要监督多个门店的销售管理、培训计划制定、渠道伙伴沟通、信息系统数据分析和活动复盘，协调总部及区域团队完善服务流程和执行质量，评估工作进度，发现运营问题并推进持续改善。';
+const validReport=()=>({
+ decision:'RECOMMEND',match_score:83,reference_jd:reference,jd_quote:'监督多个门店的销售管理',
+ resume_quote:'负责门店团队培训',reason:'在门店管理和培训流程上有可迁移经验',
+ comparisons:[{requirement:'门店培训',resume_evidence:'负责门店团队培训',status:'MATCH',analysis:'已有实际经验'},
+ {requirement:'渠道管理',resume_evidence:'销售流程跟进',status:'PARTIAL',analysis:'经历相关但需进一步验证管理范围'}],
+ strengths:['已有真实门店经验'],gaps:['完整管理范围尚缺证据'],advice:['补充现有经历中的明确执行指标']
+});
+test('search preserves concrete company vacancies and excludes boards/duplicates',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ const first=addResearchBatch(state,[candidate(1),candidate(1),
+  {...candidate(2),source_url:'https://www.linkedin.com/jobs/view/123'},
+  {...candidate(3),source_url:'http://careers.example.cn/jobs/3'},
+  {...candidate(4),source_url:'https://careers.example.cn/jobs/regional-operations-4?utm_source=ad'}]);
+ assert.equal(first.added,2);assert.equal(state.candidates.length,2);assert.equal(state.stage,'REPORT');
+ assert.equal(jobUrl('https://www.indeed.com/viewjob?jk=1'),null);
+ assert.equal(jobUrl('https://127.0.0.1/internal'),null);
+ assert.equal(jobUrl('https://192.168.1.100/jobs/1'),null);
+ assert.equal(jobUrl('https://careers.example.cn/jobs/one?utm_source=x'),'https://careers.example.cn/jobs/one');
+ const next=addResearchBatch(state,[candidate(5)]);
+ assert.equal(next.added,1);assert.equal(state.search_rounds,2);
+});
+test('V5 grounding requires literal CV quote and literal AI reference JD quote',()=>{
+ const job=normalizeJob(candidate(1));
+ const good=acceptsReport(validReport(),resume,job);
+ assert.equal(good.kind,'ACCEPT');
+ assert.equal(good.report.reference_jd_kind,'AI_GENERATED_REFERENCE');
+ assert.equal(good.report.source_status,'NOT_VERIFIED');
+ assert.equal(acceptsReport({...validReport(),resume_quote:'毕业于哈佛大学'},resume,job).reason,'RESUME_EVIDENCE');
+ assert.equal(acceptsReport({...validReport(),jd_quote:'这是企业明确要求的硕士学历'},resume,job).reason,'REFERENCE_JD_EVIDENCE');
+ assert.equal(acceptsReport({...validReport(),match_score:101},resume,job).reason,'SCORE');
+ assert.equal(acceptsReport({decision:'DECLINE',reason:'需外语能力，现有简历缺证据'},resume,job).kind,'DECLINE');
+});
+test('20 is a qualified REPORT delivery target, not a candidate search cap',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ const jobs=Array.from({length:35},(_,i)=>candidate(i+1));
+ assert.equal(addResearchBatch(state,jobs).added,35);
+ const first=state.candidates[0];
+ assert.equal(putReport(state,first.id,{kind:'DECLINE',reason:'缺少资格'}),true);
+ assert.equal(state.reports.length,0);
+ for(const j of state.candidates.slice(1,21)){
+  assert.equal(putReport(state,j.id,acceptsReport(validReport(),resume,j)),true);
+ }
+ assert.equal(state.reports.length,V5_TARGET);
+ assert.equal(state.status,'COMPLETE');
+ assert.equal(state.candidates.length,35);
+ assert.equal(publicSnapshot(state).qualified_reports,20);
+ assert.equal(publicSnapshot(state).reports.length,20);
+ assert.equal(publicSnapshot(state).excluded_jobs,1);
+});
+test('invalid reports cannot inflate the visible total',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ addResearchBatch(state,[candidate(1)]);
+ const job=state.candidates[0];
+ putReport(state,job.id,{kind:'INVALID',reason:'RESUME_EVIDENCE'});
+ assert.equal(job.reference_status,'PENDING');
+ putReport(state,job.id,{kind:'INVALID',reason:'RESUME_EVIDENCE'});
+ assert.equal(job.reference_status,'NEEDS_REVIEW');
+ assert.equal(state.reports.length,0);
+ assert.equal(state.stage,'SEARCH');
+});
+test('provider defaults preserve private relay origin and never forward key elsewhere',()=>{
+ const opts={HHBA_MATCH_OPENAI_API_KEY:'secret-of-sufficient-length'};
+ assert.ok(v5Provider(opts));
+ assert.equal(v5Provider({...opts,HHBA_AGENT_RELAY_BASE_URL:'https://elsewhere.example/v1'}),null);
+ assert.equal(v5Provider({...opts,HHBA_AGENT_RELAY_BASE_URL:'http://unsafe.example'}),null);
+ const state=newV5State(id,resume,'督导','济南');
+ state.search_profile={career_summary:'已具备门店和区域运营管理经验',skills:['培训管理']};
+ assert.deepEqual(discoveryPrompt(state).tools,[{type:'web_search'}]);
+ assert.ok(!discoveryPrompt(state).input.includes(resume),'raw resume must not be sent to public web-search stage');
+ assert.equal(reportPrompt(state,normalizeJob(candidate(1))).tool_choice,'none');
+ assert.deepEqual(v5ParseJson({output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}]}),{jobs:[]});
+});
+
+
+test('public URL probe verifies availability only; it never claims a real employer JD',async()=>{
+ const {v5ProbeJobSource}=await import('../functions/_lib/v5-source-check.js');
+ const calls=[];
+ const fetcher=async(u,opts)=>{calls.push([u,opts.method,opts.redirect]);return new Response(null,{status:200});};
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/1',{fetcher}),
+  'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
+ assert.equal(calls.length,1);assert.equal(calls[0][1],'HEAD');assert.equal(calls[0][2],'manual');
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/2',{
+  fetcher:async()=>new Response(null,{status:404})}),'SOURCE_CLOSED');
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/3',{
+  fetcher:async()=>new Response(null,{status:403})}),'SOURCE_NOT_VERIFIED');
+ assert.equal(await v5ProbeJobSource('https://127.0.0.1/private',{fetcher}),'SOURCE_REJECTED');
+ assert.equal(calls.length,1,'private network URL must never be requested');
+});

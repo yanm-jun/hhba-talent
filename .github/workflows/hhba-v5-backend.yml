@@ -1,0 +1,37 @@
+name: HHBA V5 isolated backend
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/functions/_lib/v5-*.js'
+      - 'apps/web/functions/api/match-v5/**'
+      - 'apps/web/d1/*v5*.sql'
+      - 'apps/web/scripts/v5-*.test.mjs'
+      - 'services/match-background/runner-v5.mjs'
+      - 'services/match-background/worker.mjs'
+      - '.github/workflows/hhba-v5-backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/functions/_lib/v5-*.js'
+      - 'apps/web/functions/api/match-v5/**'
+      - 'apps/web/d1/*v5*.sql'
+      - 'apps/web/scripts/v5-*.test.mjs'
+      - 'services/match-background/runner-v5.mjs'
+      - 'services/match-background/worker.mjs'
+      - '.github/workflows/hhba-v5-backend.yml'
+permissions:
+  contents: read
+jobs:
+  backend-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run V5 end-to-end in-memory D1 and encrypted R2 tests
+        run: node --test apps/web/scripts/v5-core.contract.test.mjs apps/web/scripts/v5-executor.test.mjs apps/web/scripts/v5-workflow.test.mjs
+      - name: Compile web application without switching production engine
+        working-directory: apps/web
+        run: npm ci --ignore-scripts && npm run build

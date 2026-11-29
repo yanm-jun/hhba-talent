@@ -1,0 +1,51 @@
+// HHBA V5 durable single-driver Workflow. Only opaque task_id and signed ticket
+// cross the service binding. No CVs, bearer tokens, company records, reports,
+// secrets or model prompts are sent to Workflows or written to its logs.
+const validId=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+const hex64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+export async function callV5Step(fetcher,ticket,taskId){
+ if(!hex64(ticket)||!validId(taskId))return {status:'FAILED',error:'V5_INVALID_CAPABILITY'};
+ let response;
+ try{response=await fetcher('https://hhba.work/api/match-v5/background-step',{
+  method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
+  body:JSON.stringify({task_id:taskId,ticket})});
+ }catch{return {status:'RETRY',error:'V5_TRANSPORT_INTERRUPTED'};}
+ if(response.status>=300&&response.status<400)return {status:'FAILED',error:'V5_TRANSPORT_REDIRECT'};
+ if(!response.ok){
+  if(response.status===401||response.status===403||response.status===404)
+   return {status:'FAILED',error:'V5_CAPABILITY_OR_TASK_INVALID'};
+  return {status:'RETRY',error:'V5_BACKEND_UNAVAILABLE'};
+ }
+ let data;try{data=await response.json();}catch{return {status:'RETRY',error:'V5_INVALID_STEP_RESPONSE'};}
+ const status=data?.status;
+ if(!['CONTINUE','WAIT','RETRY','COMPLETE','CANCELLED','FAILED'].includes(status))
+  return {status:'RETRY',error:'V5_INVALID_STEP_RESPONSE'};
+ return {status,reason:typeof data.reason==='string'?data.reason.slice(0,80):null,
+  retry_after:Number.isInteger(data.retry_after)?Math.min(900,Math.max(5,data.retry_after)):null,
+  qualified_reports:Number.isInteger(data.qualified_reports)?data.qualified_reports:null,
+  next_step_after:Number.isSafeInteger(data.next_step_after)?data.next_step_after:0};
+}
+export async function driveV5Background(step,ticket,taskId,fetcher,{
+ maxSteps=180,rollover=async()=>false}={}){
+ if(!hex64(ticket)||!validId(taskId))return {status:'INVALID_CAPABILITY'};
+ let errors=0;
+ for(let index=0;index<maxSteps;index++){
+  const state=await step.do('v5-single-durable-job-'+index,
+   {retries:{limit:4,delay:'15 seconds',backoff:'exponential'},timeout:'30 minutes'},
+   async()=>callV5Step(fetcher,ticket,taskId));
+  if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.qualified_reports};
+  if(state.status==='CANCELLED'||state.status==='FAILED')return {status:state.status};
+  if(state.status==='CONTINUE')errors=0;
+  else if(state.status==='RETRY')errors=Math.min(8,errors+1);
+  const after=state.next_step_after>0?
+   Math.max(0,Math.ceil((state.next_step_after-Date.now())/1000)):0;
+  const delay=state.status==='CONTINUE'?Math.max(2,after):
+   state.status==='WAIT'?Math.max(15,state.retry_after||30,after):
+   Math.max(45,Math.min(600,(state.retry_after||30)*Math.pow(2,Math.max(0,errors-1))));
+  await step.sleep('v5-durable-idle-'+index,delay+' seconds');
+ }
+ // Workflow runtime steps are finite, but the USER'S research is not:
+ // create a new Workflow instance holding the same signed task capability.
+ const scheduled=await rollover();
+ return {status:scheduled?'ROLLED_OVER':'RECOVERY_REQUIRED'};
+}

@@ -1,0 +1,141 @@
+// HHBA V5 independent persistence: D1 contains only anonymous metadata and
+// a single atomic task lease. All CVs, evidence and reports remain AES-GCM
+// encrypted in a completely separate private R2 namespace.
+import {validId} from './v5-core.js';
+const enc=new TextEncoder(),dec=new TextDecoder(),PREFIX='v5-secure-tasks/';
+export const V5_TTL=23*3600*1000;
+export const v5Error=(code,status=503)=>Object.assign(new Error(code),{code,status});
+function secret(env){
+ const s=env?.HHBA_RESUME_AGENT_CHECKPOINT_SECRET;
+ if(typeof s!=='string'||s.length<32)throw v5Error('V5_STORAGE_SECRET_MISSING');
+ return s;
+}
+export const v5Ready=env=>Boolean(env?.HHBA_PNVS_AUTH_DB?.prepare&&env?.HHBA_PRIVATE_RESUMES?.put&&
+ typeof env?.HHBA_RESUME_AGENT_CHECKPOINT_SECRET==='string'&&env.HHBA_RESUME_AGENT_CHECKPOINT_SECRET.length>=32);
+async function signingKey(env){
+ return crypto.subtle.importKey('raw',enc.encode(secret(env)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+}
+export async function v5Digest(env,label,text){
+ const digest=await crypto.subtle.sign('HMAC',await signingKey(env),enc.encode('hhba-v5:'+label+':'+text));
+ return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+}
+const aesKey=async env=>crypto.subtle.importKey('raw',
+ await crypto.subtle.digest('SHA-256',enc.encode('hhba-v5-isolated:'+secret(env))),{name:'AES-GCM'},false,['encrypt','decrypt']);
+export const v5Owner=(env,phone)=>v5Digest(env,'account-owner',phone);
+export const v5InputDigest=(env,resume,role,city)=>v5Digest(env,'input',JSON.stringify([resume,role,city]));
+const path=id=>PREFIX+id;
+export async function v5ReadState(env,id){
+ if(!validId(id))throw v5Error('V5_BAD_ID',400);
+ const object=await env.HHBA_PRIVATE_RESUMES.get(path(id));
+ if(!object)throw v5Error('V5_STATE_MISSING',410);
+ let state;try{
+  const bytes=new Uint8Array(await object.arrayBuffer());
+  const decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),
+   additionalData:enc.encode('v5:'+id)},await aesKey(env),bytes.subarray(12));
+  state=JSON.parse(dec.decode(decrypted));
+ }catch{throw v5Error('V5_STATE_DECRYPT_FAILED');}
+ if(!state||state.id!==id||state.version!==5)throw v5Error('V5_STATE_INVALID');
+ return state;
+}
+export async function v5WriteState(env,state){
+ if(!validId(state?.id)||state.version!==5)throw v5Error('V5_STATE_INVALID');
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,
+  additionalData:enc.encode('v5:'+state.id)},await aesKey(env),enc.encode(JSON.stringify(state)));
+ const packed=new Uint8Array(iv.length+encrypted.byteLength);
+ packed.set(iv);packed.set(new Uint8Array(encrypted),iv.length);
+ await env.HHBA_PRIVATE_RESUMES.put(path(state.id),packed,{httpMetadata:{contentType:'application/octet-stream'}});
+}
+export async function v5FindActive(env,owner){
+ return env.HHBA_PNVS_AUTH_DB.prepare(
+  "SELECT task_id,state,input_digest,revision,phase FROM hhba_v5_tasks WHERE owner_hash=? AND state='RUNNING' AND expires_at_ms>? ORDER BY created_at_ms DESC LIMIT 1"
+ ).bind(owner,Date.now()).first();
+}
+export async function v5Create(env,owner,inputDigest,state){
+ const now=Date.now();
+ if(!v5Ready(env))throw v5Error('V5_STORAGE_NOT_READY');
+ // A former task whose 23-hour encrypted retention has expired must not
+ // permanently block a fresh user-authorized match in the unique owner index.
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0 WHERE owner_hash=? AND state='RUNNING' AND expires_at_ms<=?"
+ ).bind(owner,now).run();
+ await v5WriteState(env,state);
+ try{
+  await env.HHBA_PNVS_AUTH_DB.prepare(
+   'INSERT INTO hhba_v5_tasks(task_id,owner_hash,state,phase,input_digest,created_at_ms,updated_at_ms,expires_at_ms) VALUES(?,?,?,?,?,?,?,?)'
+  ).bind(state.id,owner,'RUNNING',state.stage,inputDigest,now,now,now+V5_TTL).run();
+ }catch{
+  await env.HHBA_PRIVATE_RESUMES.delete(path(state.id)).catch(()=>{});
+  throw v5Error('V5_ACTIVE_TASK_EXISTS',409);
+ }
+ return {task_id:state.id};
+}
+export async function v5TaskRow(env,id,owner=null){
+ if(!validId(id))throw v5Error('V5_BAD_ID',400);
+ const query=owner?
+  env.HHBA_PNVS_AUTH_DB.prepare('SELECT * FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=?').bind(id,owner):
+  env.HHBA_PNVS_AUTH_DB.prepare('SELECT * FROM hhba_v5_tasks WHERE task_id=?').bind(id);
+ const row=await query.first();
+ if(!row||row.expires_at_ms<=Date.now())throw v5Error('V5_TASK_NOT_FOUND',404);
+ return row;
+}
+export async function v5Acquire(env,id,owner=null,{now=Date.now(),ttl=150000}={}){
+ const row=await v5TaskRow(env,id,owner);
+ if(row.state!=='RUNNING')return null;
+ const lease=crypto.randomUUID();
+ const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET lease_owner=?,lease_until_ms=?,updated_at_ms=? WHERE task_id=? AND state='RUNNING' AND (lease_owner IS NULL OR lease_until_ms<?)"
+ ).bind(lease,now+ttl,now,id,now).run();
+ if(result.meta?.changes!==1)return null;
+ return {lease,revision:row.revision,task_id:id};
+}
+export async function v5RenewLease(env,claim,now=Date.now()){
+ const updated=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET lease_until_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING' AND lease_until_ms>?"
+ ).bind(now+150000,claim.task_id,claim.lease,now).run();
+ return updated.meta?.changes===1;
+}
+export async function v5RecordFailure(env,claim,errorCode){
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET last_error_code=?,failure_streak=failure_streak+1,updated_at_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
+ ).bind(errorCode,Date.now(),claim.task_id,claim.lease).run();
+}
+export async function v5Commit(env,claim,state,{now=Date.now()}={}){
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+  'SELECT lease_owner,lease_until_ms,revision,state FROM hhba_v5_tasks WHERE task_id=?'
+ ).bind(claim.task_id).first();
+ if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
+  row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
+ state.updated_at=now;
+ await v5WriteState(env,state);
+ const finish=state.status==='COMPLETE'?'COMPLETE':'RUNNING';
+ const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,lease_owner=NULL,lease_until_ms=0,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING'"
+ ).bind(finish,state.stage,now,now,claim.task_id,claim.lease,claim.revision).run();
+ if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+}
+export async function v5Release(env,claim){
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET lease_owner=NULL,lease_until_ms=0 WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
+ ).bind(claim.task_id,claim.lease).run();
+}
+// Re-authorization after a normal login. The private resume never leaves
+// encrypted R2; another applicant's session cannot take over a task.
+export async function v5RebindSession(env,id,owner,session){
+ const claim=await v5Acquire(env,id,owner);
+ if(!claim)throw v5Error('V5_TASK_BUSY',409);
+ let committed=false;
+ try{
+  const state=await v5ReadState(env,id);
+  if(state.session_phone!==session.phone)throw v5Error('V5_OWNER_MISMATCH',403);
+  state.session_hash=session.token_hash;
+  await v5Commit(env,claim,state);committed=true;
+ }finally{if(!committed)await v5Release(env,claim).catch(()=>{});}
+}
+export async function v5Cancel(env,id,owner){
+ const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING'"
+ ).bind(Date.now(),id,owner).run();
+ if(result.meta?.changes===1)await env.HHBA_PRIVATE_RESUMES.delete(path(id)).catch(()=>{});
+ return result.meta?.changes===1;
+}
