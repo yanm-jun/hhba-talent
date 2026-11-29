@@ -167,9 +167,18 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
   }
   if(state?.status==='COMPLETE'||state?.status==='STOP'||state?.status==='FAILED')return state;
   if(state?.status==='CONTINUE')continue;
-  // Empty or cooled-down job queues are not terminal. The next discovery
-  // checkpoint can enqueue more rows, so sleep durably and re-check the same
-  // authenticated ticket without any new main research invocation.
+  if(state?.status==='IDLE'&&typeof step.waitForEvent==='function'){
+   // No eligible/leased/pending job exists. Discovery signals wake_<lane>
+   // as soon as it persists more work; do not waste hundreds of 30-second
+   // Workflow steps and then claim a workflow rollover is research progress.
+   // A timeout is only a durability recheck, not a research or model cap.
+   try{await step.waitForEvent('independent-'+lane+'-wake-'+phase,{
+    type:'wake_'+lane,timeout:'5 minutes'
+   });}catch{console.info('HHBA_V4_INDEPENDENT_IDLE_RECHECK',JSON.stringify({lane}));}
+   continue;
+  }
+  // Busy/cooling-down job queues need a timed retry, not an idle event wait.
+  // A renewed lease or retry window can become ready without a queue wake.
   const cooldown=state?.error==='AI_PROVIDER_RATE_LIMITED'?'120 seconds':
    state?.error==='AI_EDGE_RESOURCE_EXHAUSTED'?'90 seconds':
    state?.status==='RETRY'?'45 seconds':'30 seconds';
