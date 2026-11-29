@@ -1,5 +1,6 @@
-// New tasks stop expanding discovery at 20 observed web-search sources OR
-// 20 distinct concrete job candidates, whichever comes first. Existing jobs
+// New tasks stop expanding discovery after 20 distinct concrete job
+// candidates. Search snippets are evidence, not job vacancies, so 20 search
+// results must never be mistaken for 20 deliverable positions. Existing jobs
 // continue through JD verification, evidence scoring, and final report delivery.
 // This is an explicit user-requested stability limit, not a model reasoning cap.
 export const CANDIDATE_TARGET=null,FINAL_TARGET=20,SOURCE_STOP_TARGET=20;
@@ -24,7 +25,7 @@ export function v4TaskTargets(checkpoint=null){
 }
 export function v4SourceStopReached({sourceDriven=false,sourceStopTarget=null,sourceCount=0,candidateCount=0}={}){
  return sourceDriven&&Number.isSafeInteger(sourceStopTarget)&&sourceStopTarget>0&&
-   (sourceCount>=sourceStopTarget||candidateCount>=sourceStopTarget);
+   candidateCount>=sourceStopTarget;
 }
 const str=v=>typeof v==='string'?v.trim():'';
 const norm=v=>str(v).replace(/\s+/g,' ').trim();
