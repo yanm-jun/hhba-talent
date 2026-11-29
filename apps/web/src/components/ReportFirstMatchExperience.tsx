@@ -96,6 +96,9 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
   return [...result.values()];
  },[jobs,officialJobs]);
  const ready=useMemo(()=>all.map(readableReportJob).filter((job):job is MatchedJob=>job!==null),[all]);
+ const firstMaterial=all.find(job=>job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+  safePlainText(job.reference_jd)&&safePlainText(job.reference_jd_basis)&&
+  !readableReportJob(job)&&!job.excluded_board&&!job.excluded_closed);
  useEffect(()=>{
   setArrival(previous=>{
    const found=new Set(ready.map(j=>j.official_url)),kept=previous.filter(url=>found.has(url)),existing=new Set(kept);
@@ -153,6 +156,17 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     <h2>{pending?'首份专属岗位报告，优先生成中':failed?'本次研究暂未完成':'尚未形成可交付报告'}</h2>
     <p>{pending?'AI 正在整理岗位详情、匹配依据与求职建议。报告未完成前，不会用一张空岗位卡代替成果。':failed?'已收到的职业机会仍可在「机会探索」查看。':'可在「机会探索」中查看已收到的岗位线索。'}</p>
     {pending&&<div className="hhba-rf-wait-status"><LoaderCircle className="hhba-rf-spin" size={15}/><span>{progressMessage}</span></div>}
+    {firstMaterial&&<article className="hhba-rf-material-preview" data-hhba-material-ready="true">
+     <div className="hhba-rf-material-head">
+      <span><FileCheck2 size={15} aria-hidden="true"/> 岗位详情已整理</span>
+      <small>AI 参考资料 · 完整匹配报告仍未完成</small>
+     </div>
+     <h3>{safeText(firstMaterial.title_zh)||safeText(firstMaterial.title)||'岗位研究'}</h3>
+     <p className="hhba-rf-material-company">{safeText(firstMaterial.company)} · {safeText(firstMaterial.location)}</p>
+     <Section title="岗位详情">{safeText(firstMaterial.reference_jd)}</Section>
+     <Section title="资料整理依据与未知事项">{safeText(firstMaterial.reference_jd_basis)}</Section>
+     <p className="hhba-rf-material-disclaimer">此处不是完整匹配报告或企业发布的官方任职要求。系统将继续生成匹配分析，不把未确认的信息当成事实。</p>
+    </article>}
    </div>:<>
     <div className="hhba-rf-navigation">
      <span>完整报告 <b>{String(selectedIndex+1).padStart(2,'0')}</b> / {String(order.length).padStart(2,'0')}</span>
