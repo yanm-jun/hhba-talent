@@ -46,4 +46,7 @@ test('V4 stays intact while V5 receives an isolated internal capability route',(
  assert.match(page,/secureEqual\(body\.ticket,expected\)/);
  assert.match(page,/v5Cancel\(env,body\.task_id,owner\)/);
  assert.match(page,/if\(!ENABLED\(env\)\)return fail\('V5_DISABLED',503\)/);
+ assert.match(page,/background_driver_ready:await driverReady\(env\)/);
+ assert.match(page,/if\(!await driverReady\(env\)\)return fail\('V5_BACKGROUND_NOT_READY',503\)/,
+  'a configured binding alone cannot authorize a new costly V5 task');
 });
