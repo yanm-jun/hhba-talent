@@ -80,3 +80,19 @@ test('provider defaults preserve private relay origin and never forward key else
  assert.equal(reportPrompt(state,normalizeJob(candidate(1))).tool_choice,'none');
  assert.deepEqual(v5ParseJson({output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}]}),{jobs:[]});
 });
+
+
+test('public URL probe verifies availability only; it never claims a real employer JD',async()=>{
+ const {v5ProbeJobSource}=await import('../functions/_lib/v5-source-check.js');
+ const calls=[];
+ const fetcher=async(u,opts)=>{calls.push([u,opts.method,opts.redirect]);return new Response(null,{status:200});};
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/1',{fetcher}),
+  'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
+ assert.equal(calls.length,1);assert.equal(calls[0][1],'HEAD');assert.equal(calls[0][2],'manual');
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/2',{
+  fetcher:async()=>new Response(null,{status:404})}),'SOURCE_CLOSED');
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/3',{
+  fetcher:async()=>new Response(null,{status:403})}),'SOURCE_NOT_VERIFIED');
+ assert.equal(await v5ProbeJobSource('https://127.0.0.1/private',{fetcher}),'SOURCE_REJECTED');
+ assert.equal(calls.length,1,'private network URL must never be requested');
+});
