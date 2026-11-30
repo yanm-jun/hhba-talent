@@ -170,7 +170,7 @@ def malformed_report_view(browser,viewport):
     expect(report.get_by_text('数据助理')).to_have_count(0)
     report.get_by_role('tab',name='职业画像').click()
     expect(report.get_by_text('职业转型')).to_be_visible()
-    expect(report.get_by_text('已读取简历信息，正在整理职业背景。')).to_be_visible()
+    expect(report.get_by_text('暂未收到可以展示的工作经历证据。')).to_be_visible()
     assert not errors,errors
     print('HHBA_MALFORMED_REPORT_BROWSER_PASS',json.dumps({'viewport':viewport}))
     page.close()
