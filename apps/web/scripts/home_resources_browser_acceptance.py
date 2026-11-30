@@ -33,8 +33,38 @@ with sync_playwright() as playwright:
         page.locator("[data-winter-close]").click(timeout=15000)
         assert page.locator("[data-hhba-winter-modal]").count()==0, f"{name}: modal obscures visual acceptance"
         heading=page.locator(".hhba-public-hero h1")
-        assert heading.inner_text().strip()=="你的未来，不止于此。", f"{name}: approved hero headline missing"
+        assert heading.inner_text().strip()=="你的未来，不止于此", f"{name}: approved hero headline missing"
         assert "发现真实的职业机会，了解劳动权益" in page.locator(".hhba-home-description").inner_text()
+        # Assert actual computed layout; a CSS string alone can be overridden by
+        # an older homepage stylesheet with identical selector specificity.
+        proportions=page.evaluate("""() => {
+            const headline=document.querySelector('.hhba-public-hero h1');
+            const group=document.querySelector('.hhba-home-entry-grid');
+            const cards=[...group.querySelectorAll('a.hhba-entry-card')];
+            const textRange=document.createRange();
+            textRange.selectNodeContents(headline);
+            const title=textRange.getBoundingClientRect();
+            const box=group.getBoundingClientRect();
+            return {
+                headlineSpacing:getComputedStyle(headline).letterSpacing,
+                headlineWeight:getComputedStyle(headline).fontWeight,
+                titleWidth:title.width,
+                titleMiddle:title.x+title.width/2,
+                groupWidth:box.width,
+                groupMiddle:box.x+box.width/2,
+                cardWidths:cards.map(card=>card.getBoundingClientRect().width),
+                cardX:cards.map(card=>card.getBoundingClientRect().x)
+            };
+        }""")
+        assert abs(proportions["titleMiddle"]-proportions["groupMiddle"])<=4, f"{name}: title/cards are not centered together: {proportions}"
+        assert abs(proportions["cardWidths"][0]-proportions["cardWidths"][1])<=1, f"{name}: cards are not equal width: {proportions}"
+        if name.startswith("desktop"):
+            assert 845<=proportions["groupWidth"]<=855, f"{name}: card group should be approximately 850px: {proportions}"
+            assert proportions["cardX"][1]>proportions["cardX"][0]+proportions["cardWidths"][0], f"{name}: cards should not overlap"
+        else:
+            assert proportions["groupWidth"]<=width, f"{name}: card group overflows screen"
+        assert float(proportions["headlineSpacing"].replace('px',''))>0, f"{name}: headline still has negative tracking"
+
         # Capture first-fold layout at desktop/Windows/mobile sizes for visual QA.
         page.screenshot(path=str(OUT/f"{name}-hero.png"),animations="disabled")
         # Simulate the gutter used by Windows scrollbars during real desktop browsing.

@@ -30,7 +30,7 @@ export function HomePage({user}:{user:User|null}){
    <div className="hhba-public-hero-logo"><BrandMark variant="icon" size="hero"/></div>
    <p className="hhba-public-eyebrow"><span className="hhba-public-brand-cn">汇方职场</span><span>HHBA · HUMAN CAPABILITY NETWORK</span></p>
    <p className="hhba-home-brand-slogan">让机会与人才，找到彼此。</p>
-   <h1>你的未来，不止于此。</h1>
+   <h1>你的未来，不止于此</h1>
    <p className="hhba-home-description">发现真实的职业机会，了解劳动权益，让每一次选择都有更多依据。</p>
    <p className="hhba-home-question">你来到这里，是为了什么？</p>
    <button type="button" className="hhba-letter-revisit" onClick={()=>window.dispatchEvent(new Event('hhba:open-letter'))}><Mail size={16} aria-hidden="true" /> 读一封来自 HHBA 的信</button>
