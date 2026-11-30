@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const main=read('../src/components/ReportFirstMatchExperience.tsx');
+const orb=read('../src/components/ResearchGlassOrb.tsx');
+const views=read('../src/components/LiveResearchViews.tsx');
+const css=read('../src/styles/research-workspace-v2.css');
+
+test('top orb stays outside panels and three tabs are in requested order',()=>{
+ assert.ok(main.includes("useState<View>('profile')"));
+ assert.doesNotMatch(main,/firstDelivered|setView\('reports'\);\s*\}\s*,\[ready\.length\]/);
+ assert.match(main,/<ResearchGlassOrb pending=\{pending\}/);
+ assert.ok(main.indexOf('<ResearchGlassOrb')<main.indexOf('<div className="hhba-rf-tabs"'));
+ assert.ok(main.indexOf("id:'profile',label:'职业画像'")<main.indexOf("id:'explore',label:'机会探索'"));
+ assert.ok(main.indexOf("id:'explore',label:'机会探索'")<main.indexOf("id:'reports',label:'研究报告'"));
+ assert.equal((main.match(/<ResearchGlassOrb /g)||[]).length,1);
+ assert.match(main,/onOpenReport=\{url=>\{setSelectedUrl\(url\);setView\('reports'\)\}\}/);
+});
+
+test('orb is original inline SVG with iridescent ribbons and reduced-motion fallback',()=>{
+ for(const item of ['<svg','clipPath','hhba-rf-glass-ribbons','hhba-rf-glass-aura','aria-hidden="true"'])assert.ok(orb.includes(item),item);
+ assert.match(css,/hhba-rf-glass-light/);
+ assert.match(css,/prefers-reduced-motion:reduce/);
+ assert.match(css,/animation:none!important/);
+ assert.doesNotMatch(orb,/https?:\/\//);
+});
+
+test('profile has evidence-backed editable-free drill-down, not guessed career history',()=>{
+ assert.match(views,/profile\.skills/);
+ assert.match(views,/skill\.evidence/);
+ assert.match(views,/profile\.facts/);
+ assert.match(views,/profile\.target_roles/);
+ assert.match(views,/职业方向.*不代表|研究方向.*不代表/);
+ assert.match(views,/暂未收到可以展示的工作经历证据/);
+});
+
+test('explore uses live backend data and click-to-open stages, company, JD and rounds',()=>{
+ for(const x of ['report?.search_source_count','report?.rounds','jobs:MatchedJob[]','jobs.filter(verifiedJd)','setSelectedCompany','aria-expanded','onOpenReport','reference_jd_basis','jd_research?.facts','jd_research?.unknowns'])assert.ok(views.includes(x),x);
+ for(const x of ['职业方向提取','招聘来源与企业研究','岗位 JD 核验','匹配报告交付','实际检索轮次'])assert.ok(views.includes(x),x);
+ assert.match(views,/累计量不代表已经核验的企业数量/);
+ assert.match(views,/不能将来源摘要当作正式岗位要求/);
+ assert.doesNotMatch(views,/示例企业|虚构任务|模拟进度/);
+});
+
+test('original report flow and job optimizer remain available',()=>{
+ for(const x of ['hhba-rf-report','data-hhba-swipe-report','hhba-rf-navigation','onOptimize(current)','discoveryApplyDestination(current)','reference_jd_kind','hhba-rf-research-receipt'])assert.ok(main.includes(x),x);
+ assert.ok(main.includes("view==='reports'"));
+});
