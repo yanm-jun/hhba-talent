@@ -92,6 +92,7 @@ function renderDailyOperations(report){
 }
 function updateGrowth(){
  renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4MinuteOps();renderV4SearchSpeed();
+ renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
  setMetric('ov-pv',t?.quality==='collected'?t.pv:null);
@@ -371,6 +372,30 @@ byId('mobile-menu').addEventListener('click',()=>{
 });
 byId('mobile-dim').addEventListener('click',closeMenu);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+function renderV5PublicAssets(){
+ const data=growth?.publicJobAssets,ready=data?.enabled===true&&typeof data?.asOf==='string';
+ const fmtCount=value=>ready&&Number.isInteger(value)&&value>=0?fmt.format(value):'—';
+ const set=(id,v)=>{const e=byId(id);if(e)e.textContent=v;};
+ set('v5-asset-official',fmtCount(data?.officialIndexed));
+ set('v5-asset-observed',fmtCount(data?.observed));
+ set('v5-asset-reachable',fmtCount(data?.reachableUnverified));
+ set('v5-asset-reuses',fmtCount(data?.reuseCount));
+ const state=byId('v5-public-assets-state'),root=byId('v5-public-assets-details');
+ if(state)state.textContent=ready?'已连接生产环境公开索引（UTC '+data.asOf+'）。过期线索保留，但新任务必须重新核验来源。':
+  '尚未取得受保护的公共资产汇总数据；未接入不等于资产为零。';
+ if(!root)return;
+ root.replaceChildren();
+ if(!ready)return;
+ for(const [label,value] of [
+  ['V5 待核实岗位来源',data.unverified],
+  ['历史失效链接',data.closed],
+  ['近 24 小时新增或更新的 V5 线索',data.observedLast24h],
+  ['近 24 小时更新的官方来源索引',data.officialLast24h]
+ ]){
+  const item=document.createElement('div'),name=document.createElement('span'),count=document.createElement('strong');
+  name.textContent=label;count.textContent=fmtCount(value);item.append(name,count);root.append(item);
+ }
+}
 function renderV4Operations(){
  const s=growth?.v4Operations,valid=s?.quality==='collected'&&s.summary;
  const set=(id,v)=>{const e=byId(id);if(e)e.textContent=v;};

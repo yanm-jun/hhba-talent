@@ -421,3 +421,62 @@ test('refill dispatches a third report before a slow sibling completes',async()=
  assert.equal(result.qualified_reports,3);
  sqlite.close();
 });
+
+test('V5 discovery survives into public catalog and is reused by a new private matching task',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env),provider=fakeProvider();
+ sqlite.exec(readFileSync(new URL('../d1/20261201_v5_public_source_hints.sql',import.meta.url),'utf8'));
+ sqlite.exec(readFileSync(new URL('../d1/0090_v4_public_job_assets.sql',import.meta.url),'utf8'));
+ env.HHBA_JOB_JD_DB=env.HHBA_PNVS_AUTH_DB;
+ env.HHBA_V5_PUBLIC_ASSETS_ENABLED='1';
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const first=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(first.candidates_found,1);
+ const stored=sqlite.prepare('SELECT * FROM hhba_v5_public_source_hints').all();
+ assert.equal(stored.length,1,'first search writes one deduplicated public source hint');
+ assert.equal(stored[0].source_status,'UNVERIFIED');
+ assert.equal(JSON.stringify(stored).includes(resume),false,'CV is not in shared catalog');
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher,
+  probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(sqlite.prepare('SELECT source_status FROM hhba_v5_public_source_hints').get().source_status,
+  'REACHABLE_UNVERIFIED_JD');
+ await v5Cancel(env,id,owner);
+ const secondId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ await begin(env,secondId);
+ await v5Execute(env,secondId,{owner,fetcher:provider.fetcher});
+ const reused=await v5Execute(env,secondId,{owner,fetcher:provider.fetcher});
+ const second=await v5ReadState(env,secondId);
+ assert.equal(reused.status,'CONTINUE');
+ assert.equal(second.public_assets_reused,1,'second task reuses independent public metadata');
+ assert.equal(second.candidates[0].evidence_origin,'PUBLIC_SOURCE_HINT');
+ assert.equal(second.candidates[0].source_status,'SOURCE_NOT_VERIFIED','the second task performs a new live source check');
+ assert.ok(second.candidates[0].source_checked_at,'cached source was probed again');
+ assert.ok(sqlite.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints').get().reuse_count>=1);
+ sqlite.close();
+});
+
+test('a rich cached library speeds reports without replacing fresh AI job discovery',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.exec(readFileSync(new URL('../d1/20261201_v5_public_source_hints.sql',import.meta.url),'utf8'));
+ env.HHBA_JOB_JD_DB=env.HHBA_PNVS_AUTH_DB;
+ env.HHBA_V5_PUBLIC_ASSETS_ENABLED='1';
+ const {v5SaveDiscoveredPublicHints}=await import('../functions/_lib/v5-public-assets.js');
+ const cached=Array.from({length:28},(_,i)=>({company:'测试缓存企业'+i,
+  title:'区域督导',location:'济南',
+  source_url:'https://careers.example.cn/jobs/cached-'+i}));
+ assert.equal(await v5SaveDiscoveredPublicHints(env,cached),28);
+ const provider=fakeProvider();
+ let freshSearches=0;
+ const fetcher=async(url,opts)=>{
+  if(JSON.parse(opts.body)?.tools?.length)freshSearches++;
+  return provider.fetcher(url,opts);
+ };
+ await v5Execute(env,id,{owner,fetcher});
+ const outcome=await v5Execute(env,id,{owner,fetcher,
+  probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(freshSearches,1,'cached candidates do not suppress independent AI search');
+ assert.ok(outcome.qualified_reports>=1,'cached public hints deliver reports in parallel');
+ const state=await v5ReadState(env,id);
+ assert.equal(state.public_assets_reused,28);
+ assert.equal(state.search_rounds,1,'fresh search round is counted separately from cached reuse');
+ sqlite.close();
+});

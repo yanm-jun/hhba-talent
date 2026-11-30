@@ -27,6 +27,7 @@ export function v5EventText(event){
  switch(event?.kind){
   case 'PROFILE_READY':return '职业经历分析已完成';
   case 'CANDIDATES_FOUND':return event.added>0?'新发现 '+event.added+' 条岗位线索':'岗位线索已更新';
+  case 'PUBLIC_HINTS_REUSED':
   case 'OFFICIAL_HINTS_REUSED':return event.added>0?'复用了 '+event.added+' 条公开岗位线索':'已复用公开岗位线索';
   case 'REPORT_READY':return '新增一份完整岗位报告';
   case 'EVIDENCE_RETRY':return '正在补充核对匹配依据';
