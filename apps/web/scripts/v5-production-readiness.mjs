@@ -10,6 +10,10 @@ async function get(route){
 }
 const assert=(ok,reason)=>{if(!ok)throw Error('V5_LIVE_READINESS_'+reason);};
 const status=await get('/api/match-v5/status');
+console.log('HHBA_V5_LIVE_SAFE_DIAGNOSTIC='+JSON.stringify({
+ http_status:status.status,engine:status.json?.engine||null,
+ enabled:status.json?.enabled===true,readiness:status.json?.readiness||null
+}));
 assert(status.status===200&&status.json?.engine==='HHBA_V5','STATUS_API');
 assert(status.json?.enabled===true,'NOT_ENABLED');
 const ready=status.json?.readiness||{};
