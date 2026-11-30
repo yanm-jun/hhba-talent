@@ -35,7 +35,7 @@ test('approved reference orb ships vivid breathing without surrounding rainbow l
  assert.match(renderer,/IntersectionObserver/);
  assert.match(css,/hhba-match-modal\.hhba-report-first-dialog/);
  assert.match(css,/hhba-siri-dialog-edge/);
- assert.match(main,/researchTaskId=\{researchTaskId/);
+ assert.match(main,/taskId=\{researchTaskId/);
  assert.match(main,/hhbaLogoUrl/);
 });
 
