@@ -53,8 +53,12 @@ test('brand and Word paper are not replaced with an image recreation',()=>{
 test('home headline and compact hero keep both original entry journeys',()=>{
  const home=text('src/pages/HomePage.tsx');
  const css=text('src/styles/consumer-home.css');
- assert.match(home,/<h1>你的未来，不止于此。<\/h1>/);
+ assert.match(home,/<h1>你的未来，不止于此<\/h1>/);
  assert.doesNotMatch(home,/一份工作，值得认真选择。/);
+ assert.doesNotMatch(home,/<h1>你的未来，不止于此。<\/h1>/);
+ assert.match(css,/width:min\(100%,850px\);max-width:850px/);
+ assert.match(css,/letter-spacing:\.03em/);
+ assert.match(css,/font-weight:670/);
  for(const journey of ['title="求职与机会"','title="劳动权益"','<HomeOpenLetter','<UnifiedJobMarket']){
   assert.ok(home.includes(journey),journey);
  }
