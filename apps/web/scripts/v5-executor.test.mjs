@@ -453,3 +453,30 @@ test('V5 discovery survives into public catalog and is reused by a new private m
  assert.ok(sqlite.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints').get().reuse_count>=1);
  sqlite.close();
 });
+
+test('a rich cached library speeds reports without replacing fresh AI job discovery',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.exec(readFileSync(new URL('../d1/20261201_v5_public_source_hints.sql',import.meta.url),'utf8'));
+ env.HHBA_JOB_JD_DB=env.HHBA_PNVS_AUTH_DB;
+ env.HHBA_V5_PUBLIC_ASSETS_ENABLED='1';
+ const {v5SaveDiscoveredPublicHints}=await import('../functions/_lib/v5-public-assets.js');
+ const cached=Array.from({length:28},(_,i)=>({company:'测试缓存企业'+i,
+  title:'区域督导',location:'济南',
+  source_url:'https://careers.example.cn/jobs/cached-'+i}));
+ assert.equal(await v5SaveDiscoveredPublicHints(env,cached),28);
+ const provider=fakeProvider();
+ let freshSearches=0;
+ const fetcher=async(url,opts)=>{
+  if(JSON.parse(opts.body)?.tools?.length)freshSearches++;
+  return provider.fetcher(url,opts);
+ };
+ await v5Execute(env,id,{owner,fetcher});
+ const outcome=await v5Execute(env,id,{owner,fetcher,
+  probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(freshSearches,1,'cached candidates do not suppress independent AI search');
+ assert.ok(outcome.qualified_reports>=1,'cached public hints deliver reports in parallel');
+ const state=await v5ReadState(env,id);
+ assert.equal(state.public_assets_reused,28);
+ assert.equal(state.search_rounds,1,'fresh search round is counted separately from cached reuse');
+ sqlite.close();
+});
