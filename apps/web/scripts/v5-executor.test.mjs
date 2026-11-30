@@ -7,12 +7,14 @@ import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release
  v5Cancel,v5Delete,v5FindHistory,v5Commit,v5WriteState,v5Ready} from '../functions/_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
+const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
+
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const sessionHash='b'.repeat(64),phone='13100000000';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
- sqlite.exec(sql);
+ sqlite.exec(sql);sqlite.exec(archiveSql);
  sqlite.exec('CREATE TABLE hhba_auth_sessions(token_hash TEXT PRIMARY KEY,phone TEXT,revoked INTEGER NOT NULL DEFAULT 0,expires_at TEXT)');
  sqlite.prepare('INSERT INTO hhba_auth_sessions VALUES(?,?,?,?)').run(sessionHash,phone,0,new Date(Date.now()+3600000).toISOString());
  const blobs=new Map();
@@ -351,5 +353,35 @@ test('V5 can discover a new candidate while two prior reports are still running'
  assert.equal(final.status,'CONTINUE');
  assert.equal(final.qualified_reports,2);
  assert.equal((await v5Progress(env,id,owner)).candidates_found,3);
+ sqlite.close();
+});
+
+test('consented V5 report archive survives temporary task deletion and is encrypted with owner access',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const {v5ArchiveCreate,v5ArchiveGet,v5ArchiveList,v5ArchiveDelete}=
+  await import('../functions/_lib/v5-archive.js');
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(await v5Cancel(env,id,owner),true);
+ await assert.rejects(()=>v5ArchiveCreate(env,id,owner),e=>e.code==='V5_ARCHIVE_CONSENT_REQUIRED');
+ const saved=await v5ArchiveCreate(env,id,owner,{consent:true});
+ assert.equal(saved.archived,true);
+ assert.equal(saved.report_count,1);
+ const again=await v5ArchiveCreate(env,id,owner,{consent:true});
+ assert.equal(again.already_saved,true);
+ assert.equal((await v5ArchiveList(env,owner)).length,1);
+ const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives WHERE task_id=?').get(id);
+ assert.ok(row.snapshot_key.startsWith('v5-report-archives/'));
+ assert.equal(new TextDecoder().decode(blobs.get(row.snapshot_key)).includes(resume),false);
+ const other=await v5Owner(env,'13999999999');
+ await assert.rejects(()=>v5ArchiveGet(env,id,other),e=>e.code==='V5_ARCHIVE_NOT_FOUND');
+ await v5Delete(env,id,owner);
+ const archived=await v5ArchiveGet(env,id,owner);
+ assert.equal(archived.reports.length,1,'archive readable even after short-lived task was deleted');
+ assert.equal(await v5ArchiveDelete(env,id,owner),true);
+ assert.equal(blobs.has(row.snapshot_key),false);
+ assert.deepEqual(await v5ArchiveList(env,owner),[]);
  sqlite.close();
 });
