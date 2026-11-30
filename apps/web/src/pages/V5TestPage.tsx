@@ -454,7 +454,7 @@ export function V5TestPage({user}:{user:User|null}){
        <p className="v5-task-sub">{task?.status==='COMPLETE'?'岗位匹配研究已完成，报告可以逐份查看。':
         task?.status==='ARCHIVED'?'这里是你已长期保存的岗位研究报告。':
         task?.status==='CANCELLED'?'研究已停止，已经完成的报告仍可查看。':
-        '正在依据你的真实简历研究岗位。离开页面不会停止后台任务。'}</p>
+        '正在依据你的真实简历研究岗位。后台持续执行，离开页面不会停止研究。'}</p>
       </div>
       {isActive?<button className="v5-secondary v5-classic-research-stop" type="button" disabled={busy}
        onClick={()=>{void cancel();}}><XCircle size={15}/> 停止并保留报告</button>:
