@@ -99,3 +99,23 @@ test('V5 historical style restoration must not rewrite backend contracts or remo
  assert.match(page,/currentTaskIdRef.current!==id/);
  assert.match(page,/v5SelectedIndex\(reports,selectedReportId\)/);
 });
+
+test('V5 active research restores the Nov 24 quiet progress panel and accurate stage reporting',()=>{
+ assert.match(page,/v5-classic-research-heading/);
+ assert.match(page,/v5-classic-research-steps/);
+ assert.match(page,/v5-classic-research-now/);
+ assert.match(page,/v5-classic-research-output/);
+ assert.match(page,/v5-classic-research-footer/);
+ assert.match(page,/milestones\.map/);
+ assert.match(page,/v5EventText\(task\.last_event\)/);
+ assert.match(page,/aria-valuenow=\{task\?count:undefined\}/);
+ assert.match(page,/width:completion\+'%'/);
+ assert.match(page,/已发现岗位 <strong>\{task\?\.candidates_found\|\|0\}/);
+ assert.match(page,/onClick=\{\(\)=>\{void cancel\(\);\}\}/);
+ assert.match(page,/onClick=\{\(\)=>\{void remove\(\);\}\}/);
+ assert.doesNotMatch(page,/className="v5-progress-head"/);
+ assert.match(restoredCss,/v5-classic-research-steps/);
+ assert.match(restoredCss,/v5-classic-research-now/);
+ assert.match(restoredCss,/#eef5ff/);
+ assert.match(restoredCss,/@media\(max-width:600px\)/);
+});
