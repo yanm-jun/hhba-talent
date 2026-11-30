@@ -117,3 +117,9 @@ Response contains `task_id`, target `20`, and `background_scheduled`. Read-only 
 - The current V5 encrypted-task access retention remains **23 hours from creation**. Permanent archival requires a separate privacy, consent, lifecycle and export implementation; do not market this as indefinite storage.
 - Failed Workflow rollover now remains watchdog-recoverable, including old RECOVERY_REQUIRED terminal outputs. The old V4 path is preserved.
 - Pages source deployment does **not** automatically deploy the private match-background Worker. Upload all four module files with D1/Workflow bindings intact; then confirm active versions and run consented end-to-end real-user acceptance before declaring the migration complete.
+
+## Additional opt-in capabilities
+
+- `HHBA_V5_STREAM_ENABLED=1` enables native Responses SSE parsing, accepting only a terminal `response.completed` result as a qualified model response. The default non-streaming JSON mode is retained for provider/relay compatibility. Do not switch the production relay without a live SSE integration test.
+- `HHBA_V5_PUBLIC_ASSETS_ENABLED=1` reads only OFFICIAL public job hints checked within 24 hours from the existing `HHBA_JOB_JD_DB` asset index. It never imports applicant-level reports or resume data. The candidate source still passes the current V5 URL probe; cached hints are not official current JD confirmation. If the index is missing or empty, independent model research continues.
+- Public hint count is distinct from AI research round count. Cache reuse does not create an artificial search total, and never imposes a cap on subsequent AI research.
