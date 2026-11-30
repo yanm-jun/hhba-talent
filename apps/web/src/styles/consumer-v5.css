@@ -63,7 +63,11 @@
  border:1px solid #e9eaf0;border-radius:13px;background:#fafafa;color:#777d87;
 }
 .v5-page .v5-classic-research-step.is-done{background:#f9fbfa;color:#37765f}
-/* Keep the restored Nov 24 active-step highlight unchanged for visual continuity. */
+.v5-page .v5-classic-research-step.is-active{
+ /* The active step can also carry .is-done during stage transitions. */
+ background:#eef5ff;border-color:#a9cffd;color:#114f9e;
+}
+
 .v5-page .v5-classic-research-now{
  border-color:#e5eaf3;border-radius:17px;background:#f7f9fc;
 }
