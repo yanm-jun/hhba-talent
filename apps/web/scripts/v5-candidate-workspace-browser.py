@@ -72,10 +72,13 @@ with sync_playwright() as p:
                             ("mobile",{"width":390,"height":844})]:
         context=browser.new_context(viewport=viewport,device_scale_factor=1,is_mobile=(device=="mobile"),has_touch=(device=="mobile"))
         page=context.new_page()
-        page.add_init_script(f"""() => {{
+        page.add_init_script(f"""
           window.localStorage.setItem('hhba_real_auth_token','synthetic-only-test-token');
-          window.sessionStorage.setItem('hhba:v5-test-task-id','{TASK}');
-        }}""")
+          if(!window.sessionStorage.getItem('hhba:synthetic-test-seeded')){{
+            window.sessionStorage.setItem('hhba:v5-test-task-id','{TASK}');
+            window.sessionStorage.setItem('hhba:synthetic-test-seeded','1');
+          }}
+        """)
         def mocked(route):
             path=route.request.url.split(BASE)[-1]
             if "/api/match-v5/events" in path:
