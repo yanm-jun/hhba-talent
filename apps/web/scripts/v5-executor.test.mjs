@@ -448,7 +448,8 @@ test('V5 discovery survives into public catalog and is reused by a new private m
  assert.equal(reused.status,'CONTINUE');
  assert.equal(second.public_assets_reused,1,'second task reuses independent public metadata');
  assert.equal(second.candidates[0].evidence_origin,'PUBLIC_SOURCE_HINT');
- assert.equal(second.candidates[0].source_status,'NOT_VERIFIED','cached results require re-probe');
+ assert.equal(second.candidates[0].source_status,'SOURCE_NOT_VERIFIED','the second task performs a new live source check');
+ assert.ok(second.candidates[0].source_checked_at,'cached source was probed again');
  assert.ok(sqlite.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints').get().reuse_count>=1);
  sqlite.close();
 });
