@@ -1,0 +1,82 @@
+// User-controlled, long-term encrypted V5 report archive. Separate from
+// 23-hour ephemeral task checkpoints. Never stores full resume text and
+// never archives automatically without a separate explicit user request.
+import {v5Error,v5ReadState,v5TaskRow} from './v5-store.js';
+import {validId} from './v5-core.js';
+const enc=new TextEncoder(),dec=new TextDecoder();
+const PREFIX='v5-report-archives/';
+const db=env=>env.HHBA_PNVS_AUTH_DB;
+async function archiveKey(env){
+ const raw=env?.HHBA_V5_STORAGE_SECRET;
+ if(typeof raw!=='string'||raw.length<32)throw v5Error('V5_STORAGE_SECRET_MISSING');
+ const digest=await crypto.subtle.digest('SHA-256',enc.encode('hhba-v5-report-archive-key:'+raw));
+ return crypto.subtle.importKey('raw',digest,{name:'AES-GCM'},false,['encrypt','decrypt']);
+}
+async function find(env,id,owner){
+ if(!validId(id))throw v5Error('V5_BAD_ID',400);
+ return db(env).prepare(
+  'SELECT task_id,snapshot_key,report_count,archived_at_ms FROM hhba_v5_report_archives WHERE task_id=? AND owner_hash=?'
+ ).bind(id,owner).first();
+}
+export async function v5ArchiveList(env,owner){
+ const q=await db(env).prepare(
+  'SELECT task_id,report_count,archived_at_ms FROM hhba_v5_report_archives WHERE owner_hash=? ORDER BY archived_at_ms DESC LIMIT 100'
+ ).bind(owner).all();
+ return q.results||[];
+}
+export async function v5ArchiveGet(env,id,owner){
+ const row=await find(env,id,owner);
+ if(!row)throw v5Error('V5_ARCHIVE_NOT_FOUND',404);
+ const object=await env.HHBA_PRIVATE_RESUMES.get(row.snapshot_key);
+ if(!object)throw v5Error('V5_ARCHIVE_MISSING',410);
+ let archive;
+ try{
+  const packed=new Uint8Array(await object.arrayBuffer());
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12),
+   additionalData:enc.encode('v5-archive:'+id)},await archiveKey(env),packed.slice(12));
+  archive=JSON.parse(dec.decode(plain));
+ }catch{throw v5Error('V5_ARCHIVE_DECRYPT_FAILED');}
+ if(archive?.task_id!==id||!Array.isArray(archive?.reports))throw v5Error('V5_ARCHIVE_INVALID');
+ return {task_id:id,reports:archive.reports,archived_at_ms:row.archived_at_ms};
+}
+export async function v5ArchiveCreate(env,id,owner,{consent=false,now=Date.now()}={}){
+ if(!consent)throw v5Error('V5_ARCHIVE_CONSENT_REQUIRED',403);
+ const existing=await find(env,id,owner);
+ if(existing)return {archived:true,already_saved:true,report_count:existing.report_count};
+ const row=await v5TaskRow(env,id,owner);
+ if(!['COMPLETE','CANCELLED'].includes(row.state))throw v5Error('V5_ARCHIVE_STOP_FIRST',409);
+ const state=await v5ReadState(env,id);
+ if(!Array.isArray(state.reports)||!state.reports.length)throw v5Error('V5_ARCHIVE_EMPTY',400);
+ // Only user-facing reports, no complete resume, authentication or model prompts.
+ const archived={version:1,task_id:id,reports:state.reports,archived_at_ms:now};
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,
+  additionalData:enc.encode('v5-archive:'+id)},await archiveKey(env),enc.encode(JSON.stringify(archived)));
+ const packed=new Uint8Array(iv.length+ciphertext.byteLength);
+ packed.set(iv);packed.set(new Uint8Array(ciphertext),iv.length);
+ const key=PREFIX+id+'/'+crypto.randomUUID();
+ await env.HHBA_PRIVATE_RESUMES.put(key,packed,{httpMetadata:{contentType:'application/octet-stream'}});
+ try{
+  const written=await db(env).prepare(
+   'INSERT OR IGNORE INTO hhba_v5_report_archives(task_id,owner_hash,snapshot_key,report_count,archived_at_ms) VALUES(?,?,?,?,?)'
+  ).bind(id,owner,key,state.reports.length,now).run();
+  if(written.meta?.changes===1)return {archived:true,already_saved:false,report_count:state.reports.length};
+ }catch(e){
+  await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
+  throw e;
+ }
+ await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
+ const winner=await find(env,id,owner);
+ if(!winner)throw v5Error('V5_ARCHIVE_WRITE_FAILED');
+ return {archived:true,already_saved:true,report_count:winner.report_count};
+}
+export async function v5ArchiveDelete(env,id,owner){
+ const row=await find(env,id,owner);
+ if(!row)return false;
+ await env.HHBA_PRIVATE_RESUMES.delete(row.snapshot_key);
+ const removed=await db(env).prepare(
+  'DELETE FROM hhba_v5_report_archives WHERE task_id=? AND owner_hash=? AND snapshot_key=?'
+ ).bind(id,owner,row.snapshot_key).run();
+ if(removed.meta?.changes!==1)throw v5Error('V5_ARCHIVE_DELETE_FAILED');
+ return true;
+}
