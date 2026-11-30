@@ -1,5 +1,5 @@
 import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
-import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
+import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
@@ -10,6 +10,7 @@ const TargetedResumeOptimization=lazy(()=>import('../components/TargetedResumeOp
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
 import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
 import '../styles/v5-candidate-workspace.css';
+import '../styles/v5-legacy-20261124.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -49,7 +50,7 @@ async function api<T>(route:string,method:'GET'|'POST'='GET',payload?:unknown):P
  return data;
 }
 export function V5TestPage({user}:{user:User|null}){
- const [ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
+ const [dragging,setDragging]=useState(false),[ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
@@ -262,8 +263,7 @@ export function V5TestPage({user}:{user:User|null}){
   }catch(e){setError(e instanceof Error?e.message:'读取已保存简历失败');}
   finally{setBusy(false);}
  };
- const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
-  const file=e.target.files?.[0];if(!file)return;
+ const loadFile=async(file:File)=>{
   setBusy(true);setError('');
   try{
    if(!/\.(pdf|docx)$/i.test(file.name))throw Error('请选择 PDF 或 DOCX 简历。');
@@ -271,6 +271,10 @@ export function V5TestPage({user}:{user:User|null}){
    setResume(redactResumeTextLocally(text));setFileName(file.name);setSelectedResumeId(null);
   }catch(x){setError(x instanceof Error?x.message:'文件解析失败，可以直接粘贴简历文字');}
   finally{setBusy(false);}
+ };
+ const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
+  const file=e.target.files?.[0];e.target.value='';
+  if(file)await loadFile(file);
  };
  const start=async()=>{
   if(!loggedIn||!testsReady)return;
@@ -338,12 +342,14 @@ export function V5TestPage({user}:{user:User|null}){
  return <Shell user={user}>
   <main className="v5-page">
    <nav className="v5-topline" aria-label="页面导航">
-    <a className="v5-back" href="/candidate/match"><ArrowLeft size={15}/> 返回匹配主页</a>
-    <span className="v5-edition">HHBA · V5 体验版</span>
+    <a className="v5-back" href="/candidate/account"><ArrowLeft size={15}/> 工作台</a>
+    <span className="v5-crumb-separator">/</span>
+    <strong>简历智能匹配</strong>
    </nav>
    <header className={'v5-hero'+(taskId?' v5-hero-compact':'')}>
-    <h1>{taskId?'我的岗位研究工作台':'找到适合你的下一份工作。'}</h1>
-    {!taskId?<p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>:null}
+    <div className="v5-hero-kicker"><BriefcaseBusiness size={16}/> 汇方职场 · HHBA · AI JOB MATCH</div>
+    <h1>{taskId?'我的岗位研究工作台':'上传简历，寻找合适岗位。'}</h1>
+    {!taskId?<p>HHBA 将结合你的简历与公开岗位，为你生成个性化推荐。</p>:null}
    </header>
    {!loggedIn?<section className="v5-panel v5-upload-panel">
     <h2 className="v5-field-heading">先登录求职者账号</h2>
@@ -351,37 +357,63 @@ export function V5TestPage({user}:{user:User|null}){
     <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
    </section>:<div className="v5-workspace">
     {!testsReady?<section className="v5-service-banner" role="status">
-     <span>{readinessChecking?'正在检查岗位研究服务…':'岗位研究服务暂不可启动新任务，已保存的报告仍可查看。'}</span>
-     {readinessError&&!readinessChecking?<span className="v5-service-detail">{readinessError}</span>:null}
-     <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
-      <RefreshCw size={14}/> 重新检查服务
-     </button>
+     <LockKeyhole size={19} aria-hidden="true"/>
+     <div className="v5-service-body">
+      <strong>{readinessChecking?'正在检查岗位智能匹配服务…':'岗位智能匹配服务暂未就绪。'}</strong>
+      <p>新匹配暂时无法开始；已保存的报告和个人简历仍可查看，不会因此被清空。</p>
+      {readinessError&&!readinessChecking?<p className="v5-service-detail">{readinessError}</p>:null}
+      <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
+       <RefreshCw size={14}/> 重新检测服务状态
+      </button>
+     </div>
     </section>:null}
     {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
-      <h2 className="v5-field-heading">准备你的简历</h2>
-      <p className="v5-field-help">选择已保存的简历，或上传一份新的 PDF / DOCX 文件。AI 只在你授权后开始研究。</p>
-      <label className="v5-dropzone">
-       <UploadCloud size={26} color="#416c8e"/>
-       <strong>{fileName||'选择一份 PDF / DOCX 简历'}</strong>
-       <small>{resume?'简历文字已在本地读取，可开始匹配':'支持 PDF 和 Word，点击选择文件'}</small>
+      <header className="v5-upload-heading">
+       <h2 className="v5-field-heading"><FileUp size={20}/> 1. 上传简历</h2>
+       <p className="v5-field-help">支持 Word（DOCX）和 PDF 文件。</p>
+      </header>
+      {savedResumes.length>0?<details className="v5-saved-resume">
+       <summary className="v5-saved-summary">
+        <FileText size={18} aria-hidden="true"/>
+        <span><strong>从「我的简历」中选择</strong>
+         <small>{selectedResumeId&&savedResumes.some(item=>item.id===selectedResumeId)
+          ?'已选择：'+savedResumes.find(item=>item.id===selectedResumeId)!.name
+          :'已保存 '+savedResumes.length+' 份简历 · 点击展开'}</small>
+        </span>
+        <ChevronDown size={18} className="v5-saved-chevron" aria-hidden="true"/>
+       </summary>
+       <div className="v5-saved-list">
+        {savedResumes.map(item=><button className={'v5-saved-item'+(selectedResumeId===item.id?' is-selected':'')}
+         type="button" key={item.id} disabled={busy} onClick={()=>{void chooseSavedResume(item);}}>
+         <FileText size={15} aria-hidden="true"/>{item.name}
+        </button>)}
+       </div>
+      </details>:null}
+      <label className={'v5-dropzone'+(dragging?' is-dragging':'')}
+       onDragOver={event=>{event.preventDefault();if(!busy)setDragging(true);}}
+       onDragLeave={event=>{event.preventDefault();setDragging(false);}}
+       onDrop={event=>{
+        event.preventDefault();setDragging(false);
+        if(!busy&&event.dataTransfer.files?.[0])void loadFile(event.dataTransfer.files[0]);
+       }}>
+       <FileText size={26} aria-hidden="true"/>
+       <strong>{fileName||'点击选择文件，或将简历拖到这里'}</strong>
+       <small>{resume?'已读取简历文字 · 可核对后开始':'PDF 或 DOCX'}</small>
        <input className="v5-hidden-input" type="file" accept=".pdf,.docx" disabled={busy}
         onChange={e=>{void selectFile(e);}}/>
       </label>
-      {savedResumes.length>0?<div className="v5-saved-resume">
-       <span className="v5-small-title">从「我的简历」直接使用</span>
-       <div className="v5-saved-list">
-        {savedResumes.map(item=><button className={'v5-saved-item'+(selectedResumeId===item.id?' is-selected':'')}
-         type="button" key={item.id} disabled={busy} onClick={()=>{void chooseSavedResume(item);}}>{item.name}</button>)}
-       </div>
-      </div>:null}
       <details className="v5-secondary-details">
        <summary>{resume?'核对本次识别到的简历内容（'+resume.length+' 字，可修改）':'没有文件？也可以粘贴简历文字'}</summary>
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
         onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
       </details>
+      <header className="v5-section-title">
+       <h2>2. 选择工作方向</h2>
+       <p>可选填目标方向；不填写时，AI 会根据简历为你研究岗位。</p>
+      </header>
       <div className="v5-field-grid">
        <label className="v5-field">意向岗位（可选）
         <input value={role} onChange={e=>setRole(e.target.value)} placeholder="如：区域督导"/>
@@ -390,22 +422,28 @@ export function V5TestPage({user}:{user:User|null}){
         <input value={city} onChange={e=>setCity(e.target.value)} placeholder="如：济南 / 全国"/>
        </label>
       </div>
+      <header className="v5-section-title">
+       <h2>3. 确认 AI 分析与隐私</h2>
+      </header>
       <label className="v5-consent">
        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
        <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
       </label>
       <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40}
        onClick={()=>{void start();}}>
-       {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始岗位研究'} <ArrowRight size={17}/>
+       {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始智能匹配'} <ArrowRight size={17}/>
       </button>
      </section>
-     <aside className="v5-panel v5-aside" aria-label="服务说明">
-      <h2>你的研究流程</h2>
-      <div className="v5-aside-item"><span className="v5-aside-index">01</span><span>理解真实工作经历与求职方向</span></div>
-      <div className="v5-aside-item"><span className="v5-aside-index">02</span><span>联网寻找岗位来源，排除商业招聘平台</span></div>
-      <div className="v5-aside-item"><span className="v5-aside-index">03</span><span>依据简历证据生成参考匹配报告</span></div>
-      <div className="v5-aside-item"><span className="v5-aside-index">04</span><span>完成一份就保存一份，可按岗位优化原 Word</span></div>
-      <p className="v5-note">找不到企业完整 JD 时，提供明确标注的 AI 参考 JD，而不是假称已核实的招聘条件。</p>
+     <aside className="v5-aside" aria-label="服务说明">
+      <div className="v5-panel v5-aside-card">
+       <h2>只需三步</h2>
+       <ol className="v5-legacy-steps">
+        <li>上传简历</li>
+        <li>智能匹配为你寻找岗位</li>
+        <li>查看岗位链接和匹配依据</li>
+       </ol>
+      </div>
+      <p className="v5-aside-footnote">AI 参考岗位要求均会注明，实际招聘条件请以来源网页为准。</p>
      </aside>
     </div>:<section className="v5-panel v5-task-summary" aria-label="当前研究进度">
      <div className="v5-task-top">
