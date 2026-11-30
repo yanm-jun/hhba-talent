@@ -524,3 +524,19 @@
  .v5-classic-research-spinner{animation:none}
  .v5-classic-research-rail>span{transition:none}
 }
+
+
+/* Phase 1: refined Apple-inspired surfaces, preserving classic workspace geometry. */
+.v5-page{--v5-ink:#1d1d1f;--v5-muted:#626269;--v5-line:#e5e5e9;--v5-soft:#f5f5f7;color:var(--v5-ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.v5-page .v5-hero h1{color:var(--v5-ink);font-weight:680;letter-spacing:-.035em;line-height:1.22}
+.v5-page :is(.v5-panel,.v5-aside,.v5-aside-card,.v5-report,.v5-classic-research){border-color:var(--v5-line);border-radius:20px;box-shadow:0 4px 20px rgba(0,0,0,.035)}
+.v5-page :is(.v5-field-help,.v5-task-sub,.v5-aside-footnote){color:var(--v5-muted);line-height:1.7}
+.v5-page :is(.v5-dropzone,.v5-saved-resume,.v5-classic-research-now){background:var(--v5-soft);border-color:#dedee3;border-radius:16px}
+.v5-page :is(.v5-primary,.v5-secondary){border-radius:999px;transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.v5-page .v5-primary:not(:disabled){background:#1d1d1f;color:white;border-color:#1d1d1f}
+.v5-page .v5-primary:hover:not(:disabled){background:#38383b}
+.v5-page .v5-secondary:not(:disabled){background:#fff;border-color:#dedee3;color:#1d1d1f}
+.v5-page :is(.v5-primary,.v5-secondary):active:not(:disabled){transform:scale(.985)}
+.v5-page :is(.v5-report-index,.v5-score,.v5-progress-head){font-variant-numeric:tabular-nums}
+.v5-page :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #0071e3;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.v5-page :is(.v5-primary,.v5-secondary){transition:none;transform:none}}
