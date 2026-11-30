@@ -14,6 +14,7 @@ import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
  v5Digest,v5Cancel,v5Delete,v5FindHistory,v5RebindSession} from '../../_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../../_lib/v5-executor.js';
+import {v5EventStream} from '../../_lib/v5-events.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store',
  'x-content-type-options':'nosniff'}});
@@ -75,11 +76,11 @@ export async function onRequest(context){
   target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
  if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
  if(route==='/background-step')return backgroundStep(env,request);
- if(!['/start','/task','/active','/history','/step','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
+ if(!['/start','/task','/active','/history','/events','/step','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
  if(!ENABLED(env))return fail('V5_DISABLED',503);
  if(request.method==='POST'&&(!sameOrigin(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return fail('V5_ORIGIN_OR_CONTENT_TYPE_INVALID',403);
- if((route==='/task'||route==='/active'||route==='/history')&&request.method!=='GET')return fail('V5_METHOD',405);
+ if((route==='/task'||route==='/active'||route==='/history'||route==='/events')&&request.method!=='GET')return fail('V5_METHOD',405);
  if((route==='/start'||route==='/step'||route==='/cancel'||route==='/delete')&&request.method!=='POST')return fail('V5_METHOD',405);
  let session;try{
   session=await sessionOfBearer(env.HHBA_PNVS_AUTH_DB,request,Date.now());
@@ -95,6 +96,17 @@ export async function onRequest(context){
   if(route==='/task'){
    const id=new URL(request.url).searchParams.get('id');
    return reply({ok:true,...await v5Progress(env,id,owner)});
+  }
+  if(route==='/events'){
+   const u=new URL(request.url),id=u.searchParams.get('id');
+   const since=Number(u.searchParams.get('since')??'-1');
+   if(!Number.isSafeInteger(since)||since< -1||since>1000000000)return fail('V5_BAD_REVISION',400);
+   const priorState=u.searchParams.get('state')||'',priorPhase=u.searchParams.get('phase')||'';
+   if(priorState&&!['RUNNING','COMPLETE','CANCELLED'].includes(priorState)||
+      priorPhase&&!['PROFILE','SEARCH','REPORT','COMPLETE','CANCELLED'].includes(priorPhase))
+    return fail('V5_BAD_CURSOR',400);
+   await v5TaskRow(env,id,owner); // do not create streaming response before owner check
+   return v5EventStream(env,id,owner,{since,priorState,priorPhase});
   }
   let body;try{
    const text=await request.text();
