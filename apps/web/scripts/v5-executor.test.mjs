@@ -309,3 +309,47 @@ test('immutable D1 pointer protects committed reports from stale R2 writes',asyn
  assert.equal([...blobs.keys()].filter(k=>k.startsWith('v5-secure-tasks/'+id+'/')).length,0);
  sqlite.close();
 });
+
+test('V5 can discover a new candidate while two prior reports are still running',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ env.HHBA_V5_REPORT_CONCURRENCY='2';
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.candidates.push(normalizeJob({company:'第二家企业',title:'渠道管理',
+  location:'济南',source_url:'https://careers.example.cn/jobs/second-pipeline'}));
+ await v5Commit(env,claim,state);
+ let release,signalReport,signalDiscovery;
+ const reportStarted=new Promise(resolve=>signalReport=resolve);
+ const discoveryStarted=new Promise(resolve=>signalDiscovery=resolve);
+ const reportGate=new Promise(resolve=>release=resolve);
+ const fetcher=async(url,opts)=>{
+  const body=JSON.parse(opts.body);
+  if(body.tools?.length){
+   signalDiscovery();
+   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
+    text:JSON.stringify({jobs:[{company:'第三家企业',title:'运营管理',location:'济南',
+     source_url:'https://careers.example.cn/jobs/third-pipeline'}],
+     research_summary:'另一家官网岗位线索'})}]}],usage:{input_tokens:30,output_tokens:50}});
+  }
+  if(body.input?.includes('second-pipeline')){signalReport();await reportGate;}
+  return provider.fetcher(url,opts);
+ };
+ const run=v5Execute(env,id,{owner,fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ await Promise.all([reportStarted,discoveryStarted]);
+ let partial=null;
+ for(let i=0;i<40;i++){
+  partial=await v5Progress(env,id,owner);
+  if(partial.candidates_found===3&&partial.qualified_reports===1)break;
+  await new Promise(resolve=>setTimeout(resolve,15));
+ }
+ assert.equal(partial.candidates_found,3,'new discovery is checkpointed before slow report returns');
+ assert.equal(partial.qualified_reports,1,'first report saved while second provider request is pending');
+ release();
+ const final=await run;
+ assert.equal(final.status,'CONTINUE');
+ assert.equal(final.qualified_reports,2);
+ assert.equal((await v5Progress(env,id,owner)).candidates_found,3);
+ sqlite.close();
+});
