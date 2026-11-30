@@ -170,16 +170,18 @@ export async function v5Delete(env,id,owner){
  // Otherwise a stale R2 write could recreate a supposedly deleted resume.
  const now=Date.now();
  if(row.lease_owner&&row.lease_until_ms>now)throw v5Error('V5_TASK_BUSY',409);
- if(row.state==='RUNNING'){
+ if(row.state!=='CANCELLED'){
   const stopped=await env.HHBA_PNVS_AUTH_DB.prepare(
-   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING' AND (lease_owner IS NULL OR lease_until_ms<=?)"
+   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state IN ('RUNNING','COMPLETE') AND (lease_owner IS NULL OR lease_until_ms<=?)"
   ).bind(now,id,owner,now).run();
   if(stopped.meta?.changes!==1)throw v5Error('V5_TASK_BUSY',409);
  }
- // The old owner must not be able to start a new lease on a stopped task.
+ // A completed task must be marked CANCELLED too, or the final metadata
+ // DELETE would silently leave an orphaned user-history row behind.
  await env.HHBA_PRIVATE_RESUMES.delete(path(id));
- await env.HHBA_PNVS_AUTH_DB.prepare(
+ const deleted=await env.HHBA_PNVS_AUTH_DB.prepare(
   "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
  ).bind(id,owner).run();
+ if(deleted.meta?.changes!==1)throw v5Error('V5_DELETE_DB_FAILED');
  return true;
 }
