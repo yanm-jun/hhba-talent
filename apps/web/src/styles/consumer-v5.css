@@ -1,0 +1,110 @@
+/* HHBA V5: premium refinement layered over the restored Nov 24 classic.
+ * Preserve original four steps, active statuses, and single-report swipe.
+ */
+.v5-page{
+ --v5-ink:#24252a;--v5-muted:#737781;--v5-brand:#1767c7;
+ --v5-line:#e8e9ee;--v5-paper:#fff;--v5-soft:#f7f8fa;
+ color:var(--v5-ink);
+}
+.v5-page .v5-back{color:#626973}
+.v5-page .v5-hero h1{
+ color:#1d1d1f;font-weight:710;letter-spacing:-.045em;
+ line-height:1.2;
+}
+.v5-page .v5-hero p,.v5-page .v5-field-help{color:#75777f;line-height:1.85}
+.v5-page .v5-hero-kicker{color:#787d87;font-weight:640}
+.v5-page .v5-panel{
+ background:#fff;border:1px solid #e7e8ed;border-radius:22px;
+ box-shadow:0 12px 40px rgba(24,32,48,.035);
+}
+.v5-page .v5-upload-panel{padding:clamp(22px,3.6vw,34px)}
+.v5-page .v5-field-heading,.v5-page .v5-section-title h2{
+ color:#24252a;letter-spacing:-.02em;font-weight:680;
+}
+.v5-page .v5-dropzone{
+ border-radius:17px;border:1.5px dashed #cdd3dd;background:#fafbfc;
+ transition:background .2s ease,border-color .2s ease,transform .2s ease;
+}
+.v5-page .v5-dropzone:hover,.v5-page .v5-dropzone.is-dragging{
+ border-color:#94b9e6;background:#f3f8ff;transform:translateY(-1px);
+}
+.v5-page .v5-dropzone strong{color:#343943}
+.v5-page .v5-saved-resume{border:1px solid #e9eaf0;border-radius:16px;background:#f8f9fb}
+.v5-page .v5-field input,.v5-page .v5-word-selector select,.v5-page .v5-textarea{
+ border:1px solid #dfe2e8;border-radius:12px;background:#fff;color:#24252a;
+}
+.v5-page .v5-consent{background:#fafafa;border:0;padding:6px 2px;color:#646972}
+.v5-page .v5-primary{
+ border-radius:999px;background:#1d1d1f;border-color:#1d1d1f;
+ color:#fff;font-weight:660;min-height:45px;
+ transition:background .2s ease,transform .2s ease;
+}
+.v5-page .v5-primary:hover:not(:disabled){background:#343438;transform:translateY(-1px)}
+.v5-page .v5-primary:disabled{background:#d6d8de;border-color:#d6d8de;color:#fff}
+.v5-page .v5-secondary{
+ border:1px solid #e2e3e8;border-radius:999px;color:#4f5662;
+ background:#fff;font-weight:620;min-height:41px;
+}
+.v5-page .v5-secondary:hover:not(:disabled){background:#f5f6f8}
+
+/* The classic research journal must keep its layout and real-time data. */
+.v5-page .v5-classic-research{
+ max-width:960px;border:1px solid #e8e9ed;border-radius:24px;
+ box-shadow:0 12px 40px rgba(24,32,48,.04);
+}
+.v5-page .v5-classic-research-heading{border-bottom-color:#ecedf0}
+.v5-page .v5-classic-research-symbol{
+ background:#f1f5fb;border:0;border-radius:15px;color:#1767c7;
+}
+.v5-page .v5-classic-research-heading .v5-kicker{color:#707986;font-weight:660}
+.v5-page .v5-classic-research-heading h2{color:#24252a;font-weight:700}
+.v5-page .v5-classic-research-heading .v5-task-sub{color:#737781}
+.v5-page .v5-classic-research-step{
+ border:1px solid #e9eaf0;border-radius:13px;background:#fafafa;color:#777d87;
+}
+.v5-page .v5-classic-research-step.is-done{background:#f9fbfa;color:#37765f}
+.v5-page .v5-classic-research-step.is-active{
+ background:#f1f6fd;border-color:#a9c9ee;color:#18589f;
+ box-shadow:inset 0 0 0 1px #e5f0ff;
+}
+.v5-page .v5-classic-research-now{
+ border-color:#e5eaf3;border-radius:17px;background:#f7f9fc;
+}
+.v5-page .v5-classic-research-now-copy strong{color:#243b58}
+.v5-page .v5-classic-research-now-copy p{color:#747d89}
+.v5-page .v5-classic-research-output{border-bottom-color:#ecedf0}
+.v5-page .v5-classic-research-output-heading strong{color:#25262a;font-variant-numeric:tabular-nums}
+.v5-page .v5-classic-research-rail{background:#e9edf3;border-radius:99px;height:5px}
+.v5-page .v5-classic-research-rail>span{background:#1767c7}
+.v5-page .v5-classic-research-facts strong{color:#3b4859}
+.v5-page .v5-classic-research-footer{color:#80858c}
+.v5-page .v5-task-tools summary{color:#627489}
+
+/* One report at a time. No change to filtering, keyboard or touch behavior. */
+.v5-page .v5-report{border-radius:23px}
+.v5-page .v5-report-summary{padding:clamp(21px,3vw,33px)}
+.v5-page .v5-report-heading h2{color:#1d1d1f;font-weight:710;letter-spacing:-.035em}
+.v5-page .v5-company,.v5-page .v5-report-reason{color:#616770;line-height:1.8}
+.v5-page .v5-score{
+ border:0;border-radius:17px;background:#f4f6f9;color:#1767c7;
+}
+.v5-page .v5-score-inner strong{color:#1767c7;font-variant-numeric:tabular-nums;font-weight:710}
+.v5-page .v5-evidence-chips .v5-chip{background:#f6f7f9;border:1px solid #edeef2;border-radius:999px}
+.v5-page .v5-source-caveat{border-radius:13px;background:#f7f8fa;color:#72777f}
+.v5-page .v5-navigation{background:#fafafb;border-top:1px solid #f0f0f3}
+.v5-page .v5-nav-center strong,.v5-page .v5-report-index{font-variant-numeric:tabular-nums}
+.v5-page .v5-report-details{color:#40454e}
+.v5-page .v5-quote{background:#f6f8fb;border-left-color:#1767c7}
+.v5-page .v5-history{border-radius:20px}
+.v5-page .v5-saved-item.is-selected{background:#f0f6fd;border-color:#b8d2f1}
+@media(max-width:600px){
+ .v5-page{padding:18px 13px 68px}
+ .v5-page .v5-hero h1{font-size:clamp(26px,7vw,33px)}
+ .v5-page .v5-classic-research{padding:19px 15px}
+ .v5-page .v5-report-summary{padding:20px 16px}
+ .v5-page .v5-classic-research-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+ .v5-page .v5-dropzone,.v5-page .v5-primary{transition:none}
+ .v5-page .v5-dropzone:hover,.v5-page .v5-primary:hover:not(:disabled){transform:none}
+}
