@@ -104,6 +104,41 @@
  .v5-page .v5-classic-research{padding:19px 15px}
  .v5-page .v5-report-summary{padding:20px 16px}
  .v5-page .v5-classic-research-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ /* Give the research title its own reading row rather than squeezing it
+    alongside the stop button on 390px viewports. */
+ .v5-page .v5-classic-research-heading{
+  display:grid;grid-template-columns:39px minmax(0,1fr);
+  align-items:start;gap:10px;
+ }
+ .v5-page .v5-classic-research-symbol{grid-column:1;grid-row:1}
+ .v5-page .v5-classic-research-heading-copy{
+  grid-column:2;grid-row:1;min-width:0;
+ }
+ .v5-page .v5-classic-research-heading-copy h2{
+  font-size:18px;line-height:1.4;word-break:normal;
+ }
+ .v5-page .v5-classic-research-stop,
+ .v5-page .v5-classic-research-actions{
+  grid-column:1/-1;grid-row:2;margin:3px 0 0;
+  justify-self:stretch;
+ }
+ .v5-page .v5-classic-research-actions{justify-content:flex-start}
+ .v5-page .v5-classic-research-stop{width:100%;justify-content:center}
+ /* Keep both core report actions readable and finger-sized. */
+ .v5-page .v5-actionbar{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;align-items:stretch;
+ }
+ .v5-page .v5-actionbar :is(button,a){
+  width:100%;min-width:0;min-height:45px;
+  display:inline-flex;justify-content:center;align-items:center;
+  padding:10px 9px;line-height:1.5;white-space:normal;
+  overflow-wrap:break-word;text-align:center;font-size:12px;
+ }
+ .v5-page .v5-actionbar>a{
+  grid-column:1/-1;justify-content:flex-start;min-height:32px;
+  padding:4px 2px;
+ }
 }
 @media(prefers-reduced-motion:reduce){
  .v5-page .v5-dropzone,.v5-page .v5-primary{transition:none}
