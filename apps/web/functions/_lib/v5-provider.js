@@ -26,13 +26,53 @@ export function v5ParseJson(output){
   return parsed;
  }catch{throw failure('AI_V5_INVALID_JSON',422);}
 }
+// Supports OpenAI Responses SSE without confusing stream deltas with a
+// completed/validated model response. No partial JSON becomes a user report.
+export async function v5ReadResponseStream(response){
+ if(!response.body?.getReader)throw failure('AI_V5_INVALID_RESPONSE',502);
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let buffer='',text='',completed=null,failed=false,usage=null;
+ const onEvent=block=>{
+  const lines=block.split(/\r?\n/);
+  const data=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n');
+  if(!data||data==='[DONE]')return;
+  let event;try{event=JSON.parse(data);}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
+  const kind=event.type||lines.find(line=>line.startsWith('event:'))?.slice(6).trim();
+  if(kind==='response.output_text.delta'&&typeof event.delta==='string')text+=event.delta;
+  if(kind==='response.output_text.done'&&!text&&typeof event.text==='string')text=event.text;
+  if(kind==='response.completed'){completed=event.response||null;usage=completed?.usage||null;}
+  if(kind==='response.failed'||kind==='response.incomplete'||kind==='error')failed=true;
+ };
+ try{
+  while(true){
+   const chunk=await reader.read();
+   if(chunk.done)break;
+   buffer+=decoder.decode(chunk.value,{stream:true});
+   let boundary;
+   while((boundary=buffer.search(/\r?\n\r?\n/))>=0){
+    const block=buffer.slice(0,boundary),marker=buffer.slice(boundary).match(/^\r?\n\r?\n/)[0];
+    buffer=buffer.slice(boundary+marker.length);
+    onEvent(block);
+   }
+  }
+  buffer+=decoder.decode();
+  if(buffer.trim())onEvent(buffer);
+ }catch(e){if(e?.code)throw e;throw failure('AI_V5_UPSTREAM_NETWORK');}
+ finally{reader.releaseLock();}
+ if(failed||!completed||completed.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
+ // The final response is authoritative; deltas are only a fallback when
+ // third-party relays omit output[] from the completion event.
+ const data=completed.output?.length?completed:{output:[{type:'message',content:[{type:'output_text',text}]}]};
+ return {json:v5ParseJson(data),usage};
+}
 export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
+ const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
  let response;
  try{
   response=await fetcher(p.base+'/responses',{method:'POST',redirect:'manual',headers:{
    'authorization':'Bearer '+p.key,'content-type':'application/json','accept':'application/json'},
-   body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:false})
+   body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:streaming})
   });
  }catch{throw failure('AI_V5_UPSTREAM_NETWORK');}
  if(response.status>=300&&response.status<400)throw failure('AI_V5_UPSTREAM_REDIRECT',502);
@@ -41,6 +81,10 @@ export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
   if(response.status===429)throw failure('AI_V5_PROVIDER_RATE_LIMIT',429);
   if(response.status>=500)throw failure('AI_V5_PROVIDER_UPSTREAM',503);
   throw failure('AI_V5_PROVIDER_REQUEST_INVALID',502);
+ }
+ if(streaming&&(response.headers.get('content-type')||'').includes('text/event-stream')){
+  const result=await v5ReadResponseStream(response);
+  return {...result,stage};
  }
  let data;try{data=await response.json();}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
  if(data.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
