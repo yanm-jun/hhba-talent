@@ -3,10 +3,42 @@
 import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
-import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow} from './v5-store.js';
+import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
+import {v5PublicAssetHints} from './v5-public-assets.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
-const projectedNext=state=>state.candidates.find(eligibleJob)||null;
+// Parallelize paid report research only within a single D1 owner lease.
+// Every completed result is checkpointed serially before slower siblings finish.
+const parallelism=env=>Math.min(3,Math.max(1,Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'2',10)||1));
+async function researchOne(env,state,job,{fetcher,probeSource}){
+ const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
+ if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
+  return {jobId:job.id,sourceStatus,excluded:true};
+ const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus}),'reference-report',{fetcher});
+ const assessment=acceptsReport(output.json,state.resume,job);
+ return {jobId:job.id,sourceStatus,assessment,usage:output.usage};
+}
+function applyResearchResult(state,result){
+ const job=state.candidates.find(x=>x.id===result.jobId);
+ if(!job||!eligibleJob(job))return;
+ job.source_status=result.sourceStatus;job.source_checked_at=job.source_checked_at||Date.now();
+ if(result.excluded){
+  job.reference_status='DECLINED';job.excluded=true;
+  job.reject_reason='原始岗位来源不存在或已关闭，不计入参考报告。';
+  state.last_event={kind:'SOURCE_EXCLUDED',at:Date.now(),position:job.id};
+ }else{
+  if(result.assessment.kind==='ACCEPT')result.assessment.report.source_status=result.sourceStatus;
+  putReport(state,job.id,result.assessment);
+  state.last_event={kind:result.assessment.kind==='ACCEPT'?'REPORT_READY':
+   result.assessment.kind==='DECLINE'?'ROLE_DECLINED':'EVIDENCE_RETRY',
+   at:Date.now(),position:job.id,
+   reason:result.assessment.kind==='INVALID'?result.assessment.reason:undefined};
+  state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(result.usage?.input_tokens||0),
+   output_tokens:(state.model_usage?.output_tokens||0)+(result.usage?.output_tokens||0)};
+ }
+ state.stage=state.reports.length>=V5_TARGET?'COMPLETE':state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+ if(state.stage==='COMPLETE')state.status='COMPLETE';
+}
 export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5ProbeJobSource}={}){
  const task=await v5TaskRow(env,id,owner);
  if(task.state!=='RUNNING')return {status:task.state};
@@ -27,8 +59,10 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
     'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
    ).bind(state.session_hash).first();
-   if(!sessionValid(row,now)||row.phone!==state.session_phone)
+   if(!sessionValid(row,now)||row.phone!==state.session_phone){
+    await v5Cancel(env,id,task.owner_hash);
     return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+   }
   }
   if(state.next_step_after&&state.next_step_after>now)return {
    status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
@@ -47,29 +81,40 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
   }else{
-   const next=projectedNext(state);
-   if(next){
+   const jobs=state.candidates.filter(eligibleJob).slice(0,Math.min(parallelism(env),V5_TARGET-state.reports.length));
+   if(jobs.length){
     state.stage='REPORT';
-    if(!next.source_checked_at){
-     next.source_status=await probeSource(next.source_url,{fetcher});
-     next.source_checked_at=Date.now();
-    }
-    if(next.source_status==='SOURCE_CLOSED'||next.source_status==='SOURCE_REJECTED'){
-     next.reference_status='DECLINED';next.excluded=true;
-     next.reject_reason='原始岗位来源不存在或已关闭，不计入参考报告。';
-     state.stage=state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
-     state.last_event={kind:'SOURCE_EXCLUDED',at:Date.now(),position:next.id};
-    }else{
-    const output=await v5Call(env,reportPrompt(state,next),'reference-report',{fetcher});
-    const assessment=acceptsReport(output.json,state.resume,next);
-    putReport(state,next.id,assessment);
-    state.last_event={kind:assessment.kind==='ACCEPT'?'REPORT_READY':
-      assessment.kind==='DECLINE'?'ROLE_DECLINED':'EVIDENCE_RETRY',
-      at:Date.now(),position:next.id,reason:assessment.kind==='INVALID'?assessment.reason:undefined};
-    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
-     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    let writeTail=Promise.resolve(),saved=0;
+    const outcomes=await Promise.allSettled(jobs.map(async job=>{
+     const result=await researchOne(env,state,job,{fetcher,probeSource});
+     const write=writeTail.then(async()=>{
+      applyResearchResult(state,result);
+      await v5Checkpoint(env,claim,state);
+      saved++;
+     });
+     writeTail=write;
+     return write;
+    }));
+    await writeTail.catch(()=>{});
+    const failures=outcomes.filter(x=>x.status==='rejected');
+    if(failures.length){
+     const error=failures[0].reason;
+     if(!saved||error?.code==='V5_LEASE_LOST')throw error;
+     state.last_partial_error=sanitizeCode(error);
     }
    }else{
+    if(!state.public_assets_checked){
+     state.public_assets_checked=true;
+     const hints=await v5PublicAssetHints(env,state.search_profile,state.role);
+     if(hints.length){
+      const previousRounds=state.search_rounds;
+      const {added}=addResearchBatch(state,hints);
+      state.search_rounds=previousRounds; // Public reuse is not an AI research round.
+      state.public_assets_reused=(state.public_assets_reused||0)+added;
+      if(added)state.last_event={kind:'OFFICIAL_HINTS_REUSED',at:Date.now(),added};
+     }
+    }
+    if(!state.candidates.some(eligibleJob)){
     state.stage='SEARCH';
     const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
     const {added}=addResearchBatch(state,output.json.jobs);
@@ -81,6 +126,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
     state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
      output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    }
    }
   }
   await v5Commit(env,claim,state);
@@ -100,10 +146,12 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
 }
 export async function v5Progress(env,id,owner){
  const row=await v5TaskRow(env,id,owner);
- if(row.state==='CANCELLED')return {id,status:'CANCELLED',qualified_reports:0};
+ // Stopped jobs remain readable until encrypted storage retention expires.
  const state=await v5ReadState(env,id);
  const snapshot=publicSnapshot(state);
- return {...snapshot,status:row.state==='COMPLETE'?'COMPLETE':snapshot.status,
-  next_step_after:state.next_step_after||0,
+ return {...snapshot,status:row.state==='COMPLETE'?'COMPLETE':row.state==='CANCELLED'?'CANCELLED':snapshot.status,
+  stage:row.state==='CANCELLED'?'CANCELLED':snapshot.stage,
+  next_step_after:state.next_step_after||0,last_success_at_ms:row.last_success_at_ms||null,
+  executing:row.state==='RUNNING'&&row.lease_until_ms>Date.now(),
   last_error_code:row.last_error_code||null,failure_streak:row.failure_streak||0};
 }

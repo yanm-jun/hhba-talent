@@ -10,7 +10,7 @@ export class MatchBackgroundWorkflow extends WorkflowEntrypoint{
    const payload=event.payload,cycle=Number.isSafeInteger(payload.cycle)?payload.cycle:0;
    return driveV5Background(step,payload.ticket,payload.taskId,fetch,{
     rollover:async()=>{
-     if(!this.env.MATCH_WORKFLOW||cycle>=10000)return false;
+     if(!this.env.MATCH_WORKFLOW||!Number.isSafeInteger(cycle+1))return false;
      const bytes=new TextEncoder().encode('hhba-v5-rollover:'+payload.ticket+':'+(cycle+1));
      const digest=await crypto.subtle.digest('SHA-256',bytes);
      const id=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');

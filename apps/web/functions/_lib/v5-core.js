@@ -89,6 +89,7 @@ export function putReport(state,jobId,assessment){
 export const publicSnapshot=state=>({
  id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
  candidates_found:state.candidates.length,search_rounds:state.search_rounds,
+ public_assets_reused:state.public_assets_reused||0,
  jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
  reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,V5_TARGET),

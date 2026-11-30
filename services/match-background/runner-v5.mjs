@@ -46,6 +46,10 @@ export async function driveV5Background(step,ticket,taskId,fetcher,{
  }
  // Workflow runtime steps are finite, but the USER'S research is not:
  // create a new Workflow instance holding the same signed task capability.
- const scheduled=await rollover();
- return {status:scheduled?'ROLLED_OVER':'RECOVERY_REQUIRED'};
+ // A failed rollover must leave an errored, watchdog-recoverable instance,
+ // never a silently completed Workflow with a still-RUNNING database task.
+ await step.do('v5-rollover-continue',
+  {retries:{limit:8,delay:'1 minute',backoff:'exponential'},timeout:'5 minutes'},
+  async()=>{if(!await rollover())throw Error('V5_ROLLOVER_RETRY');return true;});
+ return {status:'ROLLED_OVER'};
 }

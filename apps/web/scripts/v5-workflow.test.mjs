@@ -50,3 +50,18 @@ test('V4 stays intact while V5 receives an isolated internal capability route',(
  assert.match(page,/if\(!await driverReady\(env\)\)return fail\('V5_BACKGROUND_NOT_READY',503\)/,
   'a configured binding alone cannot authorize a new costly V5 task');
 });
+
+test('rollover exhaustion errors instead of silently marking a running user task complete',async()=>{
+ let rolled=0;
+ const step={async do(_name,_config,fn){return fn();},async sleep(){}};
+ await assert.rejects(
+  driveV5Background(step,ticket,id,async()=>Response.json({status:'CONTINUE'}),
+   {maxSteps:1,rollover:async()=>{rolled++;return false;}}),
+  /V5_ROLLOVER_RETRY/
+ );
+ assert.equal(rolled,1);
+});
+test('watchdog recognizes an older V5 RECOVERY_REQUIRED completion as recoverable',()=>{
+ const worker=readFileSync(new URL('../../../services/match-background/runner.mjs',import.meta.url),'utf8');
+ assert.match(worker,/RECOVERY_REQUIRED/);
+});

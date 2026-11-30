@@ -8,7 +8,7 @@
 * 不使用商业招聘聚合平台，不编造企业、JD、经历或录用概率。
 * 简历正文只发送至用户授权的 AI 供应商，不发送至公开网络搜索；联网搜索只使用非个人化职业摘要。
 * 默认推理深度采用已有 API 配置的 medium，可通过环境变量配置；不对 AI 设置固定行业、策略、搜寻批数或候选池容量。
-* 不改变已有 Cloudflare 免费计划，不新增 Railway/付费服务。
+* 已按用户升级后的 Cloudflare Workers 资源规划部署；仍需单独监控模型计费、资源消耗及并发风险，不通过缩小 AI 研究范围规避负载。
 
 ## 与 V4 的隔离边界
 
@@ -18,7 +18,7 @@ V5 是新后端，不复用 V4 的分阶段研究队列、两套 leased Worker�
 - 独立核心：`apps/web/functions/_lib/v5-*.js`
 - 独立 D1 表：`hhba_v5_tasks`（仅匿名所有权摘要、任务状态、租约和错误码）
 - 独立 R2 命名空间：`v5-secure-tasks/<uuid>`，AES-GCM 加密 CV、候选及报告
-- 独立 Workflow 控制：`services/match-background/runner-v5.mjs`，只使用既有私有 Worker 的新路由；每次只执行一个 V5 任务步骤。
+- 独立 Workflow 控制：`services/match-background/runner-v5.mjs`，在一个 D1 租约下并发执行默认 2 个报告研究（可配置 1～3），每完成一份立即加密写入 R2，并在 D1 做版本检查点。
 - 可复用的底座：现有候选用户登录（Bearer session）、Cloudflare D1/R2、私有 Worker 服务绑定及 OpenAI 中转凭据。*复用底座并非保留 V4 匹配流程*。
 
 V5 仅在 `HHBA_V5_ENABLED=1` 且加密存储及 OpenAI 接口准备就绪时启用，默认关闭。旧前端及正在执行的 V4 用户任务不被替换、清空或迁移。
@@ -63,9 +63,11 @@ No V4-style `WAIT_JOBS` or JD verification gate. No global ranking waits. The ex
 | GET | `/api/match-v5/status` | Coarse readiness only, no secrets |
 | POST | `/api/match-v5/start` | Candidate Bearer + same-origin + JSON, consent + recovery_consent |
 | GET | `/api/match-v5/active` | Candidate Bearer |
+| GET | `/api/match-v5/history` | Candidate Bearer，保存期限内最近 12 次任务 |
 | GET | `/api/match-v5/task?id=<uuid>` | Candidate Bearer, read-only |
 | POST | `/api/match-v5/step` | Candidate Bearer, atomic one-step recovery |
-| POST | `/api/match-v5/cancel` | Candidate Bearer, privacy deletion |
+| POST | `/api/match-v5/cancel` | Candidate Bearer，停止匹配，保留已保存报告 |
+| POST | `/api/match-v5/delete` | Candidate Bearer，永久删除加密数据及任务元数据 |
 | POST | `/api/match-v5/background-step` | Workflow HMAC capability only; no public bearer |
 
 Example start request body:
@@ -105,3 +107,19 @@ Response contains `task_id`, target `20`, and `background_scheduled`. Read-only 
 - Live metrics distinguish total submissions, reports completed, source verified and user-visible reports.
 
 **Out of scope for first isolated backend PR:** replacing production V4 front-end transport, billing, verified official JD enrichment, and full deployed real-user performance test. These require separate explicit acceptance, not a CI green check.
+
+## Cloudflare Paid upgrade and V5 hardening (2026-11-30)
+
+- Production Pages and private Worker settings now specify a CPU ceiling of 300,000 ms. CPU time differs from wall-clock time; this change alone is not proof of throughput.
+- No fixed AI research round cap or candidate pool cap. The default two concurrent report calls are an operational load-safety guard; they may cost more API tokens and can encounter provider rate limits.
+- Reports finishing before slower sibling AI calls immediately checkpoint to encrypted R2 and D1 while one task lease remains held.
+- Stopping no longer erases the completed reports. Users can view recent owner-scoped history in a separate browser session, and explicitly permanently delete their data.
+- The current V5 encrypted-task access retention remains **23 hours from creation**. Permanent archival requires a separate privacy, consent, lifecycle and export implementation; do not market this as indefinite storage.
+- Failed Workflow rollover now remains watchdog-recoverable, including old RECOVERY_REQUIRED terminal outputs. The old V4 path is preserved.
+- Pages source deployment does **not** automatically deploy the private match-background Worker. Upload all four module files with D1/Workflow bindings intact; then confirm active versions and run consented end-to-end real-user acceptance before declaring the migration complete.
+
+## Additional opt-in capabilities
+
+- `HHBA_V5_STREAM_ENABLED=1` enables native Responses SSE parsing, accepting only a terminal `response.completed` result as a qualified model response. The default non-streaming JSON mode is retained for provider/relay compatibility. Do not switch the production relay without a live SSE integration test.
+- `HHBA_V5_PUBLIC_ASSETS_ENABLED=1` reads only OFFICIAL public job hints checked within 24 hours from the existing `HHBA_JOB_JD_DB` asset index. It never imports applicant-level reports or resume data. The candidate source still passes the current V5 URL probe; cached hints are not official current JD confirmation. If the index is missing or empty, independent model research continues.
+- Public hint count is distinct from AI research round count. Cache reuse does not create an artificial search total, and never imposes a cap on subsequent AI research.

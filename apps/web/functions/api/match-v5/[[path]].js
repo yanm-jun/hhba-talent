@@ -12,7 +12,7 @@ import {redactForModel} from '../../_lib/resume-match-core.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
 import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
- v5Digest,v5Cancel,v5RebindSession} from '../../_lib/v5-store.js';
+ v5Digest,v5Cancel,v5Delete,v5FindHistory,v5RebindSession} from '../../_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../../_lib/v5-executor.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store',
@@ -75,12 +75,12 @@ export async function onRequest(context){
   target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
  if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
  if(route==='/background-step')return backgroundStep(env,request);
- if(!['/start','/task','/active','/step','/cancel'].includes(route))return fail('V5_NOT_FOUND',404);
+ if(!['/start','/task','/active','/history','/step','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
  if(!ENABLED(env))return fail('V5_DISABLED',503);
  if(request.method==='POST'&&(!sameOrigin(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return fail('V5_ORIGIN_OR_CONTENT_TYPE_INVALID',403);
- if((route==='/task'||route==='/active')&&request.method!=='GET')return fail('V5_METHOD',405);
- if((route==='/start'||route==='/step'||route==='/cancel')&&request.method!=='POST')return fail('V5_METHOD',405);
+ if((route==='/task'||route==='/active'||route==='/history')&&request.method!=='GET')return fail('V5_METHOD',405);
+ if((route==='/start'||route==='/step'||route==='/cancel'||route==='/delete')&&request.method!=='POST')return fail('V5_METHOD',405);
  let session;try{
   session=await sessionOfBearer(env.HHBA_PNVS_AUTH_DB,request,Date.now());
   const person=session&&await getUserByPhone(env.HHBA_PNVS_AUTH_DB,session.phone);
@@ -91,6 +91,7 @@ export async function onRequest(context){
   if(route==='/active'){
    const row=await v5FindActive(env,owner);return reply({ok:true,task_id:row?.task_id||null,phase:row?.phase||null});
   }
+  if(route==='/history')return reply({ok:true,tasks:await v5FindHistory(env,owner)});
   if(route==='/task'){
    const id=new URL(request.url).searchParams.get('id');
    return reply({ok:true,...await v5Progress(env,id,owner)});
@@ -126,7 +127,8 @@ export async function onRequest(context){
     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
   }
   if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
-  if(route==='/cancel')return reply({ok:true,cancelled:await v5Cancel(env,body.task_id,owner)});
+  if(route==='/cancel')return reply({ok:true,cancelled:await v5Cancel(env,body.task_id,owner),reports_preserved:true});
+  if(route==='/delete')return reply({ok:true,deleted:await v5Delete(env,body.task_id,owner)});
   return reply({ok:true,...await v5Execute(env,body.task_id,{owner})});
  }catch(e){return fail(/^V5_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKEND_FAILED',e?.status||503);}
 }
