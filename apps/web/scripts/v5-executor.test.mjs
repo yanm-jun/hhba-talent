@@ -191,3 +191,13 @@ test('cancel retains a live lease until the in-flight provider call exits; delet
  assert.equal(blobs.has('v5-secure-tasks/'+id),false);
  sqlite.close();
 });
+
+test('completed task permanent deletion removes both encrypted report and D1 history metadata',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ sqlite.prepare("UPDATE hhba_v5_tasks SET state='COMPLETE',phase='COMPLETE' WHERE task_id=?").run(id);
+ assert.equal(await v5Delete(env,id,owner),true);
+ assert.equal(blobs.has('v5-secure-tasks/'+id),false);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_tasks WHERE task_id=?').get(id).n,0);
+ assert.deepEqual(await v5FindHistory(env,owner),[]);
+ sqlite.close();
+});
