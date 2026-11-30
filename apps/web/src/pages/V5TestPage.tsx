@@ -132,7 +132,7 @@ export function V5TestPage({user}:{user:User|null}){
    await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setPosition(0);
-  }catch(e){setError(e instanceof Error?e.message:'永久删除失败');}
+  }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
  const completion=useMemo(()=>Math.min(100,Math.round(count/20*100)),[count]);
