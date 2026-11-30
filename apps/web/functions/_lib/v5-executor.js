@@ -25,13 +25,19 @@ function trackUsage(state,stage,result){
 // Provider-responsive limits affect concurrent API calls, not AI research
 // rounds, candidate counts or the twenty-report delivery target.
 export function v5Concurrency(env,state,task,{now=Date.now()}={}){
- const ceiling=Math.min(3,Math.max(1,Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'3',10)||3));
+ // Backpressure is driven by observed provider health, not a cap on research
+ // rounds or candidate discovery. Start cautiously; increase only after
+ // successful scored reports. The operator may set a lower ceiling.
+ const configured=Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'4',10);
+ const ceiling=Math.min(8,Math.max(1,Number.isFinite(configured)?configured:4));
  if(ceiling===1)return 1;
  if((task?.failure_streak||0)>0||task?.last_error_code==='AI_V5_PROVIDER_RATE_LIMIT'||
   (state?.provider_throttle_until||0)>now)return 1;
  const reference=state?.stage_usage?.['reference-report'];
- const avg=reference?.calls?reference.total_latency_ms/reference.calls:Infinity;
- return Math.min(ceiling,reference?.calls>=4&&avg<12000?3:2);
+ if(!reference?.calls)return Math.min(ceiling,2);
+ const avg=reference.total_latency_ms/reference.calls;
+ const proven=reference.calls>=8&&avg<20000?8:reference.calls>=4&&avg<30000?4:2;
+ return Math.min(ceiling,proven);
 }
 async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
@@ -129,11 +135,17 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     }
    }
    const pending=state.candidates.filter(eligibleJob);
-   const jobs=pending.slice(0,Math.min(v5Concurrency(env,state,task),V5_TARGET-state.reports.length));
-   // Independent search and report operations start together when the
-   // candidate backlog is low. This does not cap research rounds or size.
+   const concurrency=v5Concurrency(env,state,task);
    const remainingReports=V5_TARGET-state.reports.length;
-   const searchDue=(!pending.length||pending.length===2&&pending.length<remainingReports)&&
+   // Allow each worker to refill one freed slot from the existing backlog.
+   // Work is still bounded per durable step and never exceeds the number of
+   // reports needed, so successful jobs do not trigger needless paid calls.
+   const jobs=pending.slice(0,Math.min(pending.length,remainingReports,concurrency*2));
+   // Search ahead when this step is likely to exhaust the ready backlog.
+   // Searching and scoring remain independent; neither has to wait for the
+   // other to finish, and there is no candidate/search-round cap.
+   const searchDue=remainingReports>pending.length&&
+    (pending.length===0||pending.length-jobs.length<=concurrency)&&
     (!state.next_step_after||state.next_step_after<=now);
    if(jobs.length||searchDue){
     state.stage=jobs.length?'REPORT':'SEARCH';
@@ -147,10 +159,17 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      writeTail=write;
      return write;
     };
-    const tasks=jobs.map(async job=>{
-     const result=await researchOne(env,state,job,{fetcher,probeSource});
-     return enqueueWrite(()=>applyResearchResult(state,result));
-    });
+    const tasks=[];
+    let nextJob=0;
+    for(let slot=0;slot<Math.min(concurrency,jobs.length);slot++){
+     tasks.push((async()=>{
+      while(nextJob<jobs.length&&state.status!=='COMPLETE'){
+       const job=jobs[nextJob++];
+       const result=await researchOne(env,state,job,{fetcher,probeSource});
+       await enqueueWrite(()=>applyResearchResult(state,result));
+      }
+     })());
+    }
     if(searchDue){
      tasks.push((async()=>{
       const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
