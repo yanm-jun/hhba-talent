@@ -46,6 +46,7 @@ async def exercise(browser,label,viewport):
     await page.route('**/api/**',mock)
     await page.goto(ORIGIN+'/scripts/qa-targeted-word-workspace.html',
                     wait_until='domcontentloaded')
+    await page.get_by_role('tab',name='研究报告').click(timeout=18000)
     await page.get_by_role('button',name='针对虚构运营督导优化简历').click(timeout=18000)
     loader=page.get_by_role('status').filter(has_text='正在打开简历…')
     await loader.wait_for(state='visible',timeout=15000)
