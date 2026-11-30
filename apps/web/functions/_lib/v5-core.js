@@ -76,14 +76,20 @@ export function putReport(state,jobId,assessment){
  if(!job||job.reference_status!=='PENDING')return false;
  if(assessment.kind==='ACCEPT'){
   job.reference_status='COMPLETE';
-  if(!state.reports.some(x=>x.source_url===jobId))state.reports.push(assessment.report);
+  if(!state.reports.some(x=>x.source_url===jobId)){
+   state.reports.push(assessment.report);
+   if(!state.first_report_at_ms)state.first_report_at_ms=Date.now();
+  }
  }else if(assessment.kind==='DECLINE'){job.reference_status='DECLINED';job.reject_reason=assessment.reason;}
  else{job.attempts=(job.attempts||0)+1;job.last_error=assessment.reason;
   if(job.attempts>=2){job.reference_status='NEEDS_REVIEW';}
  }
  state.stage=state.reports.length>=V5_TARGET?'COMPLETE':
   state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
- if(state.stage==='COMPLETE')state.status='COMPLETE';
+ if(state.stage==='COMPLETE'){
+  state.status='COMPLETE';
+  state.completed_at_ms=state.completed_at_ms||Date.now();
+ }
  return true;
 }
 export const publicSnapshot=state=>({
@@ -93,6 +99,14 @@ export const publicSnapshot=state=>({
  last_event:state.last_event||null,
  model_usage:state.model_usage||{input_tokens:0,output_tokens:0},
  stage_usage:state.stage_usage||{},
+ timing:{
+  started_at_ms:state.created_at,
+  first_report_at_ms:state.first_report_at_ms||null,
+  first_report_elapsed_ms:state.first_report_at_ms?Math.max(0,state.first_report_at_ms-state.created_at):null,
+  completed_at_ms:state.completed_at_ms||null,
+  total_elapsed_ms:state.completed_at_ms?Math.max(0,state.completed_at_ms-state.created_at):null
+ },
+ recovery:{recovered_steps:state.recovered_steps||0,recovered_failures:state.recovered_failures||0},
  jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
  reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,V5_TARGET),
@@ -100,5 +114,6 @@ export const publicSnapshot=state=>({
 });
 export const newV5State=(id,resume,role,city)=>({
  version:5,id,status:'RUNNING',stage:'PROFILE',resume,role,city,created_at:Date.now(),updated_at:Date.now(),
- search_rounds:0,empty_searches:0,candidates:[],reports:[],blocked_reason:null
+ search_rounds:0,empty_searches:0,candidates:[],reports:[],blocked_reason:null,
+ first_report_at_ms:null,completed_at_ms:null,recovered_steps:0,recovered_failures:0
 });
