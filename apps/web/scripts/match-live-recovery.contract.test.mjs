@@ -61,7 +61,7 @@ test('managed polling retains the complete report and uses the same report gate 
  assert.ok(route.includes('budget?.canPublishProgress(kind)'),'publication checks the dedicated progress allowance');
  assert.ok(route.includes('budget?.tryProgress(kind)'),'actual writes atomically reserve counted capacity');
  const budgetSource=readFileSync(new URL('../functions/_lib/v4-phase-budget.js',import.meta.url),'utf8');
- assert.ok(route.includes('v4ManagedResourceBudget({background:input.background,recovering:input.resourceRecovery})')&&
+ assert.ok(route.includes('v4ManagedResourceBudget({background:input.background,recovering:input.resourceRecovery,paid:v4PaidResourcesEnabled(env)})')&&
   budgetSource.includes('progressReserve:background?4:0'),'managed background progress has explicit reserved capacity');
  assert.ok(/const reports=readableMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service),'polling must feed the report pager, not just search results');
  const experience=readFileSync(new URL('../src/components/ReportFirstMatchExperience.tsx',import.meta.url),'utf8');

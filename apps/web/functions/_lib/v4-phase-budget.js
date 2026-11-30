@@ -2,16 +2,19 @@
 // tokens, search rounds or candidate count. Reserve capacity to checkpoint and
 // release the task lease before the platform forcibly terminates the request.
 export const PHASE_YIELD='AI_PHASE_RESOURCE_YIELD';
-export function phaseResourceBudget({initial=8,soft=24,hard=34,progressReserve=0,mode='legacy'}={}){
- // Cloudflare Free enforces separate per-invocation ceilings for external
- // requests (50) and service subrequests (1000). Only an invocation has a
- // budget, never the user's AI research. Weighted pressure remains a
- // conservative short-phase CPU/recovery guard, not a platform quota.
+export function phaseResourceBudget({initial=8,soft=24,hard=34,progressReserve=0,mode='legacy',externalCeiling=46,serviceCeiling=900}={}){
+ // One invocation's resource admission, NOT a model-search or candidate cap.
+ // The Free compatibility ceilings remain default; opt-in Paid mode uses
+ // Paid platform ceilings while preserving a checkpoint-first soft budget.
+ // Cloudflare still allows only SIX simultaneous outgoing connections.
  const classified=mode==='classified';
  let used=initial,denied=false;const counts={},groups={network:0,database:0,storage:0,browser:0,maintenance:0},extra={d1Statements:0};
  const category=kind=>kind==='fetch'?'network':kind==='d1'?'database':kind==='r2'?'storage':kind==='browser'?'browser':'maintenance';
  const weight=kind=>!classified?1:kind==='d1'?0.2:kind==='r2'?0.3:kind==='progress'||kind==='checkpoint'||kind==='lease'?0.2:1;
- const platformExternalCeiling=46,platformServiceCeiling=900;
+ const platformExternalCeiling=Math.max(1,Math.min(9800,Math.floor(externalCeiling)||46));
+ // D1 Paid allows up to 1,000 queries per invocation; the shared internal
+ // budget is deliberately lower so terminal progress persistence can succeed.
+ const platformServiceCeiling=Math.max(1,Math.min(950,Math.floor(serviceCeiling)||900));
  const externalUsed=()=>groups.network+groups.browser;
  const serviceUsed=()=>groups.database+groups.storage+groups.maintenance;
  // Explicit progress allowance is shared with the same physical hosting limit.
@@ -90,10 +93,14 @@ export function phaseResourceBudget({initial=8,soft=24,hard=34,progressReserve=0
 
 // Limits apply to one Cloudflare invocation, not to AI search/verification
 // rounds. On resource pressure use a smaller phase to guarantee checkpointing.
-export function v4ManagedResourceBudget({background=false,recovering=false}={}){
+export const v4PaidResourcesEnabled=env=>env?.HHBA_V4_PAID_RESOURCES==='1';
+export function v4ManagedResourceBudget({background=false,recovering=false,paid=false}={}){
  return phaseResourceBudget({
-  mode:'classified',initial:recovering?12:8,soft:recovering?29:36,
-  hard:recovering?38:44,progressReserve:background?4:0
+  mode:'classified',initial:recovering?12:8,
+  soft:paid?(recovering?48:64):(recovering?29:36),
+  hard:paid?(recovering?62:80):(recovering?38:44),
+  progressReserve:background?4:0,
+  externalCeiling:paid?9800:46,serviceCeiling:paid?950:900
  });
 }
 
@@ -103,8 +110,10 @@ export function v4ManagedResourceBudget({background=false,recovering=false}={}){
 // losing seven weighted operations on EVERY retry. Both use the original
 // conservative per-invocation caps, with four units reserved for persistence.
 // This changes neither total AI research depth nor Cloudflare's real limits.
-export function v4IndependentJobBudget(){
- return phaseResourceBudget({mode:'classified',initial:8,soft:36,hard:44,progressReserve:4});
+export function v4IndependentJobBudget({paid=false}={}){
+ return phaseResourceBudget({mode:'classified',initial:8,
+  soft:paid?68:36,hard:paid?84:44,progressReserve:4,
+  externalCeiling:paid?9800:46,serviceCeiling:paid?950:900});
 }
 
 // Only replay exact, already completed calls from an interrupted invocation.
