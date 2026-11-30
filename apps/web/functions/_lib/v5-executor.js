@@ -66,7 +66,20 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
  },45000);
  try{
   const state=await v5ReadState(env,id),now=Date.now();
-  if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.reports.length};
+  // An interrupted final R2 checkpoint may already be COMPLETE while D1 is
+  // still RUNNING. Commit the terminal D1 state before acknowledging completion.
+  if(state.status==='COMPLETE'){
+   state.completed_at_ms=state.completed_at_ms||Date.now();
+   await v5Commit(env,claim,state);
+   committed=true;
+   return {status:'COMPLETE',qualified_reports:state.reports.length};
+  }
+  // Previous failed attempts are counted only after the next successful
+  // encrypted checkpoint, not when a retry merely starts.
+  if(task.failure_streak>0){
+   state.recovered_steps=(state.recovered_steps||0)+1;
+   state.recovered_failures=(state.recovered_failures||0)+task.failure_streak;
+  }
   if(state.session_hash){
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
     'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
@@ -80,6 +93,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
   if(state.reports.length>=V5_TARGET){
    state.status='COMPLETE';state.stage='COMPLETE';
+   state.completed_at_ms=state.completed_at_ms||Date.now();
   }else if(!state.search_profile){
    // The public web-search tool never receives the raw applicant CV.
    const output=await v5Call(env,profilePrompt(state),'resume-profile',{fetcher});
@@ -139,6 +153,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     }
    }
   }
+  if(state.status==='COMPLETE')state.completed_at_ms=state.completed_at_ms||Date.now();
   await v5Commit(env,claim,state);
   committed=true;
   return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
