@@ -166,7 +166,8 @@ def malformed_report_view(browser,viewport):
     expect(report.get_by_text('这份报告有有效的分析摘要',exact=False)).to_have_count(0)
     expect(report.get_by_text('未命名岗位')).to_have_count(0)
     report.get_by_role('tab',name='机会探索').click()
-    expect(report.get_by_text('数据助理')).to_be_visible()
+    # Incomplete AI material without a valid JD must not masquerade as a verified job.
+    expect(report.get_by_text('数据助理')).to_have_count(0)
     report.get_by_role('tab',name='职业画像').click()
     expect(report.get_by_text('职业转型')).to_be_visible()
     expect(report.get_by_text('已读取简历信息，正在整理职业背景。')).to_be_visible()
