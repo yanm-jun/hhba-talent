@@ -235,3 +235,50 @@ test('unfinished D1 task with completed encrypted final state closes without ano
  assert.ok(progress.timing.total_elapsed_ms>=0);
  sqlite.close();
 });
+
+test('complete synthetic 20-report V5 workflow saves each result and stops without a candidate cap',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ env.HHBA_V5_REPORT_CONCURRENCY='2';
+ const base=fakeProvider();
+ const jobs=Array.from({length:26},(_,i)=>({
+  company:'演示企业'+String(i+1),title:'区域督导',
+  location:'济南',source_url:'https://careers.example.cn/jobs/synthetic-'+String(i+1),
+  source_snippet:'区域销售与门店运营'
+ }));
+ let searches=0;
+ const fetcher=async(url,opts)=>{
+  const request=JSON.parse(opts.body);
+  if(request.tools?.length){
+   searches++;
+   return Response.json({status:'completed',output:[{type:'message',content:[{
+    type:'output_text',text:JSON.stringify({jobs,research_summary:'合成测试数据，不代表真实企业'})
+   }]}],usage:{input_tokens:30,output_tokens:50}});
+  }
+  return base.fetcher(url,opts);
+ };
+ let result;
+ for(let steps=0;steps<20;steps++){
+  result=await v5Execute(env,id,{owner,fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+  if(result.status==='COMPLETE')break;
+  assert.equal(result.status,'CONTINUE','every simulated step should persist successfully');
+ }
+ assert.equal(result.status,'COMPLETE');
+ assert.equal(result.qualified_reports,20);
+ assert.equal(searches,1,'no unnecessary repeated paid search call');
+ assert.equal(base.requests.length,21,'one profile and exactly 20 unique scored reports');
+ const progress=await v5Progress(env,id,owner);
+ assert.equal(progress.status,'COMPLETE');
+ assert.equal(progress.qualified_reports,20);
+ assert.equal(progress.candidates_found,26,'the 20-report target must not cap research candidates');
+ assert.equal(new Set(progress.reports.map(x=>x.source_url)).size,20);
+ assert.equal(progress.stage_usage['resume-profile'].calls,1);
+ assert.equal(progress.stage_usage['job-discovery'].calls,1);
+ assert.equal(progress.stage_usage['reference-report'].calls,20);
+ assert.deepEqual(progress.model_usage,{input_tokens:660,output_tokens:1100});
+ assert.ok(progress.timing.first_report_elapsed_ms>=0);
+ assert.ok(progress.timing.total_elapsed_ms>=progress.timing.first_report_elapsed_ms);
+ assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');
+ const after=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('completed tasks must not call paid provider')}});
+ assert.equal(after.status,'COMPLETE');
+ sqlite.close();
+});
