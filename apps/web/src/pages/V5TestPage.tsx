@@ -1,5 +1,5 @@
 import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
-import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
+import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles,LoaderCircle} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
@@ -445,72 +445,95 @@ export function V5TestPage({user}:{user:User|null}){
       </div>
       <p className="v5-aside-footnote">AI 参考岗位要求均会注明，实际招聘条件请以来源网页为准。</p>
      </aside>
-    </div>:<section className="v5-panel v5-task-summary" aria-label="当前研究进度">
-     <div className="v5-task-top">
-      <div>
-       <span className="v5-kicker">{task?.status==='COMPLETE'||task?.status==='CANCELLED'||task?.status==='ARCHIVED'?'我的已保存研究':'岗位研究与成果交付'}</span>
+    </div>:<section className="v5-panel v5-task-summary v5-classic-research" aria-label="当前研究进度">
+     <header className="v5-classic-research-heading">
+      <span className="v5-classic-research-symbol"><BriefcaseBusiness size={21} aria-hidden="true"/></span>
+      <div className="v5-classic-research-heading-copy">
+       <span className="v5-kicker">汇方职场 · HHBA · AI JOB MATCH</span>
        <h2 aria-live="polite">{stage}</h2>
-       <p className="v5-task-sub">{task?.status==='COMPLETE'?'20 份合格报告已保存':
-        task?.status==='ARCHIVED'?'此处展示你主动长期归档的报告':
-        task?.status==='CANCELLED'?'当前任务已停止，已完成报告仍可读取':'后台持续执行 · 离开页面不会停止研究'}</p>
+       <p className="v5-task-sub">{task?.status==='COMPLETE'?'岗位匹配研究已完成，报告可以逐份查看。':
+        task?.status==='ARCHIVED'?'这里是你已长期保存的岗位研究报告。':
+        task?.status==='CANCELLED'?'研究已停止，已经完成的报告仍可查看。':
+        '正在依据你的真实简历研究岗位。离开页面不会停止后台任务。'}</p>
       </div>
-      {isActive?<div className="v5-task-header-actions">
-       <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{void cancel();}}><XCircle size={15}/> 停止并保留报告</button>
-      </div>:<div className="v5-task-header-actions">
-       {count>0&&task?.status!=='ARCHIVED'&&!archives.some(a=>a.task_id===taskId)?
-        <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{void saveArchive();}}>
-         <BookmarkCheck size={15}/> 保存到我的报告
-        </button>:null}
-       <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{
-        if(!canLeaveWord())return;
-        currentTaskIdRef.current=null;lastQualifiedRef.current=null;
-        sessionStorage.removeItem('hhba:v5-test-task-id');
-        setTaskId(null);setTask(null);setSelectedReportId(null);setOpenPanel(null);
-       }}>开始新任务</button>
-      </div>}
+      {isActive?<button className="v5-secondary v5-classic-research-stop" type="button" disabled={busy}
+       onClick={()=>{void cancel();}}><XCircle size={15}/> 停止并保留报告</button>:
+       <div className="v5-classic-research-actions">
+        {count>0&&task?.status!=='ARCHIVED'&&!archives.some(a=>a.task_id===taskId)?
+         <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{void saveArchive();}}>
+          <BookmarkCheck size={15}/> 保存到我的报告
+         </button>:null}
+        <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{
+         if(!canLeaveWord())return;
+         currentTaskIdRef.current=null;lastQualifiedRef.current=null;
+         sessionStorage.removeItem('hhba:v5-test-task-id');
+         setTaskId(null);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+        }}>开始新任务</button>
+       </div>}
+     </header>
+     <ol className="v5-classic-research-steps" aria-label="匹配进度">
+      {milestones.map((item,index)=><li key={item.label} className={'v5-classic-research-step'+(item.done?' is-done':'')+(item.active?' is-active':'')}
+       aria-current={item.active?'step':undefined}>
+       <span className="v5-classic-research-step-number">{item.done?<CheckCircle2 size={15}/>:index+1}</span>
+       <strong>{item.label}</strong>
+      </li>)}
+     </ol>
+     <div className="v5-classic-research-now" role="status" aria-live="polite">
+      <span className="v5-classic-research-now-icon">
+       {isActive?<LoaderCircle size={20} className="v5-classic-research-spinner" aria-hidden="true"/>:
+        <CheckCircle2 size={20} aria-hidden="true"/>}
+      </span>
+      <div className="v5-classic-research-now-copy">
+       <strong>{stage}</strong>
+       <p>{task?.last_event?.kind?v5EventText(task.last_event):
+        task?.status==='COMPLETE'?'已完成的报告都保留在当前任务中。':
+        task?.status==='CANCELLED'?'任务已经停止，可以查看历史报告。':
+        '正在等待后台记录下一条研究进展。'}</p>
+       {task?.last_event?.at?<small>最近进展 · {new Date(task.last_event.at).toLocaleTimeString('zh-CN')}</small>:null}
+      </div>
+      {isActive?<span className={'v5-classic-research-connection'+(connection==='retrying'?' is-retrying':'')}>
+       {connection==='retrying'?'连接恢复中…':connection==='live'?'已同步':'连接中…'}
+      </span>:null}
      </div>
-     <div className="v5-progress-head"><strong aria-live="polite">{task?count:'—'}</strong><span>/ 20 份完整匹配报告</span></div>
-     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={20}>
-      <div className="v5-progress-value" style={{width:completion+'%'}}/>
+     <div className="v5-classic-research-output">
+      <div className="v5-classic-research-output-heading">
+       <span>已完成的岗位匹配报告</span>
+       <strong><span aria-live="polite">{task?count:'—'}</span><small> / 20</small></strong>
+      </div>
+      <div className="v5-classic-research-rail" role="progressbar" aria-label="完整匹配报告进度"
+       aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={20}>
+       <span style={{width:completion+'%'}}/>
+      </div>
+      <div className="v5-classic-research-facts">
+       <span>已发现岗位 <strong>{task?.candidates_found||0}</strong></span>
+       <span>已研究 <strong>{task?.jobs_reviewed||0}</strong></span>
+       <span>研究轮次 <strong>{task?.search_rounds||0}</strong></span>
+       {task?.timing?.first_report_elapsed_ms!=null?<span>首份报告 <strong>{friendlyDuration(task.timing.first_report_elapsed_ms)}</strong></span>:null}
+      </div>
      </div>
-     <div className="v5-stages" aria-label="研究阶段">
-      {milestones.map((item,i)=><div key={i} className={'v5-stage'+(item.done?' is-done':'')+(item.active?' is-active':'')}>
-       <span className="v5-stage-mark"/>{item.label}
-      </div>)}
-     </div>
-     <div className="v5-metrics">
-      <span>发现岗位 <strong>{task?.candidates_found||0}</strong></span>
-      <span>已研究 <strong>{task?.jobs_reviewed||0}</strong></span>
-      <span>研究轮次 <strong>{task?.search_rounds||0}</strong></span>
-      <span>公开线索复用 <strong>{task?.public_assets_reused||0}</strong></span>
-      <span>首份报告 <strong>{friendlyDuration(task?.timing?.first_report_elapsed_ms)}</strong></span>
-      {task?.timing?.total_elapsed_ms!=null?<span>完成耗时 <strong>{friendlyDuration(task.timing.total_elapsed_ms)}</strong></span>:null}
-     </div>
-     <div className="v5-activity" aria-live="polite">
-      <span className="v5-activity-dot"/>
-      {task?.last_event?.kind?v5EventText(task.last_event):'等待第一条已确认的研究动态'}
-      {task?.last_event?.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
-      {isActive?<span className="v5-connection">{connection==='retrying'?'连接恢复中…':connection==='live'?'已同步':'连接中…'}</span>:null}
-     </div>
-     {activityLog.length>1?<details className="v5-activity-history">
-      <summary>本次打开期间的研究动态（{activityLog.length} 条）</summary>
-      <ol>{activityLog.map((event,i)=><li key={event.kind+':'+event.at+':'+i}>
+     {activityLog.length>1?<details className="v5-activity-history v5-classic-research-journal">
+      <summary>查看本次打开期间的研究动态（{activityLog.length} 条）</summary>
+      <ol>{activityLog.map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
        <time>{new Date(event.at).toLocaleTimeString('zh-CN')}</time> · {v5EventText(event)}
       </li>)}</ol>
      </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
-      岗位研究曾遇到异常，已经保存的报告仍可查看。
+      岗位研究曾遇到异常，已保存的报告仍可查看。
       {task.failure_streak?' 已记录重试 '+task.failure_streak+' 次。':''}
      </div>:null}
-     <p className="v5-note">页面仅展示实际保存的进展。网络中断后可重新打开任务；临时任务按保存期限管理。</p>
-     <details className="v5-task-tools">
-      <summary>任务管理与技术指标</summary>
-      <div className="v5-task-tools-inner">
-       <span className="v5-task-sub">模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
-       <span className="v5-task-sub">已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
-       <button className="v5-secondary v5-danger-link" type="button" disabled={busy} onClick={()=>{void remove();}}>永久删除资料</button>
-      </div>
-     </details>
+     <div className="v5-classic-research-footer">
+      <p>仅显示实际保存的研究进展；网络中断后可重新打开任务。临时保存与长期归档是两种不同的保存状态。</p>
+      <details className="v5-task-tools">
+       <summary>任务管理与技术指标</summary>
+       <div className="v5-task-tools-inner">
+        <span className="v5-task-sub">公开线索复用 {task?.public_assets_reused||0}</span>
+        <span className="v5-task-sub">模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
+        <span className="v5-task-sub">已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
+        {task?.timing?.total_elapsed_ms!=null?<span className="v5-task-sub">完成耗时 {friendlyDuration(task.timing.total_elapsed_ms)}</span>:null}
+        <button className="v5-secondary v5-danger-link" type="button" disabled={busy} onClick={()=>{void remove();}}>永久删除资料</button>
+       </div>
+      </details>
+     </div>
     </section>}
     {archives.length>0?<details className="v5-panel v5-history">
      <summary>我的长期匹配报告 · {archives.length} 项</summary>
