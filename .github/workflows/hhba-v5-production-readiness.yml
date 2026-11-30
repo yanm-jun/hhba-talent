@@ -1,0 +1,26 @@
+name: HHBA V5 production readiness (read-only)
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/scripts/v5-production-readiness.mjs'
+      - '.github/workflows/hhba-v5-production-readiness.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/scripts/v5-production-readiness.mjs'
+      - '.github/workflows/hhba-v5-production-readiness.yml'
+permissions:
+  contents: read
+jobs:
+  production-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate live V5 status, Cloudflare bindings and anonymous access control
+        run: node apps/web/scripts/v5-production-readiness.mjs
