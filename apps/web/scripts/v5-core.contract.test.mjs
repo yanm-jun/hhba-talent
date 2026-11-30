@@ -147,7 +147,7 @@ test('V5 reuses only fresh, public official source hints and never caches applic
     title:'区域督导',location:'济南',checked_at:new Date().toISOString()
    }]})};
   }
- }};
+ }}};
  const env={HHBA_V5_PUBLIC_ASSETS_ENABLED:'1',HHBA_JOB_JD_DB:db};
  const profile={role_directions:['区域督导'],career_summary:'PRIVATE_RESUME_MUST_NEVER_BE_PERSISTED'};
  const hints=await v5PublicAssetHints(env,profile,'区域督导');
