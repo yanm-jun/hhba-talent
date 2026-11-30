@@ -1,0 +1,50 @@
+name: HHBA V5 candidate workspace desktop mobile acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/services/v5WorkspaceState.mjs'
+      - 'apps/web/src/services/v5WorkspaceState.d.mts'
+      - 'apps/web/src/styles/v5-candidate-workspace.css'
+      - 'apps/web/scripts/v5-candidate-workspace-browser.py'
+      - '.github/workflows/hhba-v5-candidate-workspace-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-workspace-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build candidate workspace
+        working-directory: apps/web
+        env:
+          VITE_HHBA_REAL_AUTH_ENABLED: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          node --test scripts/v5-core.contract.test.mjs scripts/v5-test-entry.contract.test.mjs
+      - name: Install Chromium
+        run: |
+          python3 -m pip install 'playwright>=1.55,<2'
+          python3 -m playwright install --with-deps chromium
+      - name: Verify desktop/mobile live React interaction with synthetic private API fixtures
+        working-directory: apps/web
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 >/tmp/hhba-v5-ui-preview.log 2>&1 &
+          python3 scripts/v5-candidate-workspace-browser.py
+      - name: Upload visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hhba-v5-candidate-workspace-desktop-mobile
+          path: apps/web/tmp/v5-candidate-workspace/*.png
+          if-no-files-found: warn
+          retention-days: 7
