@@ -90,13 +90,45 @@ export function V5TestPage({user}:{user:User|null}){
  },[loggedIn]);
  useEffect(()=>{
   if(!loggedIn||!isActive||!taskId)return;
-  let closed=false;
+  let closed=false,revision=-1,lastState='',lastPhase='';
+  const controller=new AbortController();
   const tick=()=>{
    void refresh(taskId).catch(e=>{if(!closed)setError(e instanceof Error?e.message:'进度读取失败');});
   };
-  tick();
-  const interval=window.setInterval(tick,4000);
-  return()=>{closed=true;window.clearInterval(interval);};
+  const watch=async()=>{
+   while(!closed){
+    try{
+     const cursor=new URLSearchParams({id:taskId,since:String(revision),state:lastState,phase:lastPhase});
+     const response=await fetch('/api/match-v5/events?'+cursor.toString(),{
+      method:'GET',cache:'no-store',signal:controller.signal,
+      headers:{Authorization:'Bearer '+auth(),Accept:'text/event-stream'}
+     });
+     if(!response.ok||!response.body)throw Error('V5_EVENTS_UNAVAILABLE');
+     const reader=response.body.getReader(),decoder=new TextDecoder();
+     let buffer='';
+     while(!closed){
+      const chunk=await reader.read();if(chunk.done)break;
+      buffer+=decoder.decode(chunk.value,{stream:true});
+      let index;
+      while((index=buffer.indexOf('\n\n'))>=0){
+       const frame=buffer.slice(0,index);buffer=buffer.slice(index+2);
+       const dataLine=frame.split('\n').find(x=>x.startsWith('data: '));
+       if(!dataLine||!frame.includes('event: progress'))continue;
+       const event=JSON.parse(dataLine.slice(6)) as {revision:number;state:string;phase:string};
+       if(!Number.isSafeInteger(event.revision))continue;
+       revision=event.revision;lastState=event.state;lastPhase=event.phase;
+       tick(); // the full report is retrieved only after its encrypted commit
+      }
+     }
+    }catch{
+     if(!closed)tick(); // fall back to a safe read when the event stream drops
+     if(!closed)await new Promise(resolve=>window.setTimeout(resolve,4000));
+    }
+   }
+  };
+  tick();void watch();
+  const safety=window.setInterval(tick,30000);
+  return()=>{closed=true;controller.abort();window.clearInterval(safety);};
  },[loggedIn,isActive,taskId]);
  const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return;
@@ -212,7 +244,7 @@ export function V5TestPage({user}:{user:User|null}){
       {task.last_event.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
      </p>:null}
      {task?.last_error_code?<p role="status" style={{color:'#956044',fontSize:12}}>最近一次后台重试：{task.last_error_code}（不会把失败任务算作完成）</p>:null}
-     <p style={{color:'#8b96a1',fontSize:12,margin:'15px 0 0'}}>离开页面后后台任务继续；重新打开此页面可读取已保存的真实进度。每份合格报告会在轮询时自动出现。</p>
+     <p style={{color:'#8b96a1',fontSize:12,margin:'15px 0 0'}}>离开页面后后台任务继续；重新打开此页面可读取已保存的真实进度。每份合格报告写入加密存储后，通过事件流通知前端；网络异常时保留定期刷新。</p>
     </section>}
     {!!history.length&&taskId?<section style={{...BOX,padding:16}}>
      <div style={{fontSize:13,fontWeight:600,marginBottom:10}}>我的匹配记录（保存期内）</div>
