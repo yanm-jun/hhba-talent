@@ -70,8 +70,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   // still RUNNING. Commit the terminal D1 state before acknowledging completion.
   if(state.status==='COMPLETE'){
    state.completed_at_ms=state.completed_at_ms||Date.now();
-   if(state.status==='COMPLETE')state.completed_at_ms=state.completed_at_ms||Date.now();
-  await v5Commit(env,claim,state);
+   await v5Commit(env,claim,state);
    committed=true;
    return {status:'COMPLETE',qualified_reports:state.reports.length};
   }
@@ -154,6 +153,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     }
    }
   }
+  if(state.status==='COMPLETE')state.completed_at_ms=state.completed_at_ms||Date.now();
   await v5Commit(env,claim,state);
   committed=true;
   return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
