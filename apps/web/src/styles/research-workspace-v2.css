@@ -195,3 +195,33 @@
  .hhba-rf-intelligence .hhba-rf-glass-ribbons{animation:none!important;transform:none!important}
  .hhba-rf-stage-trigger>svg,.hhba-rf-expand-item summary svg{transition:none}
 }
+
+/* Siri style edge illumination belongs ONLY to the big matching dialog.
+ * No rainbow lamp is drawn around the orb itself (user selected OFF).
+ * Matching functionality, scroll areas and modal close behaviour stay intact. */
+@property --hhba-siri-edge-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
+.hhba-match-modal.hhba-report-first-dialog{
+ --hhba-siri-edge-angle:0deg;border:2px solid transparent;
+ background:linear-gradient(#fff,#fff) padding-box,
+ conic-gradient(from var(--hhba-siri-edge-angle),#d88fd8,#87a8f0,#7bd9e4,#ace8d8,#bb99e4,#e49bca,#d88fd8) border-box;
+ box-shadow:0 28px 90px rgba(16,42,90,.22),0 0 22px rgba(112,155,231,.25),0 0 12px rgba(216,142,215,.26);
+ animation:hhba-siri-dialog-edge 15s linear infinite;
+}
+.hhba-match-modal.hhba-report-first-dialog::before{
+ content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;
+ box-shadow:inset 0 0 11px rgba(131,178,240,.14),inset 0 0 5px rgba(223,157,234,.13);
+}
+@keyframes hhba-siri-dialog-edge{to{--hhba-siri-edge-angle:360deg}}
+.hhba-report-first .hhba-rf-glass-stage{height:194px;width:238px;overflow:visible;display:grid;place-items:center}
+.hhba-report-first .hhba-rf-glass-stage .hhba-siri-orb{--hhba-orb-size:153px}
+.hhba-report-first .hhba-rf-intelligence{overflow:hidden;min-height:280px}
+.hhba-rf-brand-icon img{display:block;max-width:30px;max-height:30px;object-fit:contain}
+@media(max-width:640px){
+ .hhba-report-first .hhba-rf-glass-stage{height:147px;width:187px}
+ .hhba-report-first .hhba-rf-glass-stage .hhba-siri-orb{--hhba-orb-size:112px}
+ .hhba-report-first .hhba-rf-intelligence{min-height:215px}
+ .hhba-match-modal.hhba-report-first-dialog{border-width:1px}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-match-modal.hhba-report-first-dialog{animation:none!important}
+}

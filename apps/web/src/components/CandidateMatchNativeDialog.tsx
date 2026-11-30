@@ -183,7 +183,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      {notice&&<p className="hhba-match-disclaimer" role="alert">{notice}{result.matches.length>0?' 已显示本次收到的岗位；请核对招聘原始页面。':''}</p>}
      {!optimizedJobUrl&&<ReportFirstErrorBoundary>
       <ReportFirstMatchExperience profile={result.profile} report={researchReport} jobs={researchJobs} officialJobs={result.matches}
-       pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
+       researchTaskId={result.research_task_id||'match-session'} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
        onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?
