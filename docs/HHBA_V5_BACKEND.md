@@ -127,3 +127,11 @@ Response contains `task_id`, target `20`, and `background_scheduled`. Read-only 
 ## Dedicated V5 storage key
 
 The production readiness check exposed that the legacy resume checkpoint secret is not a reliable V5 precondition. V5 now uses `HHBA_V5_STORAGE_SECRET` exclusively for HMAC task identity and AES-GCM state encryption, with domain-separated derivation. Provision an independent cryptographically random value of at least 32 characters as a Pages **secret** in production before deployment. Do not rotate or delete the historical V4 or resume-rewrite keys. Existing V5 task table was empty at migration time. Verify `/api/match-v5/status` reports encrypted storage ready and use the separate read-only production smoke before any real authorized match.
+
+## V5 performance baseline measurement (2026-11-30)
+
+Each applicant's encrypted task snapshot records real task-start, first accepted report and task completion timestamps. It computes first-report latency and total task duration using those timestamps, not interface animation or estimates. It also counts prior failed execution attempts cleared after a successful checkpoint.
+
+The per-stage model usage counters preserve successful provider calls, input/output tokens and request latencies. Monetary cost cannot be calculated reliably without the actual relay price. These metrics are owner-scoped and never write raw CVs to D1 or public logs.
+
+An interrupted final R2 checkpoint can be reconciled to COMPLETE in D1 by the next authorized background step, without repeating the paid model request. Until production users consent and run actual tasks, there is no honest 20-report latency, recovery rate or per-task dollar value to report.
