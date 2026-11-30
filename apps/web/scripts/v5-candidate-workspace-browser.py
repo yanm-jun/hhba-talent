@@ -166,7 +166,9 @@ with sync_playwright() as p:
         expect(page.get_by_text("岗位研究服务暂不可启动新任务",exact=False)).to_be_visible(timeout=30000)
         expect(page.get_by_text("我的长期匹配报告",exact=False)).to_be_visible(timeout=20000)
         expect(page.get_by_text("最近研究记录",exact=False)).to_be_visible(timeout=20000)
-        expect(page.locator(".v5-dropzone")).to_be_visible()
+        # When history exists, the page restores it even if AI is unavailable.
+        expect(page.locator(".v5-task-summary")).to_be_visible()
+        expect(page.locator(".v5-report-summary")).to_be_visible()
         no_overflow(page,device+"-degraded")
         page.screenshot(path=str(OUT/(device+"-degraded.png")),full_page=True,animations="disabled")
         context.close()
