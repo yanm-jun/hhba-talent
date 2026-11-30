@@ -1,12 +1,14 @@
-import {useEffect,useMemo,useState,type ChangeEvent,type CSSProperties} from 'react';
-import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
-import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
+import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
 import {TargetedResumeOptimization} from '../components/TargetedResumeOptimization';
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
+import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
+import '../styles/v5-candidate-workspace.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -26,8 +28,6 @@ type V5Task={id:string;status:string;stage:string;target:number;candidates_found
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type ArchiveRow={task_id:string;report_count:number;archived_at_ms:number};
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
-const BOX:CSSProperties={border:'1px solid #e7eaed',borderRadius:18,background:'#fff',padding:'clamp(18px,3vw,30px)',boxShadow:'0 7px 24px rgba(32,47,64,.035)'};
-const BTN:CSSProperties={border:'1px solid #e0e5e9',borderRadius:12,background:'#fff',padding:'10px 15px',cursor:'pointer',fontSize:14};
 const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(milliseconds==null||!Number.isFinite(milliseconds))return '待统计';
  const seconds=Math.floor(Math.max(0,milliseconds)/1000);
@@ -51,12 +51,16 @@ export function V5TestPage({user}:{user:User|null}){
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
-  [position,setPosition]=useState(0),[history,setHistory]=useState<HistoryRow[]>([]),
+  [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
-  [wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
-  [selectedWordId,setSelectedWordId]=useState(''),[optimizationOpen,setOptimizationOpen]=useState(false);
+  [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
+  [selectedWordId,setSelectedWordId]=useState('');
+ const swipeStart=useRef<{x:number;y:number}|null>(null);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
- const reports=task?.reports||[],report=reports[Math.min(position,Math.max(0,reports.length-1))];
+ const reports=task?.reports||[];
+ const position=v5SelectedIndex(reports,selectedReportId),report=reports[position]||null;
+ useEffect(()=>{if(!selectedReportId&&report?.source_url)setSelectedReportId(report.source_url);},[selectedReportId,report?.source_url]);
+ useEffect(()=>{setOpenPanel(null);},[report?.source_url,taskId]);
  const targetJob=useMemo(()=>{
   if(!report)return null;
   try{return v5OptimizationJob(report);}catch{return null;}
@@ -65,15 +69,27 @@ export function V5TestPage({user}:{user:User|null}){
  const selectedWord=wordResumes.find(x=>x.id===selectedWordId);
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
- const stage=task?.stage==='PROFILE'?'正在理解职业经历':task?.stage==='SEARCH'?'正在深入研究真实岗位':
-  task?.stage==='REPORT'?'正在根据真实简历生成匹配报告':task?.stage==='COMPLETE'?'20 份报告已完成':
-  task?.status==='CANCELLED'?'已停止，报告已保存':task?.status==='ARCHIVED'?'已归档的岗位报告':'准备运行';
+ const stage=v5StageText(task),milestones=v5WorkMilestones(task);
+ const navigate=(delta:number)=>setSelectedReportId(v5AdjacentJobUrl(reports,report?.source_url||null,delta));
+ const onCardTouchEnd=(event:React.TouchEvent)=>{
+  const start=swipeStart.current;swipeStart.current=null;
+  if(!start||event.changedTouches.length!==1)return;
+  const dx=event.changedTouches[0].clientX-start.x,dy=event.changedTouches[0].clientY-start.y;
+  if(Math.abs(dx)<65||Math.abs(dy)>Math.abs(dx)*.7)return;
+  navigate(dx<0?1:-1);
+ };
+ const keyboardNavigate=(event:React.KeyboardEvent)=>{
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  const tag=(event.target as HTMLElement)?.tagName;
+  if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(tag))return;
+  event.preventDefault();navigate(event.key==='ArrowRight'?1:-1);
+ };
  const testsReady=ready?.enabled===true&&ready.readiness?.database===true&&
   ready.readiness?.provider===true&&ready.readiness?.encrypted_private_storage===true&&
   ready.readiness?.background_driver_ready===true;
  const refresh=async(id:string)=>{
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
-  setTask(data);setPosition(old=>Math.min(old,Math.max(0,(data.reports?.length||0)-1)));return data;
+  setTask(data);return data;
  };
  useEffect(()=>{
   let closed=false;
@@ -150,13 +166,26 @@ export function V5TestPage({user}:{user:User|null}){
   let closed=false;
   void listPrivateResumes().then(items=>{
    if(closed)return;
+   setSavedResumes(items);
    const docs=items.filter(x=>/\.docx$/i.test(x.name));
    setWordResumes(docs);
    setSelectedWordId(old=>docs.some(x=>x.id===old)?old:docs[0]?.id||'');
   }).catch(()=>{if(!closed)setWordResumes([]);});
   return()=>{closed=true;};
  },[loggedIn]);
- useEffect(()=>{setOptimizationOpen(false);},[position,taskId]);
+
+ const chooseSavedResume=async(item:PrivateResume)=>{
+  setBusy(true);setError('');
+  try{
+   const contents=await fetchPrivateResumeForLocalReview(item);
+   const mime=/\.pdf$/i.test(item.name)?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+   const file=new File([contents],item.name,{type:mime});
+   const text=await extractResumeTextLocally(file);
+   setResume(redactResumeTextLocally(text));setFileName(item.name);
+   if(/\.docx$/i.test(item.name))setSelectedWordId(item.id);
+  }catch(e){setError(e instanceof Error?e.message:'读取已保存简历失败');}
+  finally{setBusy(false);}
+ };
  const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return;
   setBusy(true);setError('');
@@ -177,7 +206,7 @@ export function V5TestPage({user}:{user:User|null}){
     resume_text:resume,role,city,consent:true,recovery_consent:true
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
-   setTaskId(result.task_id);setTask(null);setPosition(0);
+   setTaskId(result.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    void refresh(result.task_id).catch(()=>{});
    void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
@@ -198,7 +227,7 @@ export function V5TestPage({user}:{user:User|null}){
   try{
    const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
    sessionStorage.removeItem('hhba:v5-test-task-id');
-   setTaskId(id);setPosition(0);
+   setTaskId(id);setSelectedReportId(null);setOpenPanel(null);
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
     qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
@@ -224,156 +253,261 @@ export function V5TestPage({user}:{user:User|null}){
    else await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    setArchives(old=>old.filter(x=>x.task_id!==taskId));
-   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setPosition(0);
+   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
  const completion=useMemo(()=>Math.min(100,Math.round(count/20*100)),[count]);
  return <Shell user={user}>
-  <main style={{maxWidth:900,margin:'32px auto 90px',padding:'0 16px',color:'#222d38'}}>
-   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:20}}>
-    <a href="/candidate/match" style={{display:'flex',gap:6,alignItems:'center',fontSize:13,color:'#657280',textDecoration:'none'}}><ArrowLeft size={15}/> 返回匹配主页</a>
-    <span style={{fontSize:12,padding:'6px 10px',background:'#e8f2fe',borderRadius:20,color:'#2368af'}}>V5 独立测试通道</span>
-   </div>
-   <h1 style={{fontSize:'clamp(25px,4vw,34px)',letterSpacing:'-0.035em',margin:'0 0 8px'}}>更专注的岗位匹配</h1>
-   <p style={{fontSize:14,color:'#697787',lineHeight:1.8,margin:'0 0 25px'}}>真实岗位研究、简历依据对照、匹配报告逐份交付。先产生可读的 AI 参考报告，企业官方 JD 尚未核实时会明确标注，不将参考要求冒充企业要求。</p>
-   {!loggedIn?<section style={BOX}>
-    <h2 style={{fontSize:18}}>请先登录求职者账号</h2>
-    <p style={{color:'#697787'}}>V5 使用同一账号，测试报告只对本人开放。</p>
-    <a href="/candidate/login" style={{display:'inline-block',background:'#111f33',color:'#fff',padding:'11px 17px',borderRadius:12,textDecoration:'none'}}>前往登录</a>
-   </section>:!testsReady?<section style={BOX}>
-    <h2 style={{fontSize:18}}>V5 正在进行上线检查</h2>
-    <p style={{color:'#68788a',lineHeight:1.8}}>目前尚未确认数据库、AI 模型和后台执行器全部可用，不会创建无法运行的空任务。</p>
-    <button style={BTN} onClick={()=>window.location.reload()}><RefreshCw size={14}/> 刷新状态</button>
-   </section>:<div style={{display:'grid',gap:18}}>
-    {!taskId?<section style={BOX}>
-     <h2 style={{fontSize:18,margin:'0 0 14px'}}>上传简历</h2>
-     <label style={{display:'block',border:'1.5px dashed #c8d4e1',borderRadius:14,padding:'24px 18px',textAlign:'center',cursor:'pointer',background:'#f9fbfd'}}>
-      <UploadCloud size={24} style={{display:'block',margin:'0 auto 8px',color:'#3d7dbb'}}/>
-      <strong style={{fontSize:14}}>{fileName||'选择 PDF / DOCX 简历'}</strong>
-      <input type="file" accept=".pdf,.docx" onChange={e=>{void selectFile(e);}} style={{display:'none'}} disabled={busy}/>
-     </label>
-     <label style={{display:'block',fontSize:13,color:'#556270',marginTop:15}}>或直接粘贴简历文字</label>
-     <textarea aria-label="简历文字" value={resume} onChange={e=>setResume(e.target.value)}
-      placeholder="支持粘贴完整工作经历与项目经历" style={{width:'100%',boxSizing:'border-box',marginTop:8,minHeight:120,border:'1px solid #e1e6eb',borderRadius:12,padding:13,fontSize:13,resize:'vertical'}}/>
-     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:12}}>
-      <label style={{fontSize:13}}>意向岗位（选填）<input value={role} onChange={e=>setRole(e.target.value)} placeholder="如：区域督导" style={{display:'block',width:'100%',boxSizing:'border-box',padding:11,marginTop:6,border:'1px solid #e1e6eb',borderRadius:10}}/></label>
-      <label style={{fontSize:13}}>意向城市（选填）<input value={city} onChange={e=>setCity(e.target.value)} placeholder="如：全国 / 济南" style={{display:'block',width:'100%',boxSizing:'border-box',padding:11,marginTop:6,border:'1px solid #e1e6eb',borderRadius:10}}/></label>
+  <main className="v5-page">
+   <nav className="v5-topline" aria-label="页面导航">
+    <a className="v5-back" href="/candidate/match"><ArrowLeft size={15}/> 返回匹配主页</a>
+    <span className="v5-edition">HHBA · V5 体验版</span>
+   </nav>
+   <header className="v5-hero">
+    <h1>找到适合你的下一份工作。</h1>
+    <p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>
+   </header>
+   {!loggedIn?<section className="v5-panel v5-upload-panel">
+    <h2 className="v5-field-heading">先登录求职者账号</h2>
+    <p className="v5-field-help">研究任务、已保存报告和简历文件仅对当前账号开放。</p>
+    <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
+   </section>:!testsReady?<section className="v5-panel v5-upload-panel">
+    <h2 className="v5-field-heading">正在检查匹配服务</h2>
+    <p className="v5-field-help">尚未确认数据库、模型及后台任务执行器全部可用。不会在服务未就绪时创建空任务。</p>
+    <button className="v5-secondary" type="button" onClick={()=>window.location.reload()}><RefreshCw size={15}/> 重新检查</button>
+   </section>:<div className="v5-workspace">
+    {!taskId?<div className="v5-onboarding">
+     <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
+      <h2 className="v5-field-heading">准备你的简历</h2>
+      <p className="v5-field-help">选择已保存的简历，或上传一份新的 PDF / DOCX 文件。AI 只在你授权后开始研究。</p>
+      <label className="v5-dropzone">
+       <UploadCloud size={26} color="#416c8e"/>
+       <strong>{fileName||'选择一份 PDF / DOCX 简历'}</strong>
+       <small>{resume?'简历文字已在本地读取，可开始匹配':'支持 PDF 和 Word，点击选择文件'}</small>
+       <input className="v5-hidden-input" type="file" accept=".pdf,.docx" disabled={busy}
+        onChange={e=>{void selectFile(e);}}/>
+      </label>
+      {savedResumes.length>0?<div className="v5-saved-resume">
+       <span className="v5-small-title">从「我的简历」直接使用</span>
+       <div className="v5-saved-list">
+        {savedResumes.map(item=><button className={'v5-saved-item'+(fileName===item.name?' is-selected':'')}
+         type="button" key={item.id} disabled={busy} onClick={()=>{void chooseSavedResume(item);}}>{item.name}</button>)}
+       </div>
+      </div>:null}
+      <details className="v5-secondary-details">
+       <summary>没有文件？也可以粘贴简历文字</summary>
+       <textarea className="v5-textarea" aria-label="简历文字" value={resume}
+        onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');}}
+        placeholder="粘贴完整工作经历、项目经历和技能信息"/>
+      </details>
+      <div className="v5-field-grid">
+       <label className="v5-field">意向岗位（可选）
+        <input value={role} onChange={e=>setRole(e.target.value)} placeholder="如：区域督导"/>
+       </label>
+       <label className="v5-field">意向城市（可选）
+        <input value={city} onChange={e=>setCity(e.target.value)} placeholder="如：济南 / 全国"/>
+       </label>
+      </div>
+      <label className="v5-consent">
+       <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+       <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
+      </label>
+      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!consent||resume.replace(/\s/g,'').length<40}
+       onClick={()=>{void start();}}>
+       {busy?'正在读取或启动任务…':'开始岗位研究'} <ArrowRight size={17}/>
+      </button>
+     </section>
+     <aside className="v5-panel v5-aside" aria-label="服务说明">
+      <h2>你的研究流程</h2>
+      <div className="v5-aside-item"><span className="v5-aside-index">01</span><span>理解真实工作经历与求职方向</span></div>
+      <div className="v5-aside-item"><span className="v5-aside-index">02</span><span>联网寻找岗位来源，排除商业招聘平台</span></div>
+      <div className="v5-aside-item"><span className="v5-aside-index">03</span><span>依据简历证据生成参考匹配报告</span></div>
+      <div className="v5-aside-item"><span className="v5-aside-index">04</span><span>完成一份就保存一份，可按岗位优化原 Word</span></div>
+      <p className="v5-note">找不到企业完整 JD 时，提供明确标注的 AI 参考 JD，而不是假称已核实的招聘条件。</p>
+     </aside>
+    </div>:<section className="v5-panel v5-task-summary" aria-label="当前研究进度">
+     <div className="v5-task-top">
+      <div>
+       <span className="v5-kicker">正在交付的岗位研究</span>
+       <h2 aria-live="polite">{stage}</h2>
+       <p className="v5-task-sub">{task?.status==='COMPLETE'?'20 份合格报告已保存':
+        task?.status==='ARCHIVED'?'此处展示你主动长期归档的报告':
+        task?.status==='CANCELLED'?'当前任务已停止，已完成报告仍可读取':'后台持续执行 · 离开页面不会停止研究'}</p>
+      </div>
+      {isActive?<div className="v5-task-header-actions">
+       <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{void cancel();}}><XCircle size={15}/> 停止并保留报告</button>
+      </div>:<div className="v5-task-header-actions">
+       {count>0&&task?.status!=='ARCHIVED'&&!archives.some(a=>a.task_id===taskId)?
+        <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{void saveArchive();}}>
+         <BookmarkCheck size={15}/> 保存到我的报告
+        </button>:null}
+       <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{
+        sessionStorage.removeItem('hhba:v5-test-task-id');
+        setTaskId(null);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+       }}>开始新任务</button>
+      </div>}
      </div>
-     <label style={{display:'flex',alignItems:'flex-start',gap:8,fontSize:13,lineHeight:1.7,marginTop:18,color:'#586574'}}>
-      <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} style={{marginTop:5}}/>
-      我已阅读并同意《隐私政策》，授权进行 AI 简历分析与岗位匹配，并允许加密保存执行状态以恢复任务。
-     </label>
-     <button onClick={()=>{void start();}} disabled={busy||!consent} style={{...BTN,background:'#173451',color:'#fff',border:0,padding:'13px 22px',marginTop:17,opacity:(busy||!consent)?0.5:1}}>
-      {busy?'正在处理…':'开始 V5 岗位研究'}
-     </button>
-    </section>:<section style={BOX}>
-     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-      <div><div style={{fontSize:12,color:'#7a8997'}}>本次 V5 任务 · {task?.status==='COMPLETE'?'已完成':task?.status==='ARCHIVED'?'长期归档':'后台持续执行'}</div>
-      <h2 style={{fontSize:20,margin:'6px 0'}}>{stage}</h2></div>
-      {isActive?<button type="button" onClick={()=>{void cancel();}} disabled={busy} style={{...BTN,color:'#9c4844'}}><XCircle size={14}/> 停止并保留报告</button>:
-       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-        {count>0&&task?.status!=='ARCHIVED'&&!archives.some(a=>a.task_id===taskId)?
-         <button type="button" disabled={busy} style={BTN} onClick={()=>{void saveArchive();}}>加密保存到我的匹配报告</button>:null}
-        <button type="button" disabled={busy} style={BTN} onClick={()=>{sessionStorage.removeItem('hhba:v5-test-task-id');setTaskId(null);setTask(null);setPosition(0);}}>开始新任务</button>
-        <button type="button" disabled={busy} style={{...BTN,color:'#9c4844'}} onClick={()=>{void remove();}}>永久删除资料</button>
-       </div>}
+     <div className="v5-progress-head"><strong aria-live="polite">{count}</strong><span>/ 20 份完整匹配报告</span></div>
+     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={count} aria-valuemin={0} aria-valuemax={20}>
+      <div className="v5-progress-value" style={{width:completion+'%'}}/>
      </div>
-     <div style={{display:'flex',alignItems:'baseline',gap:8,marginTop:16}}><strong style={{fontSize:30}}>{count}</strong><span style={{fontSize:14,color:'#7b8793'}}>/ 20 份合格报告</span></div>
-     <div style={{height:7,background:'#edf1f5',borderRadius:8,margin:'12px 0 14px',overflow:'hidden'}}><div style={{width:completion+'%',height:'100%',background:'#306eaf',transition:'width .3s'}}/></div>
-     <div style={{display:'flex',gap:16,flexWrap:'wrap',color:'#788595',fontSize:12}}>
-      <span>已发现候选 {task?.candidates_found||0}</span><span>已研究岗位 {task?.jobs_reviewed||0}</span>
-      <span>搜索轮次 {task?.search_rounds||0}</span>
-      <span>复用公开线索 {task?.public_assets_reused||0}</span>
-      <span>模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
-      <span>首份报告 {friendlyDuration(task?.timing?.first_report_elapsed_ms)}</span>
-      {task?.timing?.total_elapsed_ms!=null?<span>总耗时 {friendlyDuration(task.timing.total_elapsed_ms)}</span>:null}
-      <span>已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
+     <div className="v5-stages" aria-label="研究阶段">
+      {milestones.map((item,i)=><div key={i} className={'v5-stage'+(item.done?' is-done':'')+(item.active?' is-active':'')}>
+       <span className="v5-stage-mark"/>{item.label}
+      </div>)}
      </div>
-     {task?.last_event?.kind?<p style={{fontSize:12,color:'#6b8292',margin:'12px 0 0'}}>
-      最近成果：{task.last_event.kind==='REPORT_READY'?'新增完整匹配报告':
-       task.last_event.kind==='CANDIDATES_FOUND'?'发现更多候选':
-       task.last_event.kind==='OFFICIAL_HINTS_REUSED'?'找到可复核的官方岗位线索':
-       task.last_event.kind==='PROFILE_READY'?'完成简历理解':'完成一次研究步骤'}
-      {task.last_event.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
-     </p>:null}
-     {task?.last_error_code?<p role="status" style={{color:'#956044',fontSize:12}}>最近一次后台重试：{task.last_error_code}（不会把失败任务算作完成）</p>:null}
-     <p style={{color:'#8b96a1',fontSize:12,margin:'15px 0 0'}}>离开页面后后台任务继续；重新打开此页面可读取已保存的真实进度。每份合格报告写入加密存储后，通过事件流通知前端；网络异常时保留定期刷新。</p>
+     <div className="v5-metrics">
+      <span>发现岗位 <strong>{task?.candidates_found||0}</strong></span>
+      <span>已研究 <strong>{task?.jobs_reviewed||0}</strong></span>
+      <span>研究轮次 <strong>{task?.search_rounds||0}</strong></span>
+      <span>公开线索复用 <strong>{task?.public_assets_reused||0}</strong></span>
+      <span>首份报告 <strong>{friendlyDuration(task?.timing?.first_report_elapsed_ms)}</strong></span>
+      {task?.timing?.total_elapsed_ms!=null?<span>完成耗时 <strong>{friendlyDuration(task.timing.total_elapsed_ms)}</strong></span>:null}
+     </div>
+     <div className="v5-activity" aria-live="polite">
+      <span className="v5-activity-dot"/>
+      {task?.last_event?.kind?v5EventText(task.last_event):'正在等待首条已保存的研究进展'}
+      {task?.last_event?.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
+     </div>
+     {task?.last_error_code?<div className="v5-state-alert" role="status">
+      后台最近遇到一次异常，当前报告不会被算作已完成。代码：{task.last_error_code}。
+      {task.failure_streak?' 已记录重试 '+task.failure_streak+' 次。':''}
+     </div>:null}
+     <p className="v5-note">页面仅展示实际保存的进展。网络中断后可重新打开任务；临时任务按保存期限管理。</p>
+     <details className="v5-task-tools">
+      <summary>任务管理与技术指标</summary>
+      <div className="v5-task-tools-inner">
+       <span className="v5-task-sub">模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
+       <span className="v5-task-sub">已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
+       <button className="v5-secondary v5-danger-link" type="button" disabled={busy} onClick={()=>{void remove();}}>永久删除资料</button>
+      </div>
+     </details>
     </section>}
-    {!!archives.length?<section style={{...BOX,padding:16}}>
-     <div style={{fontSize:13,fontWeight:600,marginBottom:10}}>我的长期匹配报告（独立授权、加密保存）</div>
-     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-      {archives.map(row=><button key={row.task_id} type="button" disabled={busy} style={{...BTN,fontSize:12}} onClick={()=>{void viewArchive(row.task_id);}}>
+    {archives.length>0?<details className="v5-panel v5-history">
+     <summary>我的长期匹配报告 · {archives.length} 项</summary>
+     <div className="v5-history-body">
+      {archives.map(row=><button key={row.task_id} type="button" className="v5-saved-item" disabled={busy}
+       onClick={()=>{void viewArchive(row.task_id);}}>
        {new Date(row.archived_at_ms).toLocaleDateString('zh-CN')} · {row.report_count} 份报告
       </button>)}
      </div>
-    </section>:null}
-    {!!history.length&&taskId?<section style={{...BOX,padding:16}}>
-     <div style={{fontSize:13,fontWeight:600,marginBottom:10}}>我的匹配记录（保存期内）</div>
-     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-      {history.map(row=><button key={row.task_id} type="button" style={{...BTN,background:row.task_id===taskId?'#edf5ff':'#fff',fontSize:12}} onClick={()=>{
-       setTaskId(row.task_id);setTask(null);setPosition(0);
-       sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
-       void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'记录读取失败'));
-      }}>{new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'进行中':row.state==='COMPLETE'?'已完成':'已停止'}</button>)}
+    </details>:null}
+    {history.length>0?<details className="v5-panel v5-history">
+     <summary>最近研究记录 · {history.length} 项</summary>
+     <div className="v5-history-body">
+      {history.map(row=><button key={row.task_id} type="button" className={'v5-saved-item'+(row.task_id===taskId?' is-selected':'')}
+       onClick={()=>{
+        setTaskId(row.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+        sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
+        void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'读取历史报告失败'));
+       }}>
+       {new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'进行中':row.state==='COMPLETE'?'已完成':'已停止'}
+      </button>)}
      </div>
-    </section>:null}
-    {report?<section style={BOX}>
-     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,fontSize:12,color:'#718292'}}>
-      <span>岗位匹配报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
-      <strong style={{fontSize:26,color:'#356faa'}}>{report.match_score}<span style={{fontSize:12}}> / 100</span></strong>
-     </div>
-     <h2 style={{fontSize:23,margin:'4px 0'}}>{report.title}</h2>
-     <p style={{fontSize:14,color:'#71818f',margin:'5px 0 12px'}}>{report.company} · {report.location}</p>
-     <div style={{padding:12,background:'#f1f6fc',borderRadius:12,fontSize:12,color:'#52687e',lineHeight:1.7}}>
-      <ShieldCheck size={15} style={{verticalAlign:'middle',marginRight:5}}/>
-      AI 参考 JD · 尚未核实为企业官方招聘要求。评分是与真实简历经历的参考适配度，不是录用概率。
-     </div>
-     <h3 style={{fontSize:15,marginTop:21}}>匹配依据</h3>
-     <p style={{fontSize:14,lineHeight:1.8}}>{report.reason}</p>
-     {typeof report.evidence_coverage_percent==='number'?<p style={{fontSize:12,color:'#768697'}}>已分析要求的经历证据覆盖率：{report.evidence_coverage_percent}% · 参考分只依据已提交的简历证据校准，并非实际企业要求或录用概率。</p>:null}
-     <blockquote style={{margin:'14px 0',padding:'13px 17px',borderLeft:'3px solid #4079b3',background:'#f9fbfe',color:'#556979',fontSize:13}}>简历原文：{report.resume_quote}</blockquote>
-     <h3 style={{fontSize:15,marginTop:24}}>逐项经历对照</h3>
-     {(report.comparisons||[]).map((row,i)=><div key={i} style={{padding:'13px 0',borderBottom:'1px solid #edf0f2',fontSize:13,lineHeight:1.65}}>
-      <strong>{row.requirement}</strong><span style={{color:'#7d8b97',marginLeft:8}}>{row.status==='MATCH'?'经历吻合':row.status==='PARTIAL'?'部分适配':'需要补足'}</span>
-      <div style={{color:'#556776',marginTop:4}}>{row.analysis}</div>
-      {row.resume_evidence?<div style={{fontSize:12,color:'#8793a0'}}>简历依据：{row.resume_evidence}</div>:null}
-     </div>)}
-     <h3 style={{fontSize:15,marginTop:24}}>AI 参考岗位职责</h3>
-     <p style={{fontSize:13,lineHeight:1.9,color:'#526374',whiteSpace:'pre-wrap'}}>{report.reference_jd}</p>
-     <h3 style={{fontSize:15,marginTop:24}}>简历调整建议</h3>
-     <ul style={{paddingLeft:20,color:'#516373',fontSize:13,lineHeight:1.9}}>{(report.advice||[]).map((x,i)=><li key={i}>{x}</li>)}</ul>
-     <section style={{marginTop:22,padding:16,border:'1px solid #e3eaf2',borderRadius:14,background:'#fbfcfe'}}>
-      <h3 style={{fontSize:15,margin:'0 0 7px'}}>针对这一岗位优化原 Word</h3>
-      <p style={{fontSize:12,color:'#667a8a',lineHeight:1.8,margin:'0 0 12px'}}>
-       采用上面的 AI 参考 JD 作为写作方向，不将其视为企业官方要求。原始 Word 仍由本人逐项确认修改，并保留独立岗位版本及 Word/PDF 导出能力。
-      </p>
-      {!wordResumes.length?<p style={{fontSize:13,color:'#617589'}}>尚未找到当前账号保存的 DOCX 简历。请先到 <a href="/candidate/account/resume">我的简历</a> 上传并保存原 Word，才能保留原格式优化。</p>:
-      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-       <select aria-label="选择本人原 Word 简历" value={selectedWordId} onChange={e=>{setSelectedWordId(e.target.value);setOptimizationOpen(false);}}
-        style={{padding:9,border:'1px solid #dbe3ec',borderRadius:9,maxWidth:'100%'}}>
-        {wordResumes.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
-       </select>
-       <button type="button" disabled={!targetJob||!selectedWord} style={BTN} onClick={()=>setOptimizationOpen(v=>!v)}>
-        {optimizationOpen?'收起原 Word 优化':'打开 Word/PDF 定向优化'}
+    </details>:null}
+    {report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
+     <div className="v5-report-summary" role="region" tabIndex={0}
+      aria-label="岗位卡片，支持左右方向键和左右滑动"
+      onTouchStart={event=>{
+       if(event.touches.length===1)swipeStart.current={x:event.touches[0].clientX,y:event.touches[0].clientY};
+      }}
+      onTouchCancel={()=>{swipeStart.current=null;}}
+      onTouchEnd={onCardTouchEnd} onKeyDown={keyboardNavigate}>
+      <div className="v5-report-top">
+       <span className="v5-report-index">岗位报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
+       <span className="v5-report-state"><CheckCircle2 size={14}/> 已加密保存</span>
+      </div>
+      <div className="v5-report-body">
+       <div className="v5-report-heading">
+        <h2>{report.title}</h2>
+        <p className="v5-company">{report.company} · {report.location}</p>
+       </div>
+       <div className="v5-score" style={{'--v5-score':Math.min(100,Math.max(0,report.match_score))+'%'} as CSSProperties} aria-label={'匹配参考分 '+report.match_score+' 分'}>
+        <div className="v5-score-inner"><strong>{report.match_score}</strong><small>匹配参考分</small></div>
+       </div>
+      </div>
+      <p className="v5-report-reason">{report.reason}</p>
+      <div className="v5-evidence-chips">
+       <span className="v5-chip is-good">有证据匹配 {report.comparisons?.filter(item=>item.status==='MATCH').length||0} 项</span>
+       <span className="v5-chip">部分适配 {report.comparisons?.filter(item=>item.status==='PARTIAL').length||0} 项</span>
+       <span className="v5-chip is-gap">尚需补足 {report.comparisons?.filter(item=>item.status==='GAP').length||0} 项</span>
+      </div>
+      <div className="v5-source-caveat"><ShieldCheck size={17} style={{flex:'none',marginTop:1}}/>
+       <span>岗位要求来自明确标注的 AI 参考 JD，尚未核实为企业官方要求。分数是简历证据参考分，不是录用概率。</span>
+      </div>
+      <div className="v5-actionbar">
+       <button className="v5-primary" type="button" aria-expanded={openPanel==='research'}
+        onClick={()=>setOpenPanel(v=>v==='research'?null:'research')}>
+        <FileText size={15}/>{openPanel==='research'?'收起完整研究':'查看完整研究'}
        </button>
-      </div>}
-      {optimizationOpen&&targetJob&&targetProfile&&selectedWord?
-       <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url}
-        profile={targetProfile} job={targetJob} sourceResume={selectedWord}
-        requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
-     </section>
-     {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer" style={{display:'inline-flex',gap:6,alignItems:'center',fontSize:13,color:'#2769ab',marginTop:12}}><ExternalLink size={14}/> 查看岗位来源（尚未核实为官方在招）</a>:null}
-     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:24}}>
-      <button style={BTN} onClick={()=>setPosition(x=>Math.max(0,x-1))} disabled={position===0}><ArrowLeft size={14}/> 上一份</button>
-      <button style={BTN} onClick={()=>setPosition(x=>Math.min(reports.length-1,x+1))} disabled={position>=reports.length-1}>下一份 <ArrowRight size={14}/></button>
+       <button className="v5-secondary" type="button" aria-expanded={openPanel==='optimize'}
+        onClick={()=>setOpenPanel(v=>v==='optimize'?null:'optimize')}>
+        <Sparkles size={15}/> 优化我的原 Word
+       </button>
+       {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer">
+        <ExternalLink size={14}/> 查看岗位来源
+       </a>:null}
+      </div>
      </div>
-    </section>:taskId?<section style={{...BOX,textAlign:'center',color:'#758493',fontSize:13,padding:24}}>
-     <FileText size={23} style={{margin:'0 auto 9px'}}/>
-     第一份有简历依据的合格报告生成后将自动展示，当前尚无可以交付的报告。
+     <nav className="v5-navigation" aria-label="切换岗位">
+      <button className="v5-secondary" type="button" onClick={()=>navigate(-1)} disabled={position===0} aria-label="上一份岗位报告"><ArrowLeft size={16}/> 上一份</button>
+      <div className="v5-nav-center"><strong>{String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</strong><span>可左右滑动切换</span></div>
+      <button className="v5-secondary" type="button" onClick={()=>navigate(1)} disabled={position>=reports.length-1} aria-label="下一份岗位报告">下一份 <ArrowRight size={16}/></button>
+     </nav>
+     {openPanel==='research'?<section className="v5-report-details" aria-label="完整研究报告">
+      <div className="v5-detail-section">
+       <h3>匹配依据与简历证据</h3>
+       <p>{report.reason}</p>
+       <div className="v5-quote">简历原文：{report.resume_quote}</div>
+       {typeof report.evidence_coverage_percent==='number'?<p style={{marginTop:12}}>
+        已分析的参考要求中，经历证据覆盖率为 {report.evidence_coverage_percent}%。此比例不是企业录用概率。
+       </p>:null}
+      </div>
+      <div className="v5-detail-section">
+       <h3>逐项经历对照</h3>
+       {(report.comparisons||[]).map((item,i)=><div className="v5-evidence-row" key={i}>
+        <strong>{item.requirement}</strong>
+        <span className={'v5-evidence-tag'+(item.status==='GAP'?' is-gap':'')}>
+         {item.status==='MATCH'?'经历吻合':item.status==='PARTIAL'?'部分适配':'需要补足'}
+        </span>
+        <p>{item.analysis}</p>
+        {item.resume_evidence?<small>简历依据：{item.resume_evidence}</small>:null}
+       </div>)}
+      </div>
+      <div className="v5-detail-section"><h3>AI 参考岗位职责</h3>
+       <p>{report.reference_jd}</p>
+      </div>
+      <div className="v5-detail-section"><h3>简历调整建议</h3>
+       <ul className="v5-recommendations">{(report.advice||[]).map((item,i)=><li key={i}>{item}</li>)}</ul>
+      </div>
+     </section>:null}
+     {openPanel==='optimize'?<section className="v5-optimization" aria-label="针对岗位优化简历">
+      <div className="v5-optimization-head">
+       <div><h3>针对这个岗位，优化你的原 Word</h3>
+        <p>以你本人已保存的 DOCX 为基础，逐项审核建议并导出独立 Word / PDF 版本。参考 JD 不作为企业真实招聘要求。</p>
+       </div>
+       <button className="v5-secondary" type="button" onClick={()=>setOpenPanel(null)}>关闭工作区</button>
+      </div>
+      {!wordResumes.length?<p className="v5-field-help">尚未找到当前账号保存的 DOCX 简历。请先到 <a href="/candidate/account/resume">我的简历</a> 保存原 Word，以保留原有排版。</p>:
+      <div className="v5-word-selector">
+       <label className="v5-field" htmlFor="v5-source-word">选择原 Word</label>
+       <select id="v5-source-word" value={selectedWordId} onChange={e=>setSelectedWordId(e.target.value)}>
+        {wordResumes.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+       </select>
+      </div>}
+      {targetJob&&targetProfile&&selectedWord?
+       <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
+        job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
+     </section>:null}
+    </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
+     <FileText size={25}/>
+     <h3>{task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
+     <p>{task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
+      '后台会继续研究岗位。找到的候选尚不等于合格报告，第一份经过简历证据校验并保存成功后才会展示。'}</p>
     </section>:null}
    </div>}
-   {error?<p role="alert" style={{background:'#fff5f3',border:'1px solid #f4dfdc',color:'#a64e45',padding:13,borderRadius:12,marginTop:16,fontSize:13}}>{error}</p>:null}
+   {error?<p className="v5-error" role="alert">{error}</p>:null}
   </main>
  </Shell>;
 }
