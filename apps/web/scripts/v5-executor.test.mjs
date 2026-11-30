@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {newV5State,normalizeJob} from '../functions/_lib/v5-core.js';
 import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release,
- v5Cancel,v5Delete,v5FindHistory,v5Commit,v5Ready} from '../functions/_lib/v5-store.js';
+ v5Cancel,v5Delete,v5FindHistory,v5Commit,v5WriteState,v5Ready} from '../functions/_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
@@ -78,6 +78,9 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  const result=await v5Progress(env,id,owner);
  assert.equal(result.qualified_reports,1);
  assert.equal(result.stage_usage['job-discovery'].calls,1);
+ assert.ok(result.timing.first_report_at_ms>=result.timing.started_at_ms);
+ assert.ok(result.timing.first_report_elapsed_ms>=0);
+ assert.equal(result.timing.completed_at_ms,null);
  assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
  assert.equal(result.reports[0].source_status,'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
  assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
@@ -199,5 +202,36 @@ test('completed task permanent deletion removes both encrypted report and D1 his
  assert.equal(blobs.has('v5-secure-tasks/'+id),false);
  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_tasks WHERE task_id=?').get(id).n,0);
  assert.deepEqual(await v5FindHistory(env,owner),[]);
+ sqlite.close();
+});
+
+test('successful restart records prior failed executions once without inflating model usage',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.prepare('UPDATE hhba_v5_tasks SET failure_streak=3').run();
+ const result=await v5Execute(env,id,{owner,fetcher:fakeProvider().fetcher});
+ assert.equal(result.status,'CONTINUE');
+ const p=await v5Progress(env,id,owner);
+ assert.deepEqual(p.recovery,{recovered_steps:1,recovered_failures:3});
+ assert.equal(p.model_usage.input_tokens,30);
+ assert.equal(sqlite.prepare('SELECT failure_streak FROM hhba_v5_tasks WHERE task_id=?').get(id).failure_streak,0);
+ sqlite.close();
+});
+
+test('unfinished D1 task with completed encrypted final state closes without another paid model request',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const state=await v5ReadState(env,id);
+ state.status='COMPLETE';state.stage='COMPLETE';
+ state.reports=Array.from({length:20},(_,i)=>({source_url:'https://careers.example.cn/jobs/'+i}));
+ await v5WriteState(env,state);
+ let modelCalls=0;
+ const r=await v5Execute(env,id,{owner,fetcher:async()=>{modelCalls++;throw Error('model must not be retried')}});
+ assert.equal(r.status,'COMPLETE');
+ assert.equal(r.qualified_reports,20);
+ assert.equal(modelCalls,0);
+ const row=await v5TaskRow(env,id,owner);
+ assert.equal(row.state,'COMPLETE');
+ const progress=await v5Progress(env,id,owner);
+ assert.equal(progress.qualified_reports,20);
+ assert.ok(progress.timing.total_elapsed_ms>=0);
  sqlite.close();
 });
