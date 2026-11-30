@@ -26,3 +26,19 @@ test('V5 test page uses consented resume processing and backend verified report 
  assert.match(page,/\/cancel/);
  assert.doesNotMatch(page,/Math\.random\(/);
 });
+
+
+test('V5 UI isolates a single navigable report, defers heavy analysis and retains consent',()=>{
+ assert.match(page,/v5SelectedIndex\(reports,selectedReportId\)/);
+ assert.match(page,/v5AdjacentJobUrl\(reports/);
+ assert.match(page,/onTouchStart=/);
+ assert.match(page,/onTouchEnd=\{onCardTouchEnd\}/);
+ assert.match(page,/onKeyDown=\{keyboardNavigate\}/);
+ assert.match(page,/openPanel==='research'/);
+ assert.match(page,/openPanel==='optimize'/);
+ assert.match(page,/fetchPrivateResumeForLocalReview\(item\)/);
+ assert.match(page,/href="\/privacy"/);
+ assert.match(page,/v5-candidate-workspace\.css/);
+ assert.doesNotMatch(page,/setPosition\(/);
+ assert.doesNotMatch(page,/Math\.random\(/);
+});
