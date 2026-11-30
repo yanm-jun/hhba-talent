@@ -177,3 +177,27 @@ test('V5 adaptive concurrency backs down on failures and only scales after fast 
  assert.equal(v5Concurrency(env,{...healthy,provider_throttle_until:Date.now()+60000},{}),1);
  assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'1'},healthy,{}),1);
 });
+
+test('V5 live event stream emits only committed revision and no report or CV content',async()=>{
+ const {v5EventStream}=await import('../functions/_lib/v5-events.js');
+ const row={revision:5,state:'RUNNING',phase:'REPORT',resume:'PRIVATE_CV_MUST_NOT_LEAK',
+  reports:[{company:'PRIVATE_RESULTS'}]};
+ const response=v5EventStream({},'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner',{
+  since:4,priorState:'RUNNING',priorPhase:'REPORT',read:async()=>row,maxChecks:1
+ });
+ assert.equal(response.status,200);
+ assert.match(response.headers.get('content-type'),/text\/event-stream/);
+ const body=await response.text();
+ assert.match(body,/event: progress/);
+ assert.match(body,/"revision":5/);
+ assert.doesNotMatch(body,/PRIVATE_CV_MUST_NOT_LEAK|PRIVATE_RESULTS/);
+});
+test('V5 event stream also notices cancellation when revision is unchanged',async()=>{
+ const {v5EventStream}=await import('../functions/_lib/v5-events.js');
+ const response=v5EventStream({},'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner',{
+  since:4,priorState:'RUNNING',priorPhase:'REPORT',
+  read:async()=>({revision:4,state:'CANCELLED',phase:'CANCELLED'}),maxChecks:1
+ });
+ const data=await response.text();
+ assert.match(data,/"state":"CANCELLED"/);
+});
