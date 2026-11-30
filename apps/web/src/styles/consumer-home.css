@@ -1,0 +1,87 @@
+/* HHBA consumer home — quiet editorial hierarchy, familiar original entry points. */
+.app-shell .hhba-public-hero{
+  max-width:900px;margin:clamp(46px,7vw,94px) auto 36px;
+  padding:0 18px;text-align:center;
+}
+.app-shell .hhba-public-hero-logo{margin-bottom:20px}
+.app-shell .hhba-public-hero-logo .hhba-brand-mark img{width:67px;height:67px}
+.app-shell .hhba-public-eyebrow{
+  font-size:10px!important;font-weight:650;letter-spacing:.16em;
+  color:#86868b!important;
+}
+.app-shell .hhba-public-brand-cn{font-size:13px;color:#666a73;letter-spacing:.18em;font-weight:620}
+.app-shell .hhba-public-hero h1{
+  margin:15px auto 16px;max-width:880px;
+  font-size:clamp(36px,5.5vw,62px);letter-spacing:-.052em;
+  line-height:1.17;font-weight:710;color:#1d1d1f;
+  text-wrap:balance;
+}
+.app-shell .hhba-home-brand-slogan{font-size:13px!important;color:#7c7c83!important;letter-spacing:.035em}
+.app-shell .hhba-home-description{
+  max-width:660px;font-size:clamp(14px,1.55vw,17px)!important;
+  line-height:1.85!important;color:#6e6e73!important;
+}
+.app-shell .hhba-home-question{margin-top:27px!important;color:#6e6e73!important;font-size:13px!important}
+.app-shell .hhba-letter-revisit{
+  border-radius:999px;border:1px solid #e2e3e8;background:#fff;
+  color:#52535a;min-height:41px;padding:9px 17px;
+  box-shadow:0 3px 12px rgba(22,29,45,.025);
+}
+.app-shell .hhba-public-entry-grid{
+  width:min(100%,760px);max-width:760px;gap:16px;
+}
+.app-shell .hhba-public-entry-grid .hhba-entry-card{
+  padding:23px 25px;min-height:212px;border:1px solid #e8e8ed;
+  border-radius:23px;background:#fff;
+  box-shadow:0 10px 38px rgba(31,40,56,.035);
+  transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s ease,border-color .3s ease;
+}
+.app-shell .hhba-public-entry-grid .hhba-entry-card:hover{
+  transform:translateY(-3px);border-color:#d5dbe5;
+  box-shadow:0 17px 46px rgba(31,40,56,.075);
+}
+.app-shell .hhba-public-entry-grid .hhba-entry-card .entry-icon{
+  width:46px;height:46px;border-radius:15px;background:#f3f5f8;color:#1767c7;
+}
+.app-shell .hhba-public-entry-grid .hhba-entry-card strong{
+  font-size:20px;letter-spacing:-.025em;color:#1d1d1f;font-weight:670;
+}
+.app-shell .hhba-public-entry-grid .hhba-entry-card small{color:#777981;font-size:13px;line-height:1.8}
+.app-shell .hhba-public-entry-grid .hhba-entry-card .entry-footer{
+  color:#1767c7;font-size:13px;font-weight:650;
+}
+.app-shell .home-match-promo{
+  max-width:1110px;width:100%;margin:30px auto 0;
+  padding:24px 27px;border:1px solid #e7e8ec;border-radius:23px;
+  background:#fff;box-shadow:0 9px 34px rgba(25,35,52,.035);
+  color:#1d1d1f;
+}
+.app-shell .home-match-promo-icon{
+  background:#f3f6fb;border:0;color:#1767c7;border-radius:14px;
+}
+.app-shell .home-match-promo-kicker{color:#7f8998;font-weight:660;letter-spacing:.12em}
+.app-shell .home-match-promo strong{font-size:17px;color:#1d1d1f;letter-spacing:-.025em}
+.app-shell .home-match-promo p{color:#777981;font-size:13px;line-height:1.8}
+.app-shell .home-match-promo button{
+  min-height:46px;border:0;border-radius:999px;padding:12px 21px;
+  background:#1d1d1f;color:#fff;box-shadow:none;font-weight:650;
+  transition:transform .22s ease,background .22s ease;
+}
+.app-shell .home-match-promo button:hover{background:#343438;transform:translateY(-1px);box-shadow:none}
+.app-shell .home-talent-service-link{
+  background:#fff!important;border-color:#e8e8ed!important;
+  border-radius:22px!important;
+}
+@media(max-width:650px){
+ .app-shell .hhba-public-hero{margin:38px auto 29px;padding:0 4px}
+ .app-shell .hhba-public-hero h1{font-size:clamp(33px,8.5vw,42px);line-height:1.2}
+ .app-shell .hhba-public-entry-grid{grid-template-columns:1fr;gap:12px}
+ .app-shell .hhba-public-entry-grid .hhba-entry-card{min-height:180px;padding:19px 20px}
+ .app-shell .home-match-promo{padding:19px 18px;gap:17px}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .hhba-public-entry-grid .hhba-entry-card,
+ .app-shell .home-match-promo button{transition:none}
+ .app-shell .hhba-public-entry-grid .hhba-entry-card:hover,
+ .app-shell .home-match-promo button:hover{transform:none}
+}
