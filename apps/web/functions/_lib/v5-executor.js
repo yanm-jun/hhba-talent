@@ -146,8 +146,12 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    // Search ahead when this step is likely to exhaust the ready backlog.
    // Searching and scoring remain independent; neither has to wait for the
    // other to finish, and there is no candidate/search-round cap.
-   const searchDue=remainingReports>pending.length&&
-    (pending.length===0||pending.length-jobs.length<=concurrency)&&
+   // A rich public library accelerates startup but may never replace the
+   // applicant's own fresh AI search. Always run at least one independent
+   // discovery round, even when cached hints already exceed the report target.
+   const searchDue=(state.search_rounds===0||
+    (remainingReports>pending.length&&
+     (pending.length===0||pending.length-jobs.length<=concurrency)))&&
     (!state.next_step_after||state.next_step_after<=now);
    if(jobs.length||searchDue){
     state.stage=jobs.length?'REPORT':'SEARCH';
