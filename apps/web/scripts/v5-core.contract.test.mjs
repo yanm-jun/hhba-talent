@@ -101,8 +101,8 @@ test('opt-in SSE decoding waits for completed Responses event and rejects incomp
  const {v5Call,v5ReadResponseStream}=await import('../functions/_lib/v5-provider.js');
  const output={status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}],
   usage:{input_tokens:12,output_tokens:4}};
- const events='event: response.output_text.delta\\ndata: '+JSON.stringify({type:'response.output_text.delta',delta:'{"jobs":[]}'})+
-  '\\n\\nevent: response.completed\\ndata: '+JSON.stringify({type:'response.completed',response:output})+'\\n\\n';
+ const events='event: response.output_text.delta\ndata: '+JSON.stringify({type:'response.output_text.delta',delta:'{"jobs":[]}'})+
+  '\n\nevent: response.completed\ndata: '+JSON.stringify({type:'response.completed',response:output})+'\n\n';
  const env={HHBA_MATCH_OPENAI_API_KEY:'fake-test-key-sufficiently-long',HHBA_V5_STREAM_ENABLED:'1'};
  let requestedStreaming=false;
  const fetcher=async(_url,init)=>{
@@ -114,7 +114,7 @@ test('opt-in SSE decoding waits for completed Responses event and rejects incomp
  assert.deepEqual(out.json,{jobs:[]});
  assert.equal(out.usage.input_tokens,12);
  await assert.rejects(()=>v5ReadResponseStream(new Response(
-  'event: response.failed\\ndata: {"type":"response.failed"}\\n\\n',
+  'event: response.failed\ndata: {"type":"response.failed"}\n\n',
   {headers:{'content-type':'text/event-stream'}})),/AI_V5_PROVIDER_INCOMPLETE/);
 });
 test('stream opt-in remains compatible with relays returning a completed JSON response',async()=>{
