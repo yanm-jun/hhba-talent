@@ -2,7 +2,7 @@
  * Preserve original four steps, active statuses, and single-report swipe.
  */
 .v5-page{
- --v5-ink:#24252a;--v5-muted:#737781;--v5-brand:#1767c7;
+ --v5-ink:#102A5A;--v5-muted:#737781;--v5-brand:#1767c7;
  --v5-line:#e8e9ee;--v5-paper:#fff;--v5-soft:#f7f8fa;
  color:var(--v5-ink);
 }
@@ -63,10 +63,7 @@
  border:1px solid #e9eaf0;border-radius:13px;background:#fafafa;color:#777d87;
 }
 .v5-page .v5-classic-research-step.is-done{background:#f9fbfa;color:#37765f}
-.v5-page .v5-classic-research-step.is-active{
- background:#f1f6fd;border-color:#a9c9ee;color:#18589f;
- box-shadow:inset 0 0 0 1px #e5f0ff;
-}
+/* Keep the restored Nov 24 active-step highlight unchanged for visual continuity. */
 .v5-page .v5-classic-research-now{
  border-color:#e5eaf3;border-radius:17px;background:#f7f9fc;
 }
