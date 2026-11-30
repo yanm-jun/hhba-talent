@@ -146,3 +146,34 @@ test('V5 reuses only fresh, public official source hints and never caches applic
  assert.deepEqual(await v5PublicAssetHints({...env,HHBA_V5_PUBLIC_ASSETS_ENABLED:'0'},profile,'区域督导'),[]);
  assert.deepEqual(await v5PublicAssetHints({HHBA_V5_PUBLIC_ASSETS_ENABLED:'1'},profile,'区域督导'),[]);
 });
+
+test('V5 evidence calibration never increases AI scores or treats reference JD as official',async()=>{
+ const {acceptsReport}=await import('../functions/_lib/v5-core.js');
+ const cv='实际做过门店培训和区域销售，不具备生产工艺研发背景。';
+ const job={company:'模拟企业',title:'岗位',location:'济南',source_url:'https://careers.example.cn/jobs/sample',source_status:'NOT_VERIFIED'};
+ const jd='这是明确标注为AI生成的参考JD。'.repeat(10);
+ const body={decision:'RECOMMEND',match_score:99,resume_quote:'实际做过门店培训',
+  reference_jd:jd,jd_quote:'明确标注为AI生成的参考JD',reason:'只满足部分要求',
+  comparisons:[{requirement:'培训',resume_evidence:'门店培训',status:'MATCH',analysis:'有真实证据'},
+  {requirement:'工艺研发',resume_evidence:'',status:'GAP',analysis:'没有相关证据'}],
+  strengths:['门店培训'],advice:['积累研发经验']};
+ const assessment=acceptsReport(body,cv,job);
+ assert.equal(assessment.kind,'ACCEPT');
+ assert.equal(assessment.report.model_proposed_score,99);
+ assert.equal(assessment.report.evidence_coverage_percent,50);
+ assert.equal(assessment.report.match_score,60);
+ assert.equal(assessment.report.reference_jd_kind,'AI_GENERATED_REFERENCE');
+ const second=acceptsReport({...body,match_score:35},cv,job);
+ assert.equal(second.report.match_score,35,'never invent a score uplift');
+});
+test('V5 adaptive concurrency backs down on failures and only scales after fast stable calls',async()=>{
+ const {v5Concurrency}=await import('../functions/_lib/v5-executor.js');
+ const env={HHBA_V5_REPORT_CONCURRENCY:'3'};
+ const healthy={stage_usage:{'reference-report':{calls:6,total_latency_ms:60000}}};
+ assert.equal(v5Concurrency(env,{},{}),2);
+ assert.equal(v5Concurrency(env,healthy,{}),3);
+ assert.equal(v5Concurrency(env,healthy,{failure_streak:1}),1);
+ assert.equal(v5Concurrency(env,healthy,{last_error_code:'AI_V5_PROVIDER_RATE_LIMIT'}),1);
+ assert.equal(v5Concurrency(env,{...healthy,provider_throttle_until:Date.now()+60000},{}),1);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'1'},healthy,{}),1);
+});
