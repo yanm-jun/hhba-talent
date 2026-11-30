@@ -95,6 +95,20 @@ with sync_playwright() as p:
         assert page.locator(".v5-report-details").count()==0, "dossier must be collapsed by default"
         assert page.locator(".v5-optimization").count()==0, "Word editor must not preload"
         assert page.locator(".v5-report-summary").count()==1, "one report card at a time"
+        # The V5 running state must use the original Nov 24 quiet research styling.
+        expect(page.locator(".v5-classic-research")).to_be_visible()
+        expect(page.locator(".v5-classic-research-steps li")).to_have_count(4)
+        expect(page.locator(".v5-classic-research-steps .is-active")).to_have_count(1)
+        expect(page.locator(".v5-classic-research-now")).to_contain_text("新增一份完整岗位报告")
+        expect(page.get_by_role("progressbar",name="完整匹配报告进度")).to_have_attribute("aria-valuenow","2")
+        assert page.locator(".v5-progress-head").count()==0, "do not restore the huge zero-first dashboard"
+        classic_css=page.locator(".v5-classic-research-step.is-active").evaluate("""el => ({
+            background:getComputedStyle(el).backgroundColor,
+            color:getComputedStyle(el).color
+        })""")
+        assert classic_css["background"]=="rgb(238, 245, 255)", f"{device}: original active step treatment lost: {classic_css}"
+        grid_columns=page.locator(".v5-classic-research-steps").evaluate("el=>getComputedStyle(el).gridTemplateColumns")
+        assert len(grid_columns.split(" "))==(2 if device=="mobile" else 4), f"{device}: original research steps columns wrong: {grid_columns}"
         no_overflow(page,device+"-initial")
         page.screenshot(path=str(OUT/(device+"-summary.png")),full_page=True,animations="disabled")
         page.get_by_label("按岗位、企业或城市筛选").fill("门店运营经理")
@@ -126,6 +140,28 @@ with sync_playwright() as p:
             }""")
             expect(page.locator(".v5-report-heading h2")).to_have_text("门店运营经理")
             no_overflow(page,"mobile-after-swipe")
+        # Zero valid reports is not a dead UI: original research style remains
+        # readable and shows real discovery/research counters without a giant 0.
+        def zero_reports(route):
+            body=response_for("/api/match-v5/task")
+            body["qualified_reports"]=0
+            body["reports"]=[]
+            body["stage"]="SEARCH"
+            body["candidates_found"]=0
+            body["jobs_reviewed"]=0
+            body["last_event"]={"kind":"PROFILE_READY","at":1730000000000}
+            route.fulfill(status=200,content_type="application/json",
+                          body=json.dumps(body,ensure_ascii=False))
+        page.route("**/api/match-v5/task**",zero_reports)
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator(".v5-classic-research-now")).to_be_visible(timeout=30000)
+        expect(page.locator(".v5-classic-research-steps .is-active")).to_have_count(1)
+        expect(page.get_by_role("progressbar",name="完整匹配报告进度")).to_have_attribute("aria-valuenow","0")
+        expect(page.get_by_text("正在等待第一份完整报告")).to_be_visible()
+        assert page.locator(".v5-classic-research-output-heading strong").is_visible()
+        no_overflow(page,device+"-zero-reports")
+        page.screenshot(path=str(OUT/(device+"-zero-progress.png")),full_page=True,animations="disabled")
+        page.unroute("**/api/match-v5/task**")
         # Existing resume route and primary consent remain on the first-time view.
         page.evaluate("window.sessionStorage.removeItem('hhba:v5-test-task-id')")
         page.unroute("**/api/**")
