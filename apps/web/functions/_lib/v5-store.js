@@ -6,12 +6,12 @@ const enc=new TextEncoder(),dec=new TextDecoder(),PREFIX='v5-secure-tasks/';
 export const V5_TTL=23*3600*1000;
 export const v5Error=(code,status=503)=>Object.assign(new Error(code),{code,status});
 function secret(env){
- const s=env?.HHBA_RESUME_AGENT_CHECKPOINT_SECRET;
+ const s=env?.HHBA_V5_STORAGE_SECRET;
  if(typeof s!=='string'||s.length<32)throw v5Error('V5_STORAGE_SECRET_MISSING');
  return s;
 }
 export const v5Ready=env=>Boolean(env?.HHBA_PNVS_AUTH_DB?.prepare&&env?.HHBA_PRIVATE_RESUMES?.put&&
- typeof env?.HHBA_RESUME_AGENT_CHECKPOINT_SECRET==='string'&&env.HHBA_RESUME_AGENT_CHECKPOINT_SECRET.length>=32);
+ typeof env?.HHBA_V5_STORAGE_SECRET==='string'&&env.HHBA_V5_STORAGE_SECRET.length>=32);
 async function signingKey(env){
  return crypto.subtle.importKey('raw',enc.encode(secret(env)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 }

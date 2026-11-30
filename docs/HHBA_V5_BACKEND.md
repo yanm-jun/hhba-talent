@@ -89,7 +89,7 @@ Response contains `task_id`, target `20`, and `background_scheduled`. Read-only 
 1. PR CI must pass: `node --test apps/web/scripts/v5-*.test.mjs`, native web build, and existing V4 regression.
 2. Create V5 private table in the same authorized D1 using `apps/web/d1/20261129_v5_backend.sql`. It has no V4 schema mutations.
 3. Deploy modified `hhba-match-background` Worker containing `runner-v5.mjs` and new private `/v5/start` route. Preserve existing `MATCH_WORKFLOW`, `MATCH_REGISTRY`, service binding, `workers.dev` disabled and legacy V4 handlers.
-4. Confirm Pages and Worker readiness in preview; V5 needs the existing 32+ character `HHBA_RESUME_AGENT_CHECKPOINT_SECRET`, `HHBA_PRIVATE_RESUMES`, `HHBA_PNVS_AUTH_DB`, OpenAI relay bindings and `HHBA_MATCH_BACKGROUND`.
+4. Confirm Pages and Worker readiness in preview; V5 needs its own 32+ character `HHBA_V5_STORAGE_SECRET` (never replace a V4 encryption key), `HHBA_PRIVATE_RESUMES`, `HHBA_PNVS_AUTH_DB`, OpenAI relay bindings and `HHBA_MATCH_BACKGROUND`.
 5. Enable `HHBA_V5_ENABLED=1` in **preview only**, use a consented authorized test resume to verify profile/search/source probe/report/automatic next step; repeat with browser navigation and session cancellation.
 6. Enable for a controlled user segment *only after* measured end-to-end 20 reports and UI delivery, monitor failure streaks, cost, uptime and verified/unverified source labels.
 7. Retire V4 background execution only after V5 succeeds in production; do not delete historical checkpoints or users.
@@ -123,3 +123,7 @@ Response contains `task_id`, target `20`, and `background_scheduled`. Read-only 
 - `HHBA_V5_STREAM_ENABLED=1` enables native Responses SSE parsing, accepting only a terminal `response.completed` result as a qualified model response. The default non-streaming JSON mode is retained for provider/relay compatibility. Do not switch the production relay without a live SSE integration test.
 - `HHBA_V5_PUBLIC_ASSETS_ENABLED=1` reads only OFFICIAL public job hints checked within 24 hours from the existing `HHBA_JOB_JD_DB` asset index. It never imports applicant-level reports or resume data. The candidate source still passes the current V5 URL probe; cached hints are not official current JD confirmation. If the index is missing or empty, independent model research continues.
 - Public hint count is distinct from AI research round count. Cache reuse does not create an artificial search total, and never imposes a cap on subsequent AI research.
+
+## Dedicated V5 storage key
+
+The production readiness check exposed that the legacy resume checkpoint secret is not a reliable V5 precondition. V5 now uses `HHBA_V5_STORAGE_SECRET` exclusively for HMAC task identity and AES-GCM state encryption, with domain-separated derivation. Provision an independent cryptographically random value of at least 32 characters as a Pages **secret** in production before deployment. Do not rotate or delete the historical V4 or resume-rewrite keys. Existing V5 task table was empty at migration time. Verify `/api/match-v5/status` reports encrypted storage ready and use the separate read-only production smoke before any real authorized match.
