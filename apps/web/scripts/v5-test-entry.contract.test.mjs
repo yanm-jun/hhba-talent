@@ -42,3 +42,33 @@ test('V5 UI isolates a single navigable report, defers heavy analysis and retain
  assert.doesNotMatch(page,/setPosition\(/);
  assert.doesNotMatch(page,/Math\.random\(/);
 });
+
+test('V5 service degradation does not gate saved reports behind provider readiness',()=>{
+ assert.match(page,/!loggedIn\?<section/);
+ assert.match(page,/!testsReady\?<section className="v5-service-banner"/);
+ assert.doesNotMatch(page,/!testsReady\?<section className="v5-panel v5-upload-panel"/);
+ assert.match(page,/Promise\.allSettled\(/);
+ assert.match(page,/setArchives\(archiveResult.value.archives/);
+ assert.match(page,/disabled=\{busy\|\|!testsReady\|\|!consent/);
+});
+test('V5 protects Word drafts and async task switching and keeps editor lazy',()=>{
+ assert.match(page,/const canLeaveWord=/);
+ assert.match(page,/onDraftDirtyChange=\{setWordDirty\}/);
+ assert.match(page,/if\(!canLeaveWord\(\)\)return/);
+ assert.match(page,/currentTaskIdRef.current!==id/);
+ assert.match(page,/activateTask\(row.task_id\)/);
+ assert.match(page,/lazy\(\(\)=>import\('/);
+ assert.match(page,/<Suspense fallback=/);
+ assert.match(page,/v5-report-focus-title/);
+});
+test('V5 gives candidates readable reports, truthful saved status and visible progress',()=>{
+ assert.match(page,/rawReports\.length>1/);
+ assert.match(page,/按岗位、企业或城市筛选/);
+ assert.match(page,/newReportCount>0/);
+ assert.match(page,/activityLog\.length>1/);
+ assert.match(page,/已临时保存/);
+ assert.match(page,/已长期归档/);
+ assert.match(page,/核对本次识别到的简历内容/);
+ assert.match(page,/role="alert"/);
+ assert.doesNotMatch(page,/Math\.random\(/);
+});
