@@ -139,10 +139,43 @@ with sync_playwright() as p:
         page.route("**/api/**",without_task)
         page.reload(wait_until="domcontentloaded")
         expect(page.locator(".v5-dropzone")).to_be_visible(timeout=30000)
+        expect(page.locator(".v5-hero h1")).to_have_text("上传简历，寻找合适岗位。")
+        expect(page.locator(".v5-hero-kicker")).to_contain_text("AI JOB MATCH")
+        expect(page.locator(".v5-upload-heading h2")).to_have_text("1. 上传简历")
+        expect(page.locator(".v5-section-title").first).to_contain_text("2. 选择工作方向")
+        expect(page.locator(".v5-aside-card h2")).to_have_text("只需三步")
+        expect(page.locator(".v5-dropzone")).to_contain_text("点击选择文件，或将简历拖到这里")
+        css=page.locator(".v5-page").evaluate("""el => ({
+          ink:getComputedStyle(el).getPropertyValue('--v5-ink').trim(),
+          columns:getComputedStyle(el.querySelector('.v5-onboarding')).gridTemplateColumns,
+          paper:getComputedStyle(el.querySelector('.v5-upload-panel')).backgroundColor
+        })""")
+        assert css["ink"].lower()=="#102a5a", f"{device}: original dark-blue token missing: {css}"
+        assert css["paper"]=="rgb(255, 255, 255)", f"{device}: original white card missing"
+        if device=="desktop":
+            assert page.locator(".v5-aside-card").is_visible()
+            assert css["columns"].count("px")==2, f"desktop should have historical 2-column layout: {css}"
+        else:
+            assert not page.locator(".v5-aside-card").is_visible(), "sidebar must collapse on mobile"
         expect(page.locator('.v5-consent a[href="/privacy"]')).to_be_visible()
-        expect(page.get_by_role("button",name="开始岗位研究")).to_be_disabled()
+        expect(page.get_by_role("button",name="开始智能匹配")).to_be_disabled()
         no_overflow(page,device+"-upload")
         page.screenshot(path=str(OUT/(device+"-upload.png")),full_page=True,animations="disabled")
+        # Saved-resume chooser must render in the original order, above the dashed upload area.
+        page.route("**/api/resumes",lambda route:route.fulfill(status=200,content_type="application/json",
+           body=json.dumps({"kind":"HHBA_PRIVATE_RESUME_VAULT_V1","items":[
+             {"id":"22222222-2222-4222-8222-222222222222","name":"示例求职简历.docx","type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","size":1197,"createdAt":"2026-11-24T00:00:00Z"},
+             {"id":"33333333-3333-4333-8333-333333333333","name":"备份简历.pdf","type":"application/pdf","size":2048,"createdAt":"2026-11-23T00:00:00Z"}
+           ]},ensure_ascii=False)))
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator(".v5-saved-resume")).to_be_visible(timeout=30000)
+        expect(page.locator(".v5-saved-summary")).to_contain_text("从「我的简历」中选择")
+        assert page.locator(".v5-dropzone").bounding_box()["y"]>page.locator(".v5-saved-resume").bounding_box()["y"],"historical picker comes BEFORE dropzone"
+        assert not page.locator(".v5-saved-resume").evaluate("el=>el.open"),"saved picker must default collapsed"
+        page.locator(".v5-saved-summary").click()
+        expect(page.locator(".v5-saved-item")).to_have_count(2)
+        page.screenshot(path=str(OUT/(device+"-saved-picker.png")),full_page=True,animations="disabled")
+        page.unroute("**/api/resumes")
         # A provider outage only disables new work; history and archives stay usable.
         def degraded(route):
             path=route.request.url.split(BASE)[-1]
@@ -163,7 +196,7 @@ with sync_playwright() as p:
                           body=json.dumps(body,ensure_ascii=False))
         page.route("**/api/**",degraded)
         page.reload(wait_until="domcontentloaded")
-        expect(page.get_by_text("岗位研究服务暂不可启动新任务",exact=False)).to_be_visible(timeout=30000)
+        expect(page.get_by_text("岗位智能匹配服务暂未就绪",exact=False)).to_be_visible(timeout=30000)
         expect(page.get_by_text("我的长期匹配报告",exact=False)).to_be_visible(timeout=20000)
         expect(page.get_by_text("最近研究记录",exact=False)).to_be_visible(timeout=20000)
         # When history exists, the page restores it even if AI is unavailable.

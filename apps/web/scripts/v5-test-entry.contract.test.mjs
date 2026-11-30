@@ -72,3 +72,30 @@ test('V5 gives candidates readable reports, truthful saved status and visible pr
  assert.match(page,/role="alert"/);
  assert.doesNotMatch(page,/Math\.random\(/);
 });
+
+const restoredCss=readFileSync(new URL('../src/styles/v5-legacy-20261124.css',import.meta.url),'utf8');
+test('V5 restores the user-confirmed 2026-11-24 HHBA candidate matching visual layout',()=>{
+ assert.match(page,/上传简历，寻找合适岗位。/);
+ assert.match(page,/汇方职场 · HHBA · AI JOB MATCH/);
+ assert.match(page,/1\. 上传简历/);
+ assert.match(page,/只需三步/);
+ assert.match(page,/从「我的简历」中选择/);
+ assert.match(page,/点击选择文件，或将简历拖到这里/);
+ assert.ok(page.indexOf('v5-saved-resume')<page.indexOf('v5-dropzone'),'saved resume chooser must precede upload');
+ assert.match(page,/v5-legacy-20261124\.css/);
+ assert.match(restoredCss,/#102A5A/);
+ assert.match(restoredCss,/#125EBC/);
+ assert.match(restoredCss,/#F7F9FD/);
+ assert.match(restoredCss,/270px/);
+ assert.match(restoredCss,/@media\(max-width:800px\)/);
+ assert.match(page,/const loadFile=async\(file:File\)/);
+ assert.match(page,/onDrop=\{event=>/);
+});
+test('V5 historical style restoration must not rewrite backend contracts or remove protections',()=>{
+ assert.match(page,/\/api\/match-v5/);
+ assert.match(page,/consent:true,recovery_consent:true/);
+ assert.match(page,/archive/);
+ assert.match(page,/onDraftDirtyChange=\{setWordDirty\}/);
+ assert.match(page,/currentTaskIdRef.current!==id/);
+ assert.match(page,/v5SelectedIndex\(reports,selectedReportId\)/);
+});
