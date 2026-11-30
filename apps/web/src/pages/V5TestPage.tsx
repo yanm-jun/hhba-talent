@@ -28,8 +28,6 @@ type V5Task={id:string;status:string;stage:string;target:number;candidates_found
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type ArchiveRow={task_id:string;report_count:number;archived_at_ms:number};
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
-const BOX:CSSProperties={border:'1px solid #e7eaed',borderRadius:18,background:'#fff',padding:'clamp(18px,3vw,30px)',boxShadow:'0 7px 24px rgba(32,47,64,.035)'};
-const BTN:CSSProperties={border:'1px solid #e0e5e9',borderRadius:12,background:'#fff',padding:'10px 15px',cursor:'pointer',fontSize:14};
 const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(milliseconds==null||!Number.isFinite(milliseconds))return '待统计';
  const seconds=Math.floor(Math.max(0,milliseconds)/1000);
