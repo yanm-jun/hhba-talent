@@ -89,6 +89,7 @@ export function V5TestPage({user}:{user:User|null}){
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
+ const visibleActiveStep=milestones.findIndex(item=>item.active); // historic stepper highlights one dominant phase; reporting can overlap
  const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
  const navigate=(delta:number)=>{
   const next=v5AdjacentJobUrl(reports,report?.source_url||null,delta);
@@ -472,8 +473,8 @@ export function V5TestPage({user}:{user:User|null}){
        </div>}
      </header>
      <ol className="v5-classic-research-steps" aria-label="匹配进度">
-      {milestones.map((item,index)=><li key={item.label} className={'v5-classic-research-step'+(item.done?' is-done':'')+(item.active?' is-active':'')}
-       aria-current={item.active?'step':undefined}>
+      {milestones.map((item,index)=><li key={item.label} className={'v5-classic-research-step'+(item.done?' is-done':'')+(index===visibleActiveStep?' is-active':'')}
+       aria-current={index===visibleActiveStep?'step':undefined}>
        <span className="v5-classic-research-step-number">{item.done?<CheckCircle2 size={15}/>:index+1}</span>
        <strong>{item.label}</strong>
       </li>)}
