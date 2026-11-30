@@ -14,6 +14,8 @@ type V5Report={
 type V5Task={id:string;status:string;stage:string;target:number;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
+ timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
+ recovery?:{recovered_steps:number;recovered_failures:number};
  stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
  last_event?:{kind:string;at:number;added?:number};last_success_at_ms?:number|null;
  last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
@@ -21,6 +23,12 @@ type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;e
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
 const BOX:CSSProperties={border:'1px solid #e7eaed',borderRadius:18,background:'#fff',padding:'clamp(18px,3vw,30px)',boxShadow:'0 7px 24px rgba(32,47,64,.035)'};
 const BTN:CSSProperties={border:'1px solid #e0e5e9',borderRadius:12,background:'#fff',padding:'10px 15px',cursor:'pointer',fontSize:14};
+const friendlyDuration=(milliseconds:number|null|undefined)=>{
+ if(milliseconds==null||!Number.isFinite(milliseconds))return '待统计';
+ const seconds=Math.floor(Math.max(0,milliseconds)/1000);
+ if(seconds<60)return seconds+' 秒';
+ return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
+};
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
 };
@@ -191,6 +199,9 @@ export function V5TestPage({user}:{user:User|null}){
       <span>搜索轮次 {task?.search_rounds||0}</span>
       <span>复用公开线索 {task?.public_assets_reused||0}</span>
       <span>模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
+      <span>首份报告 {friendlyDuration(task?.timing?.first_report_elapsed_ms)}</span>
+      {task?.timing?.total_elapsed_ms!=null?<span>总耗时 {friendlyDuration(task.timing.total_elapsed_ms)}</span>:null}
+      <span>已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
      </div>
      {task?.last_event?.kind?<p style={{fontSize:12,color:'#6b8292',margin:'12px 0 0'}}>
       最近成果：{task.last_event.kind==='REPORT_READY'?'新增完整匹配报告':
