@@ -1,0 +1,62 @@
+/* HHBA candidate account — calm workspace, no route or data changes. */
+.hhba-personal.hhba-account-page{
+ --hhba-account-ink:#24252a;--hhba-account-muted:#777b84;
+ --hhba-account-line:#e8e9ed;color:var(--hhba-account-ink);
+}
+.hhba-career-revamp .hhba-account-header{
+ border:1px solid #e7e8ec;border-radius:23px;background:#fff;
+ box-shadow:0 12px 38px rgba(24,32,48,.035);padding:24px 27px;
+}
+.hhba-career-revamp .hhba-account-avatar{
+ border-radius:19px;background:#f0f4fa;color:#1767c7;
+}
+.hhba-career-revamp .hhba-account-identity h1{color:#1d1d1f;font-weight:710;letter-spacing:-.035em}
+.hhba-career-revamp .hhba-account-identity p{color:#727780}
+.hhba-career-revamp .hhba-account-eyebrow{color:#89909a}
+.hhba-career-revamp .hhba-account-chip{border:0;background:#f2f5fa;color:#566879;border-radius:999px}
+.hhba-career-revamp .hhba-account-exit{border:1px solid #e5e7ec;border-radius:999px;color:#666a72}
+.hhba-career-revamp .hhba-account-sidebar{
+ border:1px solid #e8e9ed;border-radius:20px;background:#fff;box-shadow:0 8px 32px rgba(24,32,48,.025);
+}
+.hhba-career-revamp .hhba-account-sidebar a{
+ border-radius:11px;color:#666b76;transition:background .2s ease,color .2s ease;
+}
+.hhba-career-revamp .hhba-account-sidebar a:hover{background:#f5f6f8}
+.hhba-career-revamp .hhba-account-sidebar a.active{
+ background:#f1f5fa;color:#1e5797;font-weight:660;
+}
+.hhba-career-revamp .hhba-account-panel,
+.hhba-career-revamp .hhba-workbench-card,
+.hhba-career-revamp .hhba-career-record-panel{
+ border:1px solid #e8e9ed;border-radius:20px;
+ background:#fff;box-shadow:0 8px 30px rgba(24,32,48,.025);
+}
+.hhba-career-revamp .hhba-account-section-heading h2{color:#1d1d1f;letter-spacing:-.025em}
+.hhba-career-revamp .hhba-account-tool-grid>a.hhba-account-tool-card{
+ border:1px solid #e9eaee;border-radius:15px;background:#fafafa;color:#2c343e;
+}
+.hhba-career-revamp .hhba-account-tool-grid>a.hhba-account-tool-card:hover{background:#f4f7fb;border-color:#cddbed}
+.hhba-career-revamp .hhba-account-tool-copy small{color:#7e828b}
+.hhba-career-revamp .hhba-account-form :is(input,textarea,select){
+ border:1px solid #dfe2e8;border-radius:12px;color:#24252a;
+}
+.hhba-career-revamp .hhba-account-form-actions button{
+ background:#1d1d1f;color:#fff;border-radius:999px;font-weight:650;
+}
+.hhba-career-revamp .hhba-account-form-actions button:hover:not(:disabled){background:#363639}
+.hhba-career-revamp .hhba-career-primary{border-radius:999px;background:#1d1d1f;font-weight:650}
+.hhba-career-revamp .hhba-career-primary:hover{background:#37373b}
+.hhba-career-revamp .hhba-career-hero{border-color:#e8e9ed;border-radius:22px;background:#fff}
+.hhba-career-revamp .hhba-career-hero h1{color:#1d1d1f;letter-spacing:-.04em}
+.hhba-career-revamp .hhba-career-feature-card{
+ border-color:#e8e9ed;border-radius:18px;background:#fff;
+}
+.hhba-career-revamp .hhba-career-feature-icon{background:#f2f5f9;color:#1767c7}
+@media(max-width:620px){
+ .hhba-career-revamp .hhba-account-header{padding:19px 16px;border-radius:18px}
+ .hhba-career-revamp .hhba-account-sidebar{border-radius:16px}
+ .hhba-career-revamp .hhba-account-panel{border-radius:17px}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-career-revamp .hhba-account-sidebar a{transition:none}
+}
