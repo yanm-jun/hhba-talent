@@ -13,6 +13,7 @@ const TargetedResumeOptimization=lazy(()=>import('./TargetedResumeOptimization')
  .then(x=>({default:x.TargetedResumeOptimization})));
 import {Link} from '../router';
 import '../styles/resume-match-dialog.css';
+import '../styles/consumer-match.css';
 
 // Search-first evidence governs links; scores are reference estimates, not offer probabilities.
 // The native-search adapter historically used reference_score=0 to signal
