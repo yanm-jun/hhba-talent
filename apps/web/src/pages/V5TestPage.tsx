@@ -339,19 +339,23 @@ export function V5TestPage({user}:{user:User|null}){
     <a className="v5-back" href="/candidate/match"><ArrowLeft size={15}/> 返回匹配主页</a>
     <span className="v5-edition">HHBA · V5 体验版</span>
    </nav>
-   <header className="v5-hero">
-    <h1>找到适合你的下一份工作。</h1>
-    <p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>
+   <header className={'v5-hero'+(taskId?' v5-hero-compact':'')}>
+    <h1>{taskId?'我的岗位研究工作台':'找到适合你的下一份工作。'}</h1>
+    {!taskId?<p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>:null}
    </header>
    {!loggedIn?<section className="v5-panel v5-upload-panel">
     <h2 className="v5-field-heading">先登录求职者账号</h2>
     <p className="v5-field-help">研究任务、已保存报告和简历文件仅对当前账号开放。</p>
     <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
-   </section>:!testsReady?<section className="v5-panel v5-upload-panel">
-    <h2 className="v5-field-heading">正在检查匹配服务</h2>
-    <p className="v5-field-help">尚未确认数据库、模型及后台任务执行器全部可用。不会在服务未就绪时创建空任务。</p>
-    <button className="v5-secondary" type="button" onClick={()=>window.location.reload()}><RefreshCw size={15}/> 重新检查</button>
    </section>:<div className="v5-workspace">
+    {!testsReady?<section className="v5-service-banner" role="status">
+     <span>{readinessChecking?'正在检查岗位研究服务…':'岗位研究服务暂不可启动新任务，已保存的报告仍可查看。'}</span>
+     {readinessError&&!readinessChecking?<span className="v5-service-detail">{readinessError}</span>:null}
+     <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
+      <RefreshCw size={14}/> 重新检查服务
+     </button>
+    </section>:null}
+    {error?<p className="v5-error" role="alert">{error}</p>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
       <h2 className="v5-field-heading">准备你的简历</h2>
