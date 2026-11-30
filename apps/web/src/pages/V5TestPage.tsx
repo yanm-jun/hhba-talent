@@ -1,11 +1,12 @@
-import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
 import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
-import {TargetedResumeOptimization} from '../components/TargetedResumeOptimization';
+const TargetedResumeOptimization=lazy(()=>import('../components/TargetedResumeOptimization').then(mod=>({default:mod.TargetedResumeOptimization})));
+
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
 import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
 import '../styles/v5-candidate-workspace.css';
@@ -47,20 +48,36 @@ async function api<T>(route:string,method:'GET'|'POST'='GET',payload?:unknown):P
  return data;
 }
 export function V5TestPage({user}:{user:User|null}){
- const [ready,setReady]=useState<Status|null>(null),[taskId,setTaskId]=useState<string|null>(null),
+ const [ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
   [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
-  [selectedWordId,setSelectedWordId]=useState('');
+  [selectedWordId,setSelectedWordId]=useState(''),[wordDirty,setWordDirty]=useState(false),
+  [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
+  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
+  [sortMode,setSortMode]=useState<'score'|'name'>('score'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
+ const currentTaskIdRef=useRef<string|null>(null),reportHeadingRef=useRef<HTMLHeadingElement|null>(null),focusAfterMoveRef=useRef(false);
+ const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
- const reports=task?.reports||[];
+ const rawReports=task?.reports||[];
+ const reports=useMemo(()=>{
+  const query=reportFilter.trim().toLocaleLowerCase();
+  const filtered=query?rawReports.filter(r=>(r.title+' '+r.company+' '+r.location).toLocaleLowerCase().includes(query)):rawReports;
+  return sortMode==='name'?[...filtered].sort((a,b)=>(a.company+a.title).localeCompare(b.company+b.title,'zh-CN')):filtered;
+ },[rawReports,reportFilter,sortMode]);
  const position=v5SelectedIndex(reports,selectedReportId),report=reports[position]||null;
  useEffect(()=>{if(!selectedReportId&&report?.source_url)setSelectedReportId(report.source_url);},[selectedReportId,report?.source_url]);
- useEffect(()=>{setOpenPanel(null);},[report?.source_url,taskId]);
+ useEffect(()=>{setOpenPanel(null);setWordDirty(false);},[report?.source_url,taskId]);
+ useEffect(()=>{
+  if(!focusAfterMoveRef.current||!report?.source_url)return;
+  focusAfterMoveRef.current=false;
+  reportHeadingRef.current?.scrollIntoView({behavior:'instant',block:'start'});
+  reportHeadingRef.current?.focus({preventScroll:true});
+ },[report?.source_url]);
  const targetJob=useMemo(()=>{
   if(!report)return null;
   try{return v5OptimizationJob(report);}catch{return null;}
@@ -70,7 +87,12 @@ export function V5TestPage({user}:{user:User|null}){
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
- const navigate=(delta:number)=>setSelectedReportId(v5AdjacentJobUrl(reports,report?.source_url||null,delta));
+ const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
+ const navigate=(delta:number)=>{
+  const next=v5AdjacentJobUrl(reports,report?.source_url||null,delta);
+  if(!next||next===report?.source_url||!canLeaveWord())return;
+  focusAfterMoveRef.current=true;setSelectedReportId(next);setNewReportCount(0);
+ };
  const onCardTouchEnd=(event:React.TouchEvent)=>{
   const start=swipeStart.current;swipeStart.current=null;
   if(!start||event.changedTouches.length!==1)return;
@@ -80,8 +102,7 @@ export function V5TestPage({user}:{user:User|null}){
  };
  const keyboardNavigate=(event:React.KeyboardEvent)=>{
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
-  const tag=(event.target as HTMLElement)?.tagName;
-  if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(tag))return;
+  if((event.target as HTMLElement)?.closest('input,select,textarea,button,a,[contenteditable="true"]'))return;
   event.preventDefault();navigate(event.key==='ArrowRight'?1:-1);
  };
  const testsReady=ready?.enabled===true&&ready.readiness?.database===true&&
@@ -89,7 +110,31 @@ export function V5TestPage({user}:{user:User|null}){
   ready.readiness?.background_driver_ready===true;
  const refresh=async(id:string)=>{
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
-  setTask(data);return data;
+  if(currentTaskIdRef.current!==id)return data; // ignore responses from a previously selected task
+  setTask(data);setConnection('live');
+  setError(previous=>previous==='网络连接不稳定，正在重新获取已保存的进度。'?'':previous);
+  const last=lastQualifiedRef.current;
+  if(last?.taskId===id&&data.qualified_reports>last.count){
+   setNewReportCount(v=>v+data.qualified_reports-last.count);
+  }
+  lastQualifiedRef.current={taskId:id,count:data.qualified_reports};
+  if(data.last_event?.kind&&data.last_event.at){
+   setActivityLog(prev=>prev.some(x=>x.at===data.last_event?.at&&x.kind===data.last_event?.kind)?prev:[data.last_event!,...prev].slice(0,6));
+  }
+  return data;
+ };
+ const checkReadiness=async()=>{
+  setReadinessChecking(true);
+  try{const response=await fetch('/api/match-v5/status',{cache:'no-store'});
+   if(!response.ok)throw Error('暂时无法连接岗位匹配服务');
+   setReady(await response.json() as Status);setReadinessError('');
+  }catch(e){setReady(null);setReadinessError(e instanceof Error?e.message:'服务状态读取失败');}
+  finally{setReadinessChecking(false);}
+ };
+ const activateTask=(id:string)=>{
+  currentTaskIdRef.current=id;lastQualifiedRef.current=null;
+  setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+  setNewReportCount(0);setActivityLog([]);setConnection('connecting');
  };
  useEffect(()=>{
   let closed=false;
