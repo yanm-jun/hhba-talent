@@ -5,6 +5,7 @@ import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
+import {v5PublicAssetHints} from './v5-public-assets.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 // Parallelize paid report research only within a single D1 owner lease.
 // Every completed result is checkpointed serially before slower siblings finish.
@@ -102,6 +103,18 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      state.last_partial_error=sanitizeCode(error);
     }
    }else{
+    if(!state.public_assets_checked){
+     state.public_assets_checked=true;
+     const hints=await v5PublicAssetHints(env,state.search_profile,state.role);
+     if(hints.length){
+      const previousRounds=state.search_rounds;
+      const {added}=addResearchBatch(state,hints);
+      state.search_rounds=previousRounds; // Public reuse is not an AI research round.
+      state.public_assets_reused=(state.public_assets_reused||0)+added;
+      if(added)state.last_event={kind:'OFFICIAL_HINTS_REUSED',at:Date.now(),added};
+     }
+    }
+    if(!state.candidates.some(eligibleJob)){
     state.stage='SEARCH';
     const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
     const {added}=addResearchBatch(state,output.json.jobs);
@@ -113,6 +126,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
     state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
      output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    }
    }
   }
   await v5Commit(env,claim,state);
