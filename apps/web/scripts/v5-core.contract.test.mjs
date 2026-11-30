@@ -95,6 +95,18 @@ test('public URL probe verifies availability only; it never claims a real employ
   fetcher:async()=>new Response(null,{status:403})}),'SOURCE_NOT_VERIFIED');
  assert.equal(await v5ProbeJobSource('https://127.0.0.1/private',{fetcher}),'SOURCE_REJECTED');
  assert.equal(calls.length,1,'private network URL must never be requested');
+ const methods=[];
+ const fallback=async(_url,opts)=>{
+  methods.push(opts.method);
+  if(opts.method==='HEAD')throw Error('blocked');
+  return new Response(null,{status:200});
+ };
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/4',{fetcher:fallback}),
+  'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
+ assert.deepEqual(methods,['HEAD','GET']);
+ assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/5',{
+  fetcher:async(_url,opts)=>{if(opts.method==='HEAD')throw Error('timeout');return new Response(null,{status:404});}
+ }), 'SOURCE_NOT_VERIFIED','one failed HEAD cannot prove a vacancy closed');
 });
 
 test('opt-in SSE decoding waits for completed Responses event and rejects incomplete streams',async()=>{
@@ -176,6 +188,18 @@ test('V5 adaptive concurrency backs down on failures and only scales after fast 
  assert.equal(v5Concurrency(env,healthy,{last_error_code:'AI_V5_PROVIDER_RATE_LIMIT'}),1);
  assert.equal(v5Concurrency(env,{...healthy,provider_throttle_until:Date.now()+60000},{}),1);
  assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'1'},healthy,{}),1);
+ const fast={stage_usage:{'reference-report':{calls:8,total_latency_ms:80000}}};
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},fast,{}),8);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},healthy,{}),4);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},fast,{failure_streak:1}),1);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'99'},fast,{}),8);
+ const eight={stage_usage:{'reference-report':{calls:8,total_latency_ms:80000}}};
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},eight,{}),8);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},healthy,{}),4);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},
+  {stage_usage:{'reference-report':{calls:8,total_latency_ms:400000}}},{}),2);
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'99'},eight,{}),8,'provider protection cap');
+ assert.equal(v5Concurrency({HHBA_V5_REPORT_CONCURRENCY:'8'},eight,{failure_streak:2}),1);
 });
 
 test('V5 live event stream emits only committed revision and no report or CV content',async()=>{

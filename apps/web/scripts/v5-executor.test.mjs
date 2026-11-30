@@ -81,19 +81,19 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.equal(score.status,'CONTINUE');assert.equal(score.qualified_reports,1);
  const result=await v5Progress(env,id,owner);
  assert.equal(result.qualified_reports,1);
- assert.equal(result.stage_usage['job-discovery'].calls,1);
+ assert.equal(result.stage_usage['job-discovery'].calls,2);
  assert.ok(result.timing.first_report_at_ms>=result.timing.started_at_ms);
  assert.ok(result.timing.first_report_elapsed_ms>=0);
  assert.equal(result.timing.completed_at_ms,null);
  assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
  assert.equal(result.reports[0].source_status,'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
  assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
- assert.equal(provider.requests.length,3);
+ assert.equal(provider.requests.length,4);
  assert.equal(provider.requests[0].tool_choice,'none');
  assert.equal(provider.requests[1].tools[0].type,'web_search');
- assert.equal(provider.requests[2].tool_choice,'none');
+ assert.equal(provider.requests.filter(r=>r.tool_choice==='none').length,2);
  assert.equal(provider.requests[1].input.includes(resume),false,'web search must not receive the private CV');
- assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,5);
+ assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,6);
  const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
  sqlite.close();
 });
@@ -383,5 +383,41 @@ test('consented V5 report archive survives temporary task deletion and is encryp
  assert.equal(await v5ArchiveDelete(env,id,owner),true);
  assert.equal(blobs.has(row.snapshot_key),false);
  assert.deepEqual(await v5ArchiveList(env,owner),[]);
+ sqlite.close();
+});
+
+test('refill dispatches a third report before a slow sibling completes',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ env.HHBA_V5_REPORT_CONCURRENCY='2';
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ for(const slug of ['slow-slot','fast-slot','refilled-slot']){
+  state.candidates.push(normalizeJob({company:slug,title:'渠道管理',location:'济南',
+   source_url:'https://careers.example.cn/jobs/'+slug}));
+ }
+ await v5Commit(env,claim,state);
+ let release,signal;
+ const gate=new Promise(resolve=>release=resolve);
+ const started=new Promise(resolve=>signal=resolve);
+ const fetcher=async(url,opts)=>{
+  const input=JSON.parse(opts.body).input||'';
+  if(input.includes('/slow-slot'))await gate;
+  if(input.includes('/refilled-slot'))signal();
+  return provider.fetcher(url,opts);
+ };
+ const running=v5Execute(env,id,{owner,fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ const dispatched=await Promise.race([started.then(()=>true),new Promise(r=>setTimeout(()=>r(false),1500))]);
+ let partial;
+ for(let i=0;i<50;i++){
+  partial=await v5Progress(env,id,owner);
+  if(partial.qualified_reports===2)break;
+  await new Promise(r=>setTimeout(r,10));
+ }
+ release();
+ const result=await running;
+ assert.equal(dispatched,true,'a freed slot must accept the next pending report');
+ assert.equal(partial.qualified_reports,2,'two reports checkpoint before the slow call ends');
+ assert.equal(result.qualified_reports,3);
  sqlite.close();
 });
