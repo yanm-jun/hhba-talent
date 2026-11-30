@@ -11,6 +11,7 @@ import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5Optimi
 import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
 import '../styles/v5-candidate-workspace.css';
 import '../styles/v5-legacy-20261124.css';
+import '../styles/consumer-v5.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
