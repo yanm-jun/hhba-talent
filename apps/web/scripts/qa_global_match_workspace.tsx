@@ -110,11 +110,11 @@ function Harness(){
   {showPremiumReports&&<section data-testid="qa-premium-reports">
    <ReportFirstMatchExperience profile={profile} pending={true} progressStage="writing"
     jobs={[{...malformedCompleteJob,official_url:'https://careers.example.test/premium/1',
-     research_candidate_url:'https://careers.example.test/premium/1',title:'首份区域管理报告',
-     research_detail:{score_explanation:'综合考察实际经验',comparisons:[],strengths:'有区域门店管理经验',risks:'仍须补充相关证明'}},
+     research_candidate_url:'https://careers.example.test/premium/1',title:'首份区域管理报告',curated_suitable:true,evidence_score_status:'AI_REFERENCE_JD_SCORED',
+     research_detail:{score_explanation:'综合考察实际经验',comparisons:[{requirement:'岗位运营',resume_evidence:'区域门店经营',status:'supported',analysis:'存在匹配依据'}],strengths:'有区域门店管理经验',risks:'仍须补充相关证明'}},
      {...malformedCompleteJob,official_url:'https://careers.example.test/premium/2',
-     research_candidate_url:'https://careers.example.test/premium/2',title:'第二份岗位研究',
-     research_detail:{score_explanation:'第二份岗位的匹配依据',comparisons:[],strengths:'销售数据能力',risks:'完善证据'}}] as MatchedJob[]}
+     research_candidate_url:'https://careers.example.test/premium/2',title:'第二份岗位研究',curated_suitable:true,evidence_score_status:'AI_REFERENCE_JD_SCORED',
+     research_detail:{score_explanation:'第二份岗位的匹配依据',comparisons:[{requirement:'岗位分析',resume_evidence:'销售数据整理',status:'supported',analysis:'存在匹配依据'}],strengths:'销售数据能力',risks:'完善证据'}}] as MatchedJob[]}
     officialJobs={[]}/>
   </section>}
   {showMaterial&&<section data-testid="qa-material-preview">
