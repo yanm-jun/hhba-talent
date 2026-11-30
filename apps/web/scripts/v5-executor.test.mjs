@@ -77,6 +77,7 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.equal(score.status,'CONTINUE');assert.equal(score.qualified_reports,1);
  const result=await v5Progress(env,id,owner);
  assert.equal(result.qualified_reports,1);
+ assert.equal(result.stage_usage['job-discovery'].calls,1);
  assert.equal(result.reports[0].reference_jd_kind,'AI_GENERATED_REFERENCE');
  assert.equal(result.reports[0].source_status,'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
  assert.equal(result.reports[0].resume_quote,'负责门店销售流程监督');
@@ -172,5 +173,21 @@ test('parallel reports save the first completed report before a slower sibling r
  const result=await running;
  assert.equal(result.qualified_reports,2);
  assert.equal((await v5Progress(env,id,owner)).qualified_reports,2);
+ sqlite.close();
+});
+
+test('cancel retains a live lease until the in-flight provider call exits; delete fails closed',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const claim=await v5Acquire(env,id,owner);
+ assert.ok(claim);
+ assert.equal(await v5Cancel(env,id,owner),true);
+ const row=await v5TaskRow(env,id,owner);
+ assert.equal(row.state,'CANCELLED');
+ assert.equal(row.lease_owner,claim.lease,'cancellation does not pretend a pending AI call has finished');
+ await assert.rejects(()=>v5Delete(env,id,owner),e=>e?.code==='V5_TASK_BUSY');
+ assert.equal(blobs.has('v5-secure-tasks/'+id),true);
+ await v5Release(env,claim);
+ assert.equal(await v5Delete(env,id,owner),true);
+ assert.equal(blobs.has('v5-secure-tasks/'+id),false);
  sqlite.close();
 });

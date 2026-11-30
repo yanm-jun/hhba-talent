@@ -13,6 +13,9 @@ type V5Report={
 };
 type V5Task={id:string;status:string;stage:string;target:number;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
+ public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
+ stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
+ last_event?:{kind:string;at:number;added?:number};last_success_at_ms?:number|null;
  last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
@@ -186,7 +189,16 @@ export function V5TestPage({user}:{user:User|null}){
      <div style={{display:'flex',gap:16,flexWrap:'wrap',color:'#788595',fontSize:12}}>
       <span>已发现候选 {task?.candidates_found||0}</span><span>已研究岗位 {task?.jobs_reviewed||0}</span>
       <span>搜索轮次 {task?.search_rounds||0}</span>
+      <span>复用公开线索 {task?.public_assets_reused||0}</span>
+      <span>模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
      </div>
+     {task?.last_event?.kind?<p style={{fontSize:12,color:'#6b8292',margin:'12px 0 0'}}>
+      最近成果：{task.last_event.kind==='REPORT_READY'?'新增完整匹配报告':
+       task.last_event.kind==='CANDIDATES_FOUND'?'发现更多候选':
+       task.last_event.kind==='OFFICIAL_HINTS_REUSED'?'找到可复核的官方岗位线索':
+       task.last_event.kind==='PROFILE_READY'?'完成简历理解':'完成一次研究步骤'}
+      {task.last_event.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
+     </p>:null}
      {task?.last_error_code?<p role="status" style={{color:'#956044',fontSize:12}}>最近一次后台重试：{task.last_error_code}（不会把失败任务算作完成）</p>:null}
      <p style={{color:'#8b96a1',fontSize:12,margin:'15px 0 0'}}>离开页面后后台任务继续；重新打开此页面可读取已保存的真实进度。每份合格报告会在轮询时自动出现。</p>
     </section>}

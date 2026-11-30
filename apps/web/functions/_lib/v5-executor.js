@@ -7,6 +7,19 @@ import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5
 import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints} from './v5-public-assets.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
+// Only aggregate token counts and timings, never prompts, private CVs or responses.
+function trackUsage(state,stage,result){
+ const positive=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
+ const input=positive(result?.usage?.input_tokens),output=positive(result?.usage?.output_tokens);
+ const duration=positive(result?.latency_ms);
+ state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+input,
+  output_tokens:(state.model_usage?.output_tokens||0)+output};
+ state.stage_usage=state.stage_usage||{};
+ const old=state.stage_usage[stage]||{};
+ state.stage_usage[stage]={calls:(old.calls||0)+1,input_tokens:(old.input_tokens||0)+input,
+  output_tokens:(old.output_tokens||0)+output,total_latency_ms:(old.total_latency_ms||0)+duration,
+  last_latency_ms:duration};
+}
 // Parallelize paid report research only within a single D1 owner lease.
 // Every completed result is checkpointed serially before slower siblings finish.
 const parallelism=env=>Math.min(3,Math.max(1,Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'2',10)||1));
@@ -16,7 +29,7 @@ async function researchOne(env,state,job,{fetcher,probeSource}){
   return {jobId:job.id,sourceStatus,excluded:true};
  const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus}),'reference-report',{fetcher});
  const assessment=acceptsReport(output.json,state.resume,job);
- return {jobId:job.id,sourceStatus,assessment,usage:output.usage};
+ return {jobId:job.id,sourceStatus,assessment,usage:output.usage,latency_ms:output.latency_ms};
 }
 function applyResearchResult(state,result){
  const job=state.candidates.find(x=>x.id===result.jobId);
@@ -33,8 +46,7 @@ function applyResearchResult(state,result){
    result.assessment.kind==='DECLINE'?'ROLE_DECLINED':'EVIDENCE_RETRY',
    at:Date.now(),position:job.id,
    reason:result.assessment.kind==='INVALID'?result.assessment.reason:undefined};
-  state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(result.usage?.input_tokens||0),
-   output_tokens:(state.model_usage?.output_tokens||0)+(result.usage?.output_tokens||0)};
+  trackUsage(state,'reference-report',result);
  }
  state.stage=state.reports.length>=V5_TARGET?'COMPLETE':state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
  if(state.stage==='COMPLETE')state.status='COMPLETE';
@@ -78,8 +90,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     skills:onlyStrings(profile.skills),industry_experience:onlyStrings(profile.industry_experience)};
    state.stage='SEARCH';
    state.last_event={kind:'PROFILE_READY',at:Date.now()};
-   state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
-    output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+   trackUsage(state,'resume-profile',output);
   }else{
    const jobs=state.candidates.filter(eligibleJob).slice(0,Math.min(parallelism(env),V5_TARGET-state.reports.length));
    if(jobs.length){
@@ -124,8 +135,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     // durable idle spacing to protect the user's paid tokens, not a terminal
     // 20-candidate cutoff or a restriction on the AI model's research.
     state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
-    state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+(output.usage?.input_tokens||0),
-     output_tokens:(state.model_usage?.output_tokens||0)+(output.usage?.output_tokens||0)};
+    trackUsage(state,'job-discovery',output);
     }
    }
   }
