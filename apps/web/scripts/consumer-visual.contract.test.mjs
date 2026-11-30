@@ -49,3 +49,18 @@ test('brand and Word paper are not replaced with an image recreation',()=>{
  assert.ok(!word.includes('.hhba-original-resume-paper{'));
  assert.ok(!word.includes('.hhba-browser-word-frame{'));
 });
+
+test('home headline and compact hero keep both original entry journeys',()=>{
+ const home=text('src/pages/HomePage.tsx');
+ const css=text('src/styles/consumer-home.css');
+ assert.match(home,/<h1>你的未来，不止于此。<\/h1>/);
+ assert.doesNotMatch(home,/一份工作，值得认真选择。/);
+ for(const journey of ['title="求职与机会"','title="劳动权益"','<HomeOpenLetter','<UnifiedJobMarket']){
+  assert.ok(home.includes(journey),journey);
+ }
+ assert.match(css,/margin:clamp\(25px,4\.2vw,58px\) auto 18px/);
+ assert.match(css,/min-height:194px/);
+ assert.match(css,/@media\(max-width:650px\)/);
+ assert.match(css,/min-height:172px/);
+ assert.match(css,/hhba-home-question\{margin-top:13px!important\}/);
+});
