@@ -91,7 +91,7 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.equal(provider.requests[1].tools[0].type,'web_search');
  assert.equal(provider.requests[2].tool_choice,'none');
  assert.equal(provider.requests[1].input.includes(resume),false,'web search must not receive the private CV');
- assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,4);
+ assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,5);
  const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
  sqlite.close();
 });
