@@ -10,7 +10,7 @@ import {readMatchTask,saveMatchTask,readMatchProgress} from './v4-match-checkpoi
 import {loadBackgroundMatch} from './v4-background-match.js';
 import {assertSessionTaskActive} from './v4-session-match-task.js';
 import {v4JobProvider,v4Match} from './simple-match-v4.js';
-import {v4IndependentJobBudget,phaseModelReplay} from './v4-phase-budget.js';
+import {v4IndependentJobBudget,v4PaidResourcesEnabled,phaseModelReplay} from './v4-phase-budget.js';
 import {locateV4ClaimCandidate,v4VerifiedJobLocator} from './v4-job-locator.js';
 import {archiveAcceptedV4Report,acceptedV4Report} from './v4-saved-match-reports.js';
 import {backfillCompletedV4Reports} from './v4-saved-report-backfill.js';
@@ -171,7 +171,7 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   let child=(exactSeed||vettedPrevious)?previous.checkpoint:null;
   if(!child)child=oneJobCheckpoint(checkpoint,url,source,lane,{referenceFirst});
   if(child.phase==='reference')referenceFirst=true;
-  const budget=v4IndependentJobBudget();
+  const budget=v4IndependentJobBudget({paid:v4PaidResourcesEnabled(env)});
   const scoped=budget.env(env),provider=v4JobProvider(scoped);
   if(!provider)return {status:'DISABLED'};
   provider.phaseResourceBudget=budget;
