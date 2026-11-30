@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {newV5State} from '../functions/_lib/v5-core.js';
+import {newV5State,normalizeJob} from '../functions/_lib/v5-core.js';
 import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release,
- v5Cancel,v5Ready} from '../functions/_lib/v5-store.js';
+ v5Cancel,v5Delete,v5FindHistory,v5Commit,v5Ready} from '../functions/_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
@@ -85,7 +85,7 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  assert.equal(provider.requests[1].tools[0].type,'web_search');
  assert.equal(provider.requests[2].tool_choice,'none');
  assert.equal(provider.requests[1].input.includes(resume),false,'web search must not receive the private CV');
- assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,3);
+ assert.equal(sqlite.prepare('SELECT revision FROM hhba_v5_tasks WHERE task_id=?').get(id).revision,4);
  const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
  sqlite.close();
 });
@@ -97,7 +97,7 @@ test('lease contention and explicit user cancellation prevent duplicate paid wor
  await v5Release(env,first);
  assert.ok(await v5Acquire(env,id,owner));
  assert.equal(await v5Cancel(env,id,owner),true);
- assert.equal(blobs.has('v5-secure-tasks/'+id),false,'cancel purges private CV immediately');
+ assert.equal(blobs.has('v5-secure-tasks/'+id),true,'stopping preserves reports and encrypted task state');
  assert.equal((await v5Execute(env,id,{owner})).status,'CANCELLED');
  sqlite.close();
 });
@@ -119,5 +119,58 @@ test('revoked authenticated sessions stop background provider calls',async()=>{
  const result=await v5Execute(env,id,{owner,fetcher:async()=>{called=true;throw Error('should not fetch')}});
  assert.equal(result.status,'CANCELLED');
  assert.equal(called,false);
+ sqlite.close();
+});
+
+test('stopped tasks retain owner-visible history and require explicit deletion to purge ciphertext',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ assert.equal((await v5FindHistory(env,owner)).length,1);
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(await v5Cancel(env,id,owner),true);
+ const snapshot=await v5Progress(env,id,owner);
+ assert.equal(snapshot.status,'CANCELLED');
+ assert.equal(snapshot.qualified_reports,1);
+ assert.equal(snapshot.reports.length,1);
+ assert.equal((await v5FindHistory(env,owner))[0].state,'CANCELLED');
+ assert.equal(await v5Delete(env,id,owner),true);
+ assert.equal(blobs.has('v5-secure-tasks/'+id),false);
+ assert.deepEqual(await v5FindHistory(env,owner),[]);
+ await assert.rejects(()=>v5Progress(env,id,owner),/V5_TASK_NOT_FOUND/);
+ sqlite.close();
+});
+test('parallel reports save the first completed report before a slower sibling returns',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ env.HHBA_V5_REPORT_CONCURRENCY='2';
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.candidates.push(normalizeJob({company:'另一个测试企业',title:'渠道运营经理',
+  location:'济南',source_url:'https://careers.example.cn/jobs/second-job'}));
+ await v5Commit(env,claim,state);
+ let releaseSecond,signalSecond;
+ const secondStarted=new Promise(resolve=>signalSecond=resolve);
+ const secondGate=new Promise(resolve=>releaseSecond=resolve);
+ const fetcher=async(url,opts)=>{
+  const payload=JSON.parse(opts.body);
+  if(payload.input?.includes('second-job')){signalSecond();await secondGate;}
+  return provider.fetcher(url,opts);
+ };
+ const running=v5Execute(env,id,{owner,fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ await secondStarted;
+ let partial=null;
+ for(let attempt=0;attempt<40;attempt++){
+  partial=await v5Progress(env,id,owner);
+  if(partial.qualified_reports===1)break;
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ assert.equal(partial.qualified_reports,1,'first report is already durable while second AI request is pending');
+ releaseSecond();
+ const result=await running;
+ assert.equal(result.qualified_reports,2);
+ assert.equal((await v5Progress(env,id,owner)).qualified_reports,2);
  sqlite.close();
 });
