@@ -4,6 +4,9 @@ import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
+import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
+import {TargetedResumeOptimization} from '../components/TargetedResumeOptimization';
+import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -49,9 +52,17 @@ export function V5TestPage({user}:{user:User|null}){
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
   [position,setPosition]=useState(0),[history,setHistory]=useState<HistoryRow[]>([]),
-  [archives,setArchives]=useState<ArchiveRow[]>([]);
+  [archives,setArchives]=useState<ArchiveRow[]>([]),
+  [wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
+  [selectedWordId,setSelectedWordId]=useState(''),[optimizationOpen,setOptimizationOpen]=useState(false);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
  const reports=task?.reports||[],report=reports[Math.min(position,Math.max(0,reports.length-1))];
+ const targetJob=useMemo(()=>{
+  if(!report)return null;
+  try{return v5OptimizationJob(report);}catch{return null;}
+ },[report]);
+ const targetProfile=useMemo(()=>targetJob?emptyV5OptimizationProfile(targetJob):null,[targetJob]);
+ const selectedWord=wordResumes.find(x=>x.id===selectedWordId);
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
  const stage=task?.stage==='PROFILE'?'正在理解职业经历':task?.stage==='SEARCH'?'正在深入研究真实岗位':
@@ -134,6 +145,18 @@ export function V5TestPage({user}:{user:User|null}){
   const safety=window.setInterval(tick,30000);
   return()=>{closed=true;controller.abort();window.clearInterval(safety);};
  },[loggedIn,isActive,taskId]);
+ useEffect(()=>{
+  if(!loggedIn)return;
+  let closed=false;
+  void listPrivateResumes().then(items=>{
+   if(closed)return;
+   const docs=items.filter(x=>/\.docx$/i.test(x.name));
+   setWordResumes(docs);
+   setSelectedWordId(old=>docs.some(x=>x.id===old)?old:docs[0]?.id||'');
+  }).catch(()=>{if(!closed)setWordResumes([]);});
+  return()=>{closed=true;};
+ },[loggedIn]);
+ useEffect(()=>{setOptimizationOpen(false);},[position,taskId]);
  const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return;
   setBusy(true);setError('');
@@ -320,6 +343,26 @@ export function V5TestPage({user}:{user:User|null}){
      <p style={{fontSize:13,lineHeight:1.9,color:'#526374',whiteSpace:'pre-wrap'}}>{report.reference_jd}</p>
      <h3 style={{fontSize:15,marginTop:24}}>简历调整建议</h3>
      <ul style={{paddingLeft:20,color:'#516373',fontSize:13,lineHeight:1.9}}>{(report.advice||[]).map((x,i)=><li key={i}>{x}</li>)}</ul>
+     <section style={{marginTop:22,padding:16,border:'1px solid #e3eaf2',borderRadius:14,background:'#fbfcfe'}}>
+      <h3 style={{fontSize:15,margin:'0 0 7px'}}>针对这一岗位优化原 Word</h3>
+      <p style={{fontSize:12,color:'#667a8a',lineHeight:1.8,margin:'0 0 12px'}}>
+       采用上面的 AI 参考 JD 作为写作方向，不将其视为企业官方要求。原始 Word 仍由本人逐项确认修改，并保留独立岗位版本及 Word/PDF 导出能力。
+      </p>
+      {!wordResumes.length?<p style={{fontSize:13,color:'#617589'}}>尚未找到当前账号保存的 DOCX 简历。请先到 <a href="/candidate/account/resume">我的简历</a> 上传并保存原 Word，才能保留原格式优化。</p>:
+      <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+       <select aria-label="选择本人原 Word 简历" value={selectedWordId} onChange={e=>{setSelectedWordId(e.target.value);setOptimizationOpen(false);}}
+        style={{padding:9,border:'1px solid #dbe3ec',borderRadius:9,maxWidth:'100%'}}>
+        {wordResumes.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
+       </select>
+       <button type="button" disabled={!targetJob||!selectedWord} style={BTN} onClick={()=>setOptimizationOpen(v=>!v)}>
+        {optimizationOpen?'收起原 Word 优化':'打开 Word/PDF 定向优化'}
+       </button>
+      </div>}
+      {optimizationOpen&&targetJob&&targetProfile&&selectedWord?
+       <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url}
+        profile={targetProfile} job={targetJob} sourceResume={selectedWord}
+        requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
+     </section>
      {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer" style={{display:'inline-flex',gap:6,alignItems:'center',fontSize:13,color:'#2769ab',marginTop:12}}><ExternalLink size={14}/> 查看岗位来源（尚未核实为官方在招）</a>:null}
      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:24}}>
       <button style={BTN} onClick={()=>setPosition(x=>Math.max(0,x-1))} disabled={position===0}><ArrowLeft size={14}/> 上一份</button>

@@ -201,3 +201,25 @@ test('V5 event stream also notices cancellation when revision is unchanged',asyn
  const data=await response.text();
  assert.match(data,/"state":"CANCELLED"/);
 });
+
+test('V5 reference JD safely enters the existing original-Word optimization without invented verification',async()=>{
+ const {v5OptimizationJob,emptyV5OptimizationProfile}=
+  await import('../src/services/v5OptimizationBridge.mjs');
+ const result=v5OptimizationJob({
+  company:'示例企业',title:'区域督导',location:'济南',
+  source_url:'https://careers.example.cn/jobs/123',match_score:76,
+  reference_jd:'这是AI参考职责，不是官方核实内容。',
+  comparisons:[{requirement:'团队培训',status:'MATCH'},
+   {requirement:'区域渠道',status:'PARTIAL'},{requirement:'企业预算',status:'GAP'}]
+ });
+ assert.equal(result.reference_jd_kind,'AI_GENERATED_REFERENCE');
+ assert.equal(result.jd_version_id,undefined);
+ assert.match(result.reference_jd_basis,/不是企业招聘要求|不得把 AI 参考 JD 冒充企业招聘要求/);
+ assert.deepEqual(result.matched,['团队培训']);
+ assert.deepEqual(result.needs_verification,['区域渠道']);
+ assert.deepEqual(result.not_evidenced,['企业预算']);
+ assert.equal(result.reference_score,76);
+ const profile=emptyV5OptimizationProfile(result);
+ assert.deepEqual(profile.experiences,[],'never synthesize applicant career facts');
+ assert.deepEqual(profile.target_roles,['区域督导']);
+});

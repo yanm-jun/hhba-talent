@@ -30,7 +30,7 @@ import '../styles/targeted-resume-optimization.css';
 import '../styles/siri-edge.css';
 import '../styles/word-editor-minimal.css';
 
-export function TargetedResumeOptimization({profile,job,sourceText,sourceResume,onDraftDirtyChange,accountScope,requireVerifiedJd=false}:{profile:CandidateProfile;job:JobMatch;sourceText?:string;sourceResume?:PrivateResume;onDraftDirtyChange?:(dirty:boolean)=>void;accountScope?:string;requireVerifiedJd?:boolean}){
+export function TargetedResumeOptimization({profile,job,sourceText,sourceResume,onDraftDirtyChange,accountScope,requireVerifiedJd=false,skipOfficialVerification=false}:{profile:CandidateProfile;job:JobMatch;sourceText?:string;sourceResume?:PrivateResume;onDraftDirtyChange?:(dirty:boolean)=>void;accountScope?:string;requireVerifiedJd?:boolean;skipOfficialVerification?:boolean}){
  // Reopen the same employer posting from a new search or history using the same private Word branch.
  const postingScope=useMemo(()=>stablePostingScope(job.official_url),[job.official_url]);
  const blocks=useMemo<ResumeBlock[]>(()=>{
@@ -206,7 +206,7 @@ export function TargetedResumeOptimization({profile,job,sourceText,sourceResume,
   getWholeRewriteStatus(abort.signal).then(setWholeStatus);
   if(!requireVerifiedJd){
    reassessmentStatus(abort.signal).then(setScoreStatus);
-   officialJobVerifyStatus(abort.signal).then(setVerifyStatus);
+   if(!skipOfficialVerification)officialJobVerifyStatus(abort.signal).then(setVerifyStatus);
   }
   return ()=>{abort.abort();active.current?.abort();scoreRequest.current?.abort();};
  },[]);
