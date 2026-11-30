@@ -486,14 +486,37 @@ export function V5TestPage({user}:{user:User|null}){
      <div className="v5-history-body">
       {history.map(row=><button key={row.task_id} type="button" className={'v5-saved-item'+(row.task_id===taskId?' is-selected':'')}
        onClick={()=>{
-        setTaskId(row.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+        if(!canLeaveWord())return;
+        activateTask(row.task_id);
         sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
-        void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'读取历史报告失败'));
+        void refresh(row.task_id).catch(e=>{
+         if(currentTaskIdRef.current===row.task_id)setError(e instanceof Error?e.message:'读取历史报告失败');
+        });
        }}>
        {new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'进行中':row.state==='COMPLETE'?'已完成':'已停止'}
       </button>)}
      </div>
     </details>:null}
+    {rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
+     <label>快速找岗位
+      <input aria-label="按岗位、企业或城市筛选" value={reportFilter} disabled={wordDirty&&openPanel==='optimize'}
+       onChange={event=>{setReportFilter(event.target.value);setSelectedReportId(null);}} placeholder="岗位 / 企业 / 城市"/>
+     </label>
+     <label>排列方式
+      <select aria-label="岗位排序" value={sortMode} disabled={wordDirty&&openPanel==='optimize'}
+       onChange={event=>setSortMode(event.target.value as 'score'|'name')}>
+       <option value="score">匹配推荐顺序</option>
+       <option value="name">企业名称</option>
+      </select>
+     </label>
+     <span className="v5-filter-count">{reports.length} / {rawReports.length} 份报告</span>
+    </div>:null}
+    {newReportCount>0&&report?<div className="v5-new-report" role="status">
+     <CheckCircle2 size={17}/> 有 {newReportCount} 份新报告已保存，当前阅读位置不会改变。
+     <button type="button" className="v5-secondary" onClick={()=>{
+      setNewReportCount(0);reportHeadingRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
+     }}>继续查看</button>
+    </div>:null}
     {report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
      <div className="v5-report-summary" role="region" tabIndex={0}
       aria-label="岗位卡片，支持左右方向键和左右滑动"
@@ -504,11 +527,11 @@ export function V5TestPage({user}:{user:User|null}){
       onTouchEnd={onCardTouchEnd} onKeyDown={keyboardNavigate}>
       <div className="v5-report-top">
        <span className="v5-report-index">岗位报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
-       <span className="v5-report-state"><CheckCircle2 size={14}/> 已加密保存</span>
+       <span className="v5-report-state"><CheckCircle2 size={14}/> {task?.status==='ARCHIVED'||archives.some(a=>a.task_id===taskId)?'已长期归档':'已临时保存'}</span>
       </div>
       <div className="v5-report-body">
        <div className="v5-report-heading">
-        <h2>{report.title}</h2>
+        <h2 ref={reportHeadingRef} tabIndex={-1} className="v5-report-focus-title">{report.title}</h2>
         <p className="v5-company">{report.company} · {report.location}</p>
        </div>
        <div className="v5-score" style={{'--v5-score':Math.min(100,Math.max(0,report.match_score))+'%'} as CSSProperties} aria-label={'匹配参考分 '+report.match_score+' 分'}>
@@ -526,11 +549,11 @@ export function V5TestPage({user}:{user:User|null}){
       </div>
       <div className="v5-actionbar">
        <button className="v5-primary" type="button" aria-expanded={openPanel==='research'}
-        onClick={()=>setOpenPanel(v=>v==='research'?null:'research')}>
+        onClick={()=>{if(openPanel==='optimize'&&!canLeaveWord())return;setOpenPanel(v=>v==='research'?null:'research');}}>
         <FileText size={15}/>{openPanel==='research'?'收起完整研究':'查看完整研究'}
        </button>
        <button className="v5-secondary" type="button" aria-expanded={openPanel==='optimize'}
-        onClick={()=>setOpenPanel(v=>v==='optimize'?null:'optimize')}>
+        onClick={()=>{if(openPanel==='optimize'&&!canLeaveWord())return;setOpenPanel(v=>v==='optimize'?null:'optimize');}}>
         <Sparkles size={15}/> 优化我的原 Word
        </button>
        {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer">
@@ -575,18 +598,21 @@ export function V5TestPage({user}:{user:User|null}){
        <div><h3>针对这个岗位，优化你的原 Word</h3>
         <p>以你本人已保存的 DOCX 为基础，逐项审核建议并导出独立 Word / PDF 版本。参考 JD 不作为企业真实招聘要求。</p>
        </div>
-       <button className="v5-secondary" type="button" onClick={()=>setOpenPanel(null)}>关闭工作区</button>
+       <button className="v5-secondary" type="button" onClick={()=>{if(canLeaveWord())setOpenPanel(null);}}>关闭工作区</button>
       </div>
       {!wordResumes.length?<p className="v5-field-help">尚未找到当前账号保存的 DOCX 简历。请先到 <a href="/candidate/account/resume">我的简历</a> 保存原 Word，以保留原有排版。</p>:
       <div className="v5-word-selector">
        <label className="v5-field" htmlFor="v5-source-word">选择原 Word</label>
-       <select id="v5-source-word" value={selectedWordId} onChange={e=>setSelectedWordId(e.target.value)}>
+       <select id="v5-source-word" value={selectedWordId} onChange={e=>{if(canLeaveWord())setSelectedWordId(e.target.value);}}>
         {wordResumes.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
        </select>
       </div>}
       {targetJob&&targetProfile&&selectedWord?
-       <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
-        job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
+       <Suspense fallback={<p role="status" className="v5-editor-loading">正在安全加载原 Word 优化工作区…</p>}>
+        <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
+         job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}
+         onDraftDirtyChange={setWordDirty}/>
+       </Suspense>:null}
      </section>:null}
     </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
      <FileText size={25}/>
