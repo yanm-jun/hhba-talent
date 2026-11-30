@@ -9,6 +9,7 @@ import { HomeWorkplacePromise } from '../components/HomeWorkplacePromise';
 import { BrandMark } from '../components/BrandMark';
 import type { User } from '../services/api';
 import '../styles/home-match-promo.css';
+import '../styles/consumer-home.css';
 
 function EntryCard({kind,title,body,footer,candidateTarget}:{kind:'candidate'|'rights';title:string;body:string;footer:string;candidateTarget?:string}){
  const Icon=kind==='candidate'?BriefcaseBusiness:Scale;

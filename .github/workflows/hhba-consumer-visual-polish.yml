@@ -1,0 +1,38 @@
+name: HHBA consumer visual polish build and contracts
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/components/Shell.tsx'
+      - 'apps/web/src/components/CandidateMatchNativeDialog.tsx'
+      - 'apps/web/src/components/ReportFirstMatchExperience.tsx'
+      - 'apps/web/src/components/TargetedResumeOptimization.tsx'
+      - 'apps/web/src/pages/HomePage.tsx'
+      - 'apps/web/src/pages/CandidateMatchPage.tsx'
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/pages/PersonalCenterPage.tsx'
+      - 'apps/web/src/styles/consumer-*.css'
+      - 'apps/web/scripts/consumer-visual.contract.test.mjs'
+      - '.github/workflows/hhba-consumer-visual-polish.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build production UI without touching backend services
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Verify scope, accessibility and existing report flow
+        working-directory: apps/web
+        run: node --test scripts/consumer-visual.contract.test.mjs

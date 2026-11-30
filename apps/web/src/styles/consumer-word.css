@@ -1,0 +1,46 @@
+/* Word editing remains document-first; never recolor the actual resume paper. */
+.hhba-match-modal.hhba-match-modal-editor{
+ border-radius:23px;border-color:#e6e8ed;
+ box-shadow:0 28px 85px rgba(18,25,41,.18);
+}
+.hhba-match-modal-editor .hhba-match-modal-head.hhba-word-editor-head{
+ background:#fff;border-bottom:1px solid #e9eaef;
+}
+.hhba-word-editor-heading-copy strong{color:#24252a;letter-spacing:-.025em}
+.hhba-word-editor-heading-copy small{color:#797d86}
+.hhba-word-editor-back,.hhba-word-editor-header-download{
+ background:#fff;border:1px solid #e4e6ec;border-radius:999px;
+ color:#414650;min-height:40px;
+}
+.hhba-word-editor-back:hover,.hhba-word-editor-header-download:hover{background:#f5f6f8}
+.hhba-match-modal-editor .hhba-match-modal-content[data-hhba-stage="optimization"]{
+ background:#f5f5f7;
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-reader-actions{
+ border-radius:16px;
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-reader-actions .hhba-word-primary-action{
+ border-radius:999px;background:#1d1d1f;color:#fff;
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-minimal-footer{
+ background:rgba(255,255,255,.94);border-top:1px solid #e8e9ed;
+ backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-minimal-footer button{
+ border-radius:999px;
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-minimal-footer .hhba-word-minimal-save{
+ background:#1d1d1f;border-color:#1d1d1f;color:#fff;
+}
+.hhba-match-modal-editor .targeted-resume.is-word-first .hhba-word-standalone-edit-panel{
+ border-radius:19px;border-color:#e7e8ed;
+}
+.hhba-word-consent-dialog{border-radius:22px}
+.hhba-word-consent-actions .hhba-word-consent-start{background:#1d1d1f;border-radius:999px}
+@media(max-width:700px){
+ .hhba-match-modal.hhba-match-modal-editor{border-radius:0}
+ .hhba-match-modal-editor .hhba-match-modal-head.hhba-word-editor-head{gap:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-word-editor-back,.hhba-word-editor-header-download{transition:none}
+}

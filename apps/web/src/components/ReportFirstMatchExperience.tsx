@@ -4,6 +4,7 @@ import {isVerifiedMatchReport,readableMatchReport} from '../services/verifiedMat
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import '../styles/report-first-experience.css';
+import '../styles/consumer-match.css';
 
 /** Contain unexpected report rendering errors without unmounting the
  * parent match dialog, cancelling the paid AI request or discarding polling.
