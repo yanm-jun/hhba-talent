@@ -16,6 +16,7 @@ import '../styles/personal-center.css';
 // Preserve the existing workbench layout styles while deleting the obsolete demo identity logic.
 import '../styles/demo-account.css';
 import '../styles/career-refresh.css';
+import '../styles/consumer-account.css';
 
 type EmbeddedSection='match'|'rights'|'legal-aid'|'legal-aid-intervention'|'legal-aid-topic';
 type Section='overview'|'profile'|'preferences'|'resume'|'applications'|'privacy'|'saved'|'apply-assistant'|'career'|EmbeddedSection;
