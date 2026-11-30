@@ -8,6 +8,7 @@ import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resu
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
  reference_jd:string;reference_disclaimer:string;resume_quote:string;match_score:number;
+ evidence_coverage_percent?:number;score_method?:string;
  reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
 };
@@ -236,6 +237,7 @@ export function V5TestPage({user}:{user:User|null}){
      </div>
      <h3 style={{fontSize:15,marginTop:21}}>匹配依据</h3>
      <p style={{fontSize:14,lineHeight:1.8}}>{report.reason}</p>
+     {typeof report.evidence_coverage_percent==='number'?<p style={{fontSize:12,color:'#768697'}}>已分析要求的经历证据覆盖率：{report.evidence_coverage_percent}% · 参考分只依据已提交的简历证据校准，并非实际企业要求或录用概率。</p>:null}
      <blockquote style={{margin:'14px 0',padding:'13px 17px',borderLeft:'3px solid #4079b3',background:'#f9fbfe',color:'#556979',fontSize:13}}>简历原文：{report.resume_quote}</blockquote>
      <h3 style={{fontSize:15,marginTop:24}}>逐项经历对照</h3>
      {(report.comparisons||[]).map((row,i)=><div key={i} style={{padding:'13px 0',borderBottom:'1px solid #edf0f2',fontSize:13,lineHeight:1.65}}>

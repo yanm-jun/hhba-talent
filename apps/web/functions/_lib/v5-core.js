@@ -62,12 +62,21 @@ export function acceptsReport(raw,resume,job){
   gaps=Array.isArray(raw.gaps)?raw.gaps.map(x=>plain(x,500)).filter(Boolean):[],
   advice=Array.isArray(raw.advice)?raw.advice.map(x=>plain(x,600)).filter(Boolean):[];
  if(!reason||!strengths.length||!advice.length)return {kind:'INVALID',reason:'REPORT_DETAIL'};
+ // No invented uplift: evidence can lower an overconfident model score,
+ // but can never increase it. This is a reference-JD comparison, not a real
+ // employer requirement coverage or an interview probability.
+ const evidencePoints=findings.reduce((sum,x)=>sum+(x.status==='MATCH'?1:x.status==='PARTIAL'?0.5:0),0);
+ const coverage=Math.round(100*evidencePoints/findings.length);
+ const calibrated=Math.min(score,Math.min(100,coverage+10));
  return {kind:'ACCEPT',report:{
   kind:'V5_AI_REFERENCE_REPORT',source_status:job.source_status,source_url:job.source_url,
+  model_proposed_score:score,match_score:calibrated,
+  evidence_coverage_percent:coverage,
+  score_method:'RESUME_EVIDENCE_CEILING_ON_AI_REFERENCE_JD',
   company:job.company,title:job.title,location:job.location,
   reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:jd,
   reference_disclaimer:'AI 根据岗位方向整理的参考 JD，不是企业核实的实际招聘要求。',
-  jd_quote:jdQuote,resume_quote:quote,match_score:score,reason,
+  jd_quote:jdQuote,resume_quote:quote,reason,
   comparisons:findings,strengths,gaps,advice,created_at:new Date().toISOString()
  }};
 }
