@@ -36,6 +36,8 @@ with sync_playwright() as p:
         company=page.locator(".hhba-rf-company-trigger").filter(has_text="QA汽车研究企业")
         company.click()
         page.locator(".hhba-rf-company-jobs .hhba-rf-job-item summary").first.click()
+        # The JD is intentionally hidden behind a second evidence disclosure.
+        page.locator(".hhba-rf-company-jobs .hhba-rf-job-evidence .hhba-rf-expand-item summary").first.click()
         expect(page.get_by_text("QA 岗位职责：执行区域业务运营管理，分析经营指标。")).to_be_visible()
         # Click a stage, inspect actual rounds, reopen it without re-requesting AI.
         page.locator(".hhba-rf-stage-trigger").filter(has_text="招聘来源与企业研究").click()
