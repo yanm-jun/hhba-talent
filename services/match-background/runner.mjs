@@ -320,7 +320,7 @@ export async function driveBackgroundMatch(step,ticket,fetcher,{maxSteps=400,lan
 // The registered watchdog remains the primary recovery authority. An
 // explicitly authorized task request may also claim a due restart atomically,
 // so an interrupted research task need not wait for a scheduled cron tick.
-const recoverableInstance=state=>state?.status==='errored'||(state?.status==='complete'&&(state.output?.status==='RECOVERING'||state.output?.status==='FAILED'&&(!state.output?.error||recoverableCodes.has(state.output.error))));
+const recoverableInstance=state=>state?.status==='errored'||(state?.status==='complete'&&(['RECOVERING','RECOVERY_REQUIRED'].includes(state.output?.status)||state.output?.status==='FAILED'&&(!state.output?.error||recoverableCodes.has(state.output.error))));
 export async function scheduleWorkflowInstance(workflow,instance,ticket,{diagnostic=false,lane,jobsEnabled=false}={}){
  try{await workflow.create({id:instance,params:{ticket,...(validStageLane(lane)?{lane}:{}),...(jobsEnabled?{jobsEnabled:true}:{})}});return true;}
  catch(e){if(!(e instanceof Error)||!e.message.includes('(instance.already_exists)'))throw e;}
