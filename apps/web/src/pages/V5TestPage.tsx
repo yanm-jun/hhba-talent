@@ -75,7 +75,7 @@ export function V5TestPage({user}:{user:User|null}){
  useEffect(()=>{
   if(!focusAfterMoveRef.current||!report?.source_url)return;
   focusAfterMoveRef.current=false;
-  reportHeadingRef.current?.scrollIntoView({behavior:'instant',block:'start'});
+  reportHeadingRef.current?.scrollIntoView({behavior:'auto',block:'start'});
   reportHeadingRef.current?.focus({preventScroll:true});
  },[report?.source_url]);
  const targetJob=useMemo(()=>{
@@ -616,9 +616,10 @@ export function V5TestPage({user}:{user:User|null}){
      </section>:null}
     </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
      <FileText size={25}/>
-     <h3>{task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
-     <p>{task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
+     <h3>{rawReports.length>0?'没有符合当前条件的岗位':task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
+     <p>{rawReports.length>0?'已完成的报告仍然保存着，调整搜索内容即可查看。':task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
       '后台会继续研究岗位。找到的候选尚不等于合格报告，第一份经过简历证据校验并保存成功后才会展示。'}</p>
+     {rawReports.length>0?<button type="button" className="v5-secondary" onClick={()=>{setReportFilter('');setSelectedReportId(null);}}>清除筛选</button>:null}
     </section>:null}
    </div>}
   </main>
