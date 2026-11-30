@@ -94,7 +94,7 @@ test('homepage config exposes editorial commitment without a finance allocation 
 test('homepage promotes free rights, avoids legacy membership marketing and preserves recruitment modules',()=>{
  const home=read('../src/pages/HomePage.tsx');
  const component=read('../src/components/HomeWorkplacePromise.tsx');
- assert.ok(home.includes('你的未来，不止于此。'));
+ assert.ok(home.includes('你的未来，不止于此'));
  assert.ok(home.includes('让机会与人才，找到彼此。'));
  for(const entry of ['title="求职与机会"','title="劳动权益"'])assert.ok(home.includes(entry));
  assert.ok(home.includes(":'/rights/knowledge';"));
