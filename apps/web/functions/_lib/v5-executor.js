@@ -22,7 +22,17 @@ function trackUsage(state,stage,result){
 }
 // Parallelize paid report research only within a single D1 owner lease.
 // Every completed result is checkpointed serially before slower siblings finish.
-const parallelism=env=>Math.min(3,Math.max(1,Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'2',10)||1));
+// Provider-responsive limits affect concurrent API calls, not AI research
+// rounds, candidate counts or the twenty-report delivery target.
+export function v5Concurrency(env,state,task,{now=Date.now()}={}){
+ const ceiling=Math.min(3,Math.max(1,Number.parseInt(env?.HHBA_V5_REPORT_CONCURRENCY||'3',10)||3));
+ if(ceiling===1)return 1;
+ if((task?.failure_streak||0)>0||task?.last_error_code==='AI_V5_PROVIDER_RATE_LIMIT'||
+  (state?.provider_throttle_until||0)>now)return 1;
+ const reference=state?.stage_usage?.['reference-report'];
+ const avg=reference?.calls?reference.total_latency_ms/reference.calls:Infinity;
+ return Math.min(ceiling,reference?.calls>=4&&avg<12000?3:2);
+}
 async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
@@ -106,7 +116,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    state.last_event={kind:'PROFILE_READY',at:Date.now()};
    trackUsage(state,'resume-profile',output);
   }else{
-   const jobs=state.candidates.filter(eligibleJob).slice(0,Math.min(parallelism(env),V5_TARGET-state.reports.length));
+   const jobs=state.candidates.filter(eligibleJob).slice(0,Math.min(v5Concurrency(env,state,task),V5_TARGET-state.reports.length));
    if(jobs.length){
     state.stage='REPORT';
     let writeTail=Promise.resolve(),saved=0;
@@ -126,6 +136,8 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      const error=failures[0].reason;
      if(!saved||error?.code==='V5_LEASE_LOST')throw error;
      state.last_partial_error=sanitizeCode(error);
+     if(error?.code==='AI_V5_PROVIDER_RATE_LIMIT')
+      state.provider_throttle_until=Date.now()+120000;
     }
    }else{
     if(!state.public_assets_checked){
