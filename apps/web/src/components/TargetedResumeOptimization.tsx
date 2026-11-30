@@ -29,6 +29,7 @@ import {stablePostingScope} from '../services/stablePostingScope.mjs';
 import '../styles/targeted-resume-optimization.css';
 import '../styles/siri-edge.css';
 import '../styles/word-editor-minimal.css';
+import '../styles/consumer-word.css';
 
 export function TargetedResumeOptimization({profile,job,sourceText,sourceResume,onDraftDirtyChange,accountScope,requireVerifiedJd=false,skipOfficialVerification=false}:{profile:CandidateProfile;job:JobMatch;sourceText?:string;sourceResume?:PrivateResume;onDraftDirtyChange?:(dirty:boolean)=>void;accountScope?:string;requireVerifiedJd?:boolean;skipOfficialVerification?:boolean}){
  // Reopen the same employer posting from a new search or history using the same private Word branch.
