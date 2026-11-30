@@ -35,6 +35,7 @@ const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(seconds<60)return seconds+' 秒';
  return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 };
+const friendlyError=(error:string)=>/^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
 };
@@ -55,7 +56,7 @@ export function V5TestPage({user}:{user:User|null}){
   [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
-  [selectedWordId,setSelectedWordId]=useState(''),[wordDirty,setWordDirty]=useState(false),
+  [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
   [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
   [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
   [sortMode,setSortMode]=useState<'score'|'name'>('score'),[reportFilter,setReportFilter]=useState('');
@@ -134,6 +135,7 @@ export function V5TestPage({user}:{user:User|null}){
  const activateTask=(id:string)=>{
   currentTaskIdRef.current=id;lastQualifiedRef.current=null;
   setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+  setReportFilter('');setSortMode('score');setError('');
   setNewReportCount(0);setActivityLog([]);setConnection('connecting');
  };
  useEffect(()=>{
@@ -255,7 +257,7 @@ export function V5TestPage({user}:{user:User|null}){
    const mime=/\.pdf$/i.test(item.name)?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
    const file=new File([contents],item.name,{type:mime});
    const text=await extractResumeTextLocally(file);
-   setResume(redactResumeTextLocally(text));setFileName(item.name);
+   setResume(redactResumeTextLocally(text));setFileName(item.name);setSelectedResumeId(item.id);
    if(/\.docx$/i.test(item.name))setSelectedWordId(item.id);
   }catch(e){setError(e instanceof Error?e.message:'读取已保存简历失败');}
   finally{setBusy(false);}
@@ -266,7 +268,7 @@ export function V5TestPage({user}:{user:User|null}){
   try{
    if(!/\.(pdf|docx)$/i.test(file.name))throw Error('请选择 PDF 或 DOCX 简历。');
    const text=await extractResumeTextLocally(file);
-   setResume(redactResumeTextLocally(text));setFileName(file.name);
+   setResume(redactResumeTextLocally(text));setFileName(file.name);setSelectedResumeId(null);
   }catch(x){setError(x instanceof Error?x.message:'文件解析失败，可以直接粘贴简历文字');}
   finally{setBusy(false);}
  };
@@ -355,7 +357,7 @@ export function V5TestPage({user}:{user:User|null}){
       <RefreshCw size={14}/> 重新检查服务
      </button>
     </section>:null}
-    {error?<p className="v5-error" role="alert">{error}</p>:null}
+    {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
       <h2 className="v5-field-heading">准备你的简历</h2>
@@ -370,14 +372,14 @@ export function V5TestPage({user}:{user:User|null}){
       {savedResumes.length>0?<div className="v5-saved-resume">
        <span className="v5-small-title">从「我的简历」直接使用</span>
        <div className="v5-saved-list">
-        {savedResumes.map(item=><button className={'v5-saved-item'+(fileName===item.name?' is-selected':'')}
+        {savedResumes.map(item=><button className={'v5-saved-item'+(selectedResumeId===item.id?' is-selected':'')}
          type="button" key={item.id} disabled={busy} onClick={()=>{void chooseSavedResume(item);}}>{item.name}</button>)}
        </div>
       </div>:null}
       <details className="v5-secondary-details">
        <summary>{resume?'核对本次识别到的简历内容（'+resume.length+' 字，可修改）':'没有文件？也可以粘贴简历文字'}</summary>
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
-        onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');}}
+        onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
       </details>
       <div className="v5-field-grid">
@@ -429,8 +431,8 @@ export function V5TestPage({user}:{user:User|null}){
        }}>开始新任务</button>
       </div>}
      </div>
-     <div className="v5-progress-head"><strong aria-live="polite">{count}</strong><span>/ 20 份完整匹配报告</span></div>
-     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={count} aria-valuemin={0} aria-valuemax={20}>
+     <div className="v5-progress-head"><strong aria-live="polite">{task?count:'—'}</strong><span>/ 20 份完整匹配报告</span></div>
+     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={20}>
       <div className="v5-progress-value" style={{width:completion+'%'}}/>
      </div>
      <div className="v5-stages" aria-label="研究阶段">
