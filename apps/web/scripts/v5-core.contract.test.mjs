@@ -223,3 +223,29 @@ test('V5 reference JD safely enters the existing original-Word optimization with
  assert.deepEqual(profile.experiences,[],'never synthesize applicant career facts');
  assert.deepEqual(profile.target_roles,['区域督导']);
 });
+
+
+test('V5 workspace keeps the same selected job when higher scoring reports arrive',async()=>{
+ const {v5SelectedIndex,v5AdjacentJobUrl}=await import('../src/services/v5WorkspaceState.mjs');
+ const before=[{source_url:'https://careers.example.cn/jobs/a',match_score:72},
+  {source_url:'https://careers.example.cn/jobs/b',match_score:65}];
+ const selected=before[0].source_url;
+ const after=[{source_url:'https://careers.example.cn/jobs/new',match_score:96},...before];
+ assert.equal(v5SelectedIndex(before,selected),0);
+ assert.equal(v5SelectedIndex(after,selected),1,'score reordering cannot change the selected source URL');
+ assert.equal(v5AdjacentJobUrl(after,selected,1),before[1].source_url);
+ assert.equal(v5AdjacentJobUrl(after,selected,-1),after[0].source_url);
+ assert.equal(v5AdjacentJobUrl(after,selected,100),before[1].source_url);
+ assert.equal(v5SelectedIndex([],selected),0);
+});
+test('V5 workspace status prioritizes true terminal state over stale research stage',async()=>{
+ const {v5StageText,v5EventText,v5WorkMilestones}=await import('../src/services/v5WorkspaceState.mjs');
+ assert.match(v5StageText({status:'CANCELLED',stage:'REPORT'}),/已停止/);
+ assert.match(v5StageText({status:'COMPLETE',stage:'SEARCH'}),/已完成/);
+ assert.match(v5StageText({status:'ARCHIVED',stage:'COMPLETE'}),/长期报告/);
+ assert.match(v5StageText({status:'RUNNING',stage:'SEARCH'}),/搜索/);
+ assert.match(v5EventText({kind:'REPORT_READY'}),/报告/);
+ assert.match(v5EventText({kind:'CANDIDATES_FOUND',added:2}),/2/);
+ assert.equal(v5WorkMilestones({status:'RUNNING',stage:'REPORT',candidates_found:3,jobs_reviewed:2,qualified_reports:1})[2].active,true);
+ assert.equal(v5WorkMilestones({status:'COMPLETE',stage:'COMPLETE',candidates_found:25,jobs_reviewed:21,qualified_reports:20})[3].done,true);
+});
