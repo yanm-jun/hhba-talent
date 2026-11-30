@@ -66,6 +66,7 @@ export async function v5ReadResponseStream(response){
  return {json:v5ParseJson(data),usage};
 }
 export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
+ const started=Date.now();
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
  const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
  let response;
@@ -84,11 +85,11 @@ export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
  }
  if(streaming&&(response.headers.get('content-type')||'').includes('text/event-stream')){
   const result=await v5ReadResponseStream(response);
-  return {...result,stage};
+  return {...result,stage,latency_ms:Math.max(0,Date.now()-started)};
  }
  let data;try{data=await response.json();}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
  if(data.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
- return {json:v5ParseJson(data),usage:data.usage||null,stage};
+ return {json:v5ParseJson(data),usage:data.usage||null,stage,latency_ms:Math.max(0,Date.now()-started)};
 }
 export function profilePrompt(state){
  return {
