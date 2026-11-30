@@ -39,8 +39,25 @@ export async function v5SaveDiscoveredPublicHints(env,rawJobs,{now=Date.now()}={
    company=excluded.company,title=excluded.title,location=excluded.location,
    last_seen_at=excluded.last_seen_at,observations=hhba_v5_public_source_hints.observations+1`;
  let saved=0;
- for(const x of ids.values()){
-  if(await updateOne(env.HHBA_JOB_JD_DB,sql,[x.url,x.company,x.title,x.location,nowIso(now),nowIso(now)]))saved++;
+ const db=env.HHBA_JOB_JD_DB,items=[...ids.values()];
+ // Cloudflare D1 batch avoids one network round-trip per public lead. This
+ // chunks transport only: no cap on AI research rounds or candidate volume.
+ for(let i=0;i<items.length;i+=40){
+  const group=items.slice(i,i+40);
+  let batched=false;
+  if(typeof db.batch==='function'){
+   try{
+    const rows=await db.batch(group.map(x=>db.prepare(sql).bind(
+     x.url,x.company,x.title,x.location,nowIso(now),nowIso(now))));
+    if(!Array.isArray(rows)||rows.some(r=>r?.success!==true))throw Error('V5_PUBLIC_BATCH');
+    saved+=rows.length;batched=true;
+   }catch{}
+  }
+  if(!batched){
+   for(const x of group){
+    if(await updateOne(db,sql,[x.url,x.company,x.title,x.location,nowIso(now),nowIso(now)]))saved++;
+   }
+  }
  }
  return saved;
 }
