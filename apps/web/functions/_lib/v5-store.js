@@ -24,9 +24,18 @@ const aesKey=async env=>crypto.subtle.importKey('raw',
 export const v5Owner=(env,phone)=>v5Digest(env,'account-owner',phone);
 export const v5InputDigest=(env,resume,role,city)=>v5Digest(env,'input',JSON.stringify([resume,role,city]));
 const path=id=>PREFIX+id;
+const snapshotPrefix=id=>path(id)+'/snapshots/';
+const newSnapshotKey=id=>snapshotPrefix(id)+crypto.randomUUID();
 export async function v5ReadState(env,id){
  if(!validId(id))throw v5Error('V5_BAD_ID',400);
- const object=await env.HHBA_PRIVATE_RESUMES.get(path(id));
+ // The D1 pointer is the only committed checkpoint reference. A stale
+ // executor can write an orphaned R2 object but cannot replace current state.
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+  'SELECT checkpoint_key FROM hhba_v5_tasks WHERE task_id=?'
+ ).bind(id).first();
+ if(!row)throw v5Error('V5_TASK_NOT_FOUND',404);
+ const key=row.checkpoint_key||path(id); // read-only legacy fallback
+ const object=await env.HHBA_PRIVATE_RESUMES.get(key);
  if(!object)throw v5Error('V5_STATE_MISSING',410);
  let state;try{
   const bytes=new Uint8Array(await object.arrayBuffer());
@@ -39,12 +48,14 @@ export async function v5ReadState(env,id){
 }
 export async function v5WriteState(env,state){
  if(!validId(state?.id)||state.version!==5)throw v5Error('V5_STATE_INVALID');
+ const key=newSnapshotKey(state.id);
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,
   additionalData:enc.encode('v5:'+state.id)},await aesKey(env),enc.encode(JSON.stringify(state)));
  const packed=new Uint8Array(iv.length+encrypted.byteLength);
  packed.set(iv);packed.set(new Uint8Array(encrypted),iv.length);
- await env.HHBA_PRIVATE_RESUMES.put(path(state.id),packed,{httpMetadata:{contentType:'application/octet-stream'}});
+ await env.HHBA_PRIVATE_RESUMES.put(key,packed,{httpMetadata:{contentType:'application/octet-stream'}});
+ return key;
 }
 export async function v5FindActive(env,owner){
  return env.HHBA_PNVS_AUTH_DB.prepare(
@@ -66,13 +77,13 @@ export async function v5Create(env,owner,inputDigest,state){
  await env.HHBA_PNVS_AUTH_DB.prepare(
   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0 WHERE owner_hash=? AND state='RUNNING' AND expires_at_ms<=?"
  ).bind(owner,now).run();
- await v5WriteState(env,state);
+ const key=await v5WriteState(env,state);
  try{
   await env.HHBA_PNVS_AUTH_DB.prepare(
-   'INSERT INTO hhba_v5_tasks(task_id,owner_hash,state,phase,input_digest,created_at_ms,updated_at_ms,expires_at_ms) VALUES(?,?,?,?,?,?,?,?)'
-  ).bind(state.id,owner,'RUNNING',state.stage,inputDigest,now,now,now+V5_TTL).run();
+   'INSERT INTO hhba_v5_tasks(task_id,owner_hash,state,phase,input_digest,created_at_ms,updated_at_ms,expires_at_ms,checkpoint_key) VALUES(?,?,?,?,?,?,?,?,?)'
+  ).bind(state.id,owner,'RUNNING',state.stage,inputDigest,now,now,now+V5_TTL,key).run();
  }catch{
-  await env.HHBA_PRIVATE_RESUMES.delete(path(state.id)).catch(()=>{});
+  await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
   throw v5Error('V5_ACTIVE_TASK_EXISTS',409);
  }
  return {task_id:state.id};
@@ -115,12 +126,17 @@ export async function v5Checkpoint(env,claim,state,{now=Date.now()}={}){
  if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
   row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
  state.updated_at=now;
- await v5WriteState(env,state);
- const result=await env.HHBA_PNVS_AUTH_DB.prepare(
-  "UPDATE hhba_v5_tasks SET phase=?,revision=revision+1,lease_until_ms=?,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING' AND lease_until_ms>?"
- ).bind(state.stage,now+150000,now,now,claim.task_id,claim.lease,claim.revision,now).run();
- if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
- claim.revision++;
+ const key=await v5WriteState(env,state);
+ try{
+  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+   "UPDATE hhba_v5_tasks SET phase=?,revision=revision+1,checkpoint_key=?,lease_until_ms=?,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING' AND lease_until_ms>?"
+  ).bind(state.stage,key,now+150000,now,now,claim.task_id,claim.lease,claim.revision,now).run();
+  if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+  claim.revision++;
+ }catch(e){
+  await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
+  throw e;
+ }
 }
 export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  const row=await env.HHBA_PNVS_AUTH_DB.prepare(
@@ -129,12 +145,17 @@ export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
   row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
  state.updated_at=now;
- await v5WriteState(env,state);
+ const key=await v5WriteState(env,state);
  const finish=state.status==='COMPLETE'?'COMPLETE':'RUNNING';
- const result=await env.HHBA_PNVS_AUTH_DB.prepare(
-  "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,lease_owner=NULL,lease_until_ms=0,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING'"
- ).bind(finish,state.stage,now,now,claim.task_id,claim.lease,claim.revision).run();
- if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+ try{
+  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+   "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,checkpoint_key=?,lease_owner=NULL,lease_until_ms=0,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING' AND lease_until_ms>?"
+  ).bind(finish,state.stage,key,now,now,claim.task_id,claim.lease,claim.revision,now).run();
+  if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+ }catch(e){
+  await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
+  throw e;
+ }
 }
 export async function v5Release(env,claim){
  await env.HHBA_PNVS_AUTH_DB.prepare(
@@ -178,7 +199,22 @@ export async function v5Delete(env,id,owner){
  }
  // A completed task must be marked CANCELLED too, or the final metadata
  // DELETE would silently leave an orphaned user-history row behind.
- await env.HHBA_PRIVATE_RESUMES.delete(path(id));
+ // Remove all versioned encrypted snapshots and any old legacy checkpoint.
+ // This is page-by-page to avoid truncating a long research history.
+ const bucket=env.HHBA_PRIVATE_RESUMES;
+ if(typeof bucket.list==='function'){
+  let cursor;
+  do{
+   const page=await bucket.list({prefix:snapshotPrefix(id),...(cursor?{cursor}:{})});
+   const keys=(page.objects||[]).map(x=>x.key);
+   if(keys.length)await bucket.delete(keys);
+   cursor=page.truncated?page.cursor:null;
+  }while(cursor);
+ }else{
+  // Fail closed rather than misleading users that all reports were deleted.
+  throw v5Error('V5_DELETE_LIST_UNAVAILABLE');
+ }
+ await bucket.delete(path(id));
  const deleted=await env.HHBA_PNVS_AUTH_DB.prepare(
   "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
  ).bind(id,owner).run();
