@@ -14,6 +14,7 @@ type V5Report={
 type V5Task={id:string;status:string;stage:string;target:number;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
+type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
 const BOX:CSSProperties={border:'1px solid #e7eaed',borderRadius:18,background:'#fff',padding:'clamp(18px,3vw,30px)',boxShadow:'0 7px 24px rgba(32,47,64,.035)'};
 const BTN:CSSProperties={border:'1px solid #e0e5e9',borderRadius:12,background:'#fff',padding:'10px 15px',cursor:'pointer',fontSize:14};
@@ -34,13 +35,14 @@ export function V5TestPage({user}:{user:User|null}){
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
-  [position,setPosition]=useState(0);
+  [position,setPosition]=useState(0),[history,setHistory]=useState<HistoryRow[]>([]);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
  const reports=task?.reports||[],report=reports[Math.min(position,Math.max(0,reports.length-1))];
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED';
  const count=task?.qualified_reports||0;
  const stage=task?.stage==='PROFILE'?'正在理解职业经历':task?.stage==='SEARCH'?'正在深入研究真实岗位':
-  task?.stage==='REPORT'?'正在根据真实简历生成匹配报告':task?.stage==='COMPLETE'?'20 份报告已完成':'准备运行';
+  task?.stage==='REPORT'?'正在根据真实简历生成匹配报告':task?.stage==='COMPLETE'?'20 份报告已完成':
+  task?.status==='CANCELLED'?'已停止，报告已保存':'准备运行';
  const testsReady=ready?.enabled===true&&ready.readiness?.database===true&&
   ready.readiness?.provider===true&&ready.readiness?.encrypted_private_storage===true&&
   ready.readiness?.background_driver_ready===true;
@@ -56,6 +58,8 @@ export function V5TestPage({user}:{user:User|null}){
     if(!response.ok)throw Error('V5 服务状态暂不可读取');
     const data=await response.json() as Status;if(!closed)setReady(data);
     if(!loggedIn||data.enabled!==true)return;
+    const recent=await api<{tasks:HistoryRow[]}>('/history');
+    if(!closed)setHistory(recent.tasks||[]);
     const cached=sessionStorage.getItem('hhba:v5-test-task-id');
     if(cached){
      try{const old=await api<V5Task>('/task?id='+encodeURIComponent(cached));
@@ -63,7 +67,11 @@ export function V5TestPage({user}:{user:User|null}){
      }catch{sessionStorage.removeItem('hhba:v5-test-task-id');}
     }
     const active=await api<{task_id:string|null}>('/active');
-    if(!closed&&active.task_id){setTaskId(active.task_id);sessionStorage.setItem('hhba:v5-test-task-id',active.task_id);}
+    const chosen=active.task_id||recent.tasks?.[0]?.task_id;
+    if(!closed&&chosen){
+     setTaskId(chosen);sessionStorage.setItem('hhba:v5-test-task-id',chosen);
+     try{setTask(await api<V5Task>('/task?id='+encodeURIComponent(chosen)));}catch{}
+    }
    }catch(e){if(!closed)setError(e instanceof Error?e.message:'初始化失败');}
   };
   void init();return()=>{closed=true;};
@@ -101,17 +109,27 @@ export function V5TestPage({user}:{user:User|null}){
    setTaskId(result.task_id);setTask(null);setPosition(0);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    void refresh(result.task_id).catch(()=>{});
+   void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'启动失败');}
   finally{setBusy(false);}
  };
  const cancel=async()=>{
-  if(!taskId||busy||!window.confirm('确定终止这次 V5 测试吗？原简历研究资料将从私有任务存储中删除。'))return;
+  if(!taskId||busy||!window.confirm('停止当前后台研究？已完成的匹配报告将加密保留，在保存期限内仍可查看。'))return;
   setBusy(true);setError('');
   try{
    await api('/cancel','POST',{task_id:taskId});
-   sessionStorage.removeItem('hhba:v5-test-task-id');
-   setTask(null);setTaskId(null);setPosition(0);
+   await refresh(taskId);
   }catch(e){setError(e instanceof Error?e.message:'终止失败');}
+  finally{setBusy(false);}
+ };
+ const remove=async()=>{
+  if(!taskId||busy||!window.confirm('永久删除本次简历、岗位报告和研究状态？此操作无法恢复。'))return;
+  setBusy(true);setError('');
+  try{
+   await api('/delete','POST',{task_id:taskId});
+   const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
+   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setPosition(0);
+  }catch(e){setError(e instanceof Error?e.message:'永久删除失败');}
   finally{setBusy(false);}
  };
  const completion=useMemo(()=>Math.min(100,Math.round(count/20*100)),[count]);
@@ -157,7 +175,11 @@ export function V5TestPage({user}:{user:User|null}){
      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
       <div><div style={{fontSize:12,color:'#7a8997'}}>本次 V5 任务 · {task?.status==='COMPLETE'?'已完成':'后台持续执行'}</div>
       <h2 style={{fontSize:20,margin:'6px 0'}}>{stage}</h2></div>
-      <button type="button" onClick={()=>{void cancel();}} disabled={busy} style={{...BTN,color:'#9c4844'}}><XCircle size={14}/> 终止任务</button>
+      {isActive?<button type="button" onClick={()=>{void cancel();}} disabled={busy} style={{...BTN,color:'#9c4844'}}><XCircle size={14}/> 停止并保留报告</button>:
+       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" disabled={busy} style={BTN} onClick={()=>{sessionStorage.removeItem('hhba:v5-test-task-id');setTaskId(null);setTask(null);setPosition(0);}}>开始新任务</button>
+        <button type="button" disabled={busy} style={{...BTN,color:'#9c4844'}} onClick={()=>{void remove();}}>永久删除资料</button>
+       </div>}
      </div>
      <div style={{display:'flex',alignItems:'baseline',gap:8,marginTop:16}}><strong style={{fontSize:30}}>{count}</strong><span style={{fontSize:14,color:'#7b8793'}}>/ 20 份合格报告</span></div>
      <div style={{height:7,background:'#edf1f5',borderRadius:8,margin:'12px 0 14px',overflow:'hidden'}}><div style={{width:completion+'%',height:'100%',background:'#306eaf',transition:'width .3s'}}/></div>
@@ -168,6 +190,16 @@ export function V5TestPage({user}:{user:User|null}){
      {task?.last_error_code?<p role="status" style={{color:'#956044',fontSize:12}}>最近一次后台重试：{task.last_error_code}（不会把失败任务算作完成）</p>:null}
      <p style={{color:'#8b96a1',fontSize:12,margin:'15px 0 0'}}>离开页面后后台任务继续；重新打开此页面可读取已保存的真实进度。每份合格报告会在轮询时自动出现。</p>
     </section>}
+    {!!history.length&&taskId?<section style={{...BOX,padding:16}}>
+     <div style={{fontSize:13,fontWeight:600,marginBottom:10}}>我的匹配记录（保存期内）</div>
+     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      {history.map(row=><button key={row.task_id} type="button" style={{...BTN,background:row.task_id===taskId?'#edf5ff':'#fff',fontSize:12}} onClick={()=>{
+       setTaskId(row.task_id);setTask(null);setPosition(0);
+       sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
+       void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'记录读取失败'));
+      }}>{new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'进行中':row.state==='COMPLETE'?'已完成':'已停止'}</button>)}
+     </div>
+    </section>:null}
     {report?<section style={BOX}>
      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,fontSize:12,color:'#718292'}}>
       <span>岗位匹配报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
