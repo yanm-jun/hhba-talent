@@ -60,3 +60,15 @@
  .app-shell .hhba-nav-account{transition:none}
  .app-shell .hhba-nav-account:hover{transform:none}
 }
+
+/* Small-screen footer remains concise without hiding any navigation link. */
+@media(max-width:430px){
+ .app-shell .hhba-site-footer-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:23px 15px;
+ }
+ .app-shell .hhba-site-footer-brand{grid-column:1/-1}
+ .app-shell .hhba-site-footer-column:nth-of-type(5),
+ .app-shell .hhba-site-footer-column:nth-of-type(6){grid-column:auto}
+ .app-shell .hhba-site-footer-column a{white-space:normal;overflow-wrap:anywhere}
+}
