@@ -133,7 +133,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    // Independent search and report operations start together when the
    // candidate backlog is low. This does not cap research rounds or size.
    const remainingReports=V5_TARGET-state.reports.length;
-   const searchDue=(!pending.length||pending.length<=2&&pending.length<remainingReports)&&
+   const searchDue=(!pending.length||pending.length===2&&pending.length<remainingReports)&&
     (!state.next_step_after||state.next_step_after<=now);
    if(jobs.length||searchDue){
     state.stage=jobs.length?'REPORT':'SEARCH';
