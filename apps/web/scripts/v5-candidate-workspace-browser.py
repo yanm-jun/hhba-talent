@@ -135,7 +135,7 @@ with sync_playwright() as p:
         page.route("**/api/**",without_task)
         page.reload(wait_until="domcontentloaded")
         expect(page.locator(".v5-dropzone")).to_be_visible(timeout=30000)
-        expect(page.locator('a[href="/privacy"]')).to_be_visible()
+        expect(page.locator('.v5-consent a[href="/privacy"]')).to_be_visible()
         expect(page.get_by_role("button",name="开始岗位研究")).to_be_disabled()
         no_overflow(page,device+"-upload")
         page.screenshot(path=str(OUT/(device+"-upload.png")),full_page=True,animations="disabled")
