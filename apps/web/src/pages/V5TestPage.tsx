@@ -297,11 +297,12 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setBusy(false);}
  };
  const viewArchive=async(id:string)=>{
-  setBusy(true);setError('');
+  if(!canLeaveWord())return;
+  sessionStorage.removeItem('hhba:v5-test-task-id');
+  activateTask(id);setBusy(true);setError('');
   try{
    const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
-   sessionStorage.removeItem('hhba:v5-test-task-id');
-   activateTask(id);
+   if(currentTaskIdRef.current!==id)return;
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
     qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
@@ -320,14 +321,14 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setBusy(false);}
  };
  const remove=async()=>{
-  if(!taskId||busy||!window.confirm('永久删除本次简历、岗位报告和研究状态？此操作无法恢复。'))return;
+  if(!taskId||busy||!canLeaveWord()||!window.confirm('永久删除本次简历、岗位报告和研究状态？此操作无法恢复。'))return;
   setBusy(true);setError('');
   try{
    if(task?.status==='ARCHIVED')await api('/archive/delete','POST',{task_id:taskId});
    else await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    setArchives(old=>old.filter(x=>x.task_id!==taskId));
-   currentTaskIdRef.current=null;sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
+   currentTaskIdRef.current=null;lastQualifiedRef.current=null;sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
@@ -370,7 +371,7 @@ export function V5TestPage({user}:{user:User|null}){
        </div>
       </div>:null}
       <details className="v5-secondary-details">
-       <summary>没有文件？也可以粘贴简历文字</summary>
+       <summary>{resume?'核对本次识别到的简历内容（'+resume.length+' 字，可修改）':'没有文件？也可以粘贴简历文字'}</summary>
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
         onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
@@ -387,9 +388,9 @@ export function V5TestPage({user}:{user:User|null}){
        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
        <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
       </label>
-      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!consent||resume.replace(/\s/g,'').length<40}
+      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40}
        onClick={()=>{void start();}}>
-       {busy?'正在读取或启动任务…':'开始岗位研究'} <ArrowRight size={17}/>
+       {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始岗位研究'} <ArrowRight size={17}/>
       </button>
      </section>
      <aside className="v5-panel v5-aside" aria-label="服务说明">
@@ -403,7 +404,7 @@ export function V5TestPage({user}:{user:User|null}){
     </div>:<section className="v5-panel v5-task-summary" aria-label="当前研究进度">
      <div className="v5-task-top">
       <div>
-       <span className="v5-kicker">正在交付的岗位研究</span>
+       <span className="v5-kicker">{task?.status==='COMPLETE'||task?.status==='CANCELLED'||task?.status==='ARCHIVED'?'我的已保存研究':'岗位研究与成果交付'}</span>
        <h2 aria-live="polite">{stage}</h2>
        <p className="v5-task-sub">{task?.status==='COMPLETE'?'20 份合格报告已保存':
         task?.status==='ARCHIVED'?'此处展示你主动长期归档的报告':
@@ -417,6 +418,8 @@ export function V5TestPage({user}:{user:User|null}){
          <BookmarkCheck size={15}/> 保存到我的报告
         </button>:null}
        <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{
+        if(!canLeaveWord())return;
+        currentTaskIdRef.current=null;lastQualifiedRef.current=null;
         sessionStorage.removeItem('hhba:v5-test-task-id');
         setTaskId(null);setTask(null);setSelectedReportId(null);setOpenPanel(null);
        }}>开始新任务</button>
@@ -441,11 +444,18 @@ export function V5TestPage({user}:{user:User|null}){
      </div>
      <div className="v5-activity" aria-live="polite">
       <span className="v5-activity-dot"/>
-      {task?.last_event?.kind?v5EventText(task.last_event):'正在等待首条已保存的研究进展'}
+      {task?.last_event?.kind?v5EventText(task.last_event):'等待第一条已确认的研究动态'}
       {task?.last_event?.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
+      {isActive?<span className="v5-connection">{connection==='retrying'?'连接恢复中…':connection==='live'?'已同步':'连接中…'}</span>:null}
      </div>
+     {activityLog.length>1?<details className="v5-activity-history">
+      <summary>本次打开期间的研究动态（{activityLog.length} 条）</summary>
+      <ol>{activityLog.map((event,i)=><li key={event.kind+':'+event.at+':'+i}>
+       <time>{new Date(event.at).toLocaleTimeString('zh-CN')}</time> · {v5EventText(event)}
+      </li>)}</ol>
+     </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
-      后台最近遇到一次异常，当前报告不会被算作已完成。代码：{task.last_error_code}。
+      岗位研究曾遇到异常，已经保存的报告仍可查看。
       {task.failure_streak?' 已记录重试 '+task.failure_streak+' 次。':''}
      </div>:null}
      <p className="v5-note">页面仅展示实际保存的进展。网络中断后可重新打开任务；临时任务按保存期限管理。</p>
@@ -581,7 +591,6 @@ export function V5TestPage({user}:{user:User|null}){
       '后台会继续研究岗位。找到的候选尚不等于合格报告，第一份经过简历证据校验并保存成功后才会展示。'}</p>
     </section>:null}
    </div>}
-   {error?<p className="v5-error" role="alert">{error}</p>:null}
   </main>
  </Shell>;
 }
