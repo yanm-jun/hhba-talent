@@ -5,7 +5,7 @@ import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
-import {v5PublicAssetHints} from './v5-public-assets.js';
+import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 // Only aggregate token counts and timings, never prompts, private CVs or responses.
 function trackUsage(state,stage,result){
@@ -131,7 +131,9 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      const {added}=addResearchBatch(state,hints);
      state.search_rounds=previousRounds;
      state.public_assets_reused=(state.public_assets_reused||0)+added;
-     if(added)state.last_event={kind:'OFFICIAL_HINTS_REUSED',at:Date.now(),added};
+     if(added)state.last_event={kind:'PUBLIC_HINTS_REUSED',at:Date.now(),added};
+     // Public aggregate only; the candidate's task id and resume never enter shared D1.
+     if(added)await v5CountPublicHintReuse(env,hints).catch(()=>0);
     }
    }
    const pending=state.candidates.filter(eligibleJob);
@@ -167,15 +169,21 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        const job=jobs[nextJob++];
        const result=await researchOne(env,state,job,{fetcher,probeSource});
        await enqueueWrite(()=>applyResearchResult(state,result));
+       // A successful probe updates the public source status. A reference JD or
+       // personal score is NEVER passed to the shared asset writer.
+       await v5RecordPublicSourceProbe(env,job,result.sourceStatus).catch(()=>false);
       }
      })());
     }
     if(searchDue){
      tasks.push((async()=>{
       const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
-      return enqueueWrite(()=>{
+      let discovered=[];
+      await enqueueWrite(()=>{
        if(state.status==='COMPLETE')return;
+       const before=state.candidates.length;
        const {added}=addResearchBatch(state,output.json.jobs);
+       discovered=state.candidates.slice(before);
        state.search_context=typeof output.json.research_summary==='string'?
         output.json.research_summary.slice(0,1600):'';
        state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
@@ -186,6 +194,9 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        state.stage=state.status==='COMPLETE'?'COMPLETE':
         state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
       });
+      // Commit applicant state first, then save only normalized public source
+      // metadata. Public database failures cannot interrupt paid matching.
+      if(discovered.length)await v5SaveDiscoveredPublicHints(env,discovered).catch(()=>0);
      })());
     }
     const outcomes=await Promise.allSettled(tasks);
