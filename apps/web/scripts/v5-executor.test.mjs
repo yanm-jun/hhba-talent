@@ -25,7 +25,7 @@ function fixture(){
   async get(key){const b=blobs.get(key);return b?{arrayBuffer:async()=>b.slice().buffer}:null;},
   async delete(key){blobs.delete(key)}};
  const env={HHBA_PNVS_AUTH_DB:db,HHBA_PRIVATE_RESUMES:r2,
-  HHBA_RESUME_AGENT_CHECKPOINT_SECRET:'v5-test-secret-never-used-in-real-production-64chars',
+  HHBA_V5_STORAGE_SECRET:'v5-test-secret-never-used-in-real-production-64chars',
   HHBA_AGENT_RELAY_API_KEY:'v5-test-openai-key-with-sufficient-length'};
  return {env,sqlite,blobs};
 }
