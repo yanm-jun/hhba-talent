@@ -33,8 +33,10 @@ with sync_playwright() as playwright:
         page.locator("[data-winter-close]").click(timeout=15000)
         assert page.locator("[data-hhba-winter-modal]").count()==0, f"{name}: modal obscures visual acceptance"
         heading=page.locator(".hhba-public-hero h1")
-        assert heading.inner_text().strip()=="一份工作，值得认真选择。", f"{name}: outdated hero headline"
+        assert heading.inner_text().strip()=="你的未来，不止于此。", f"{name}: approved hero headline missing"
         assert "发现真实的职业机会，了解劳动权益" in page.locator(".hhba-home-description").inner_text()
+        # Capture first-fold layout at desktop/Windows/mobile sizes for visual QA.
+        page.screenshot(path=str(OUT/f"{name}-hero.png"),animations="disabled")
         # Simulate the gutter used by Windows scrollbars during real desktop browsing.
         page.evaluate("document.documentElement.style.scrollbarGutter='stable'")
         section=page.locator(".hhba-home-workplace")
