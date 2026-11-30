@@ -74,6 +74,7 @@ def exercise(browser,name,viewport):
 
     page.route('**/api/**',api)
     page.goto(ORIGIN+'/scripts/qa-targeted-word-workspace.html',wait_until='domcontentloaded')
+    page.get_by_role('tab',name='研究报告').click(timeout=18000)
     page.get_by_role('button',name='针对虚构运营督导优化简历').click(timeout=18000)
     paper=page.locator('.targeted-resume.is-word-first .hhba-browser-word-paper')
     word=page.locator('.targeted-resume.is-word-first section.hhba-native-docx').first
@@ -239,6 +240,7 @@ def exercise_readonly(browser,name,viewport,status_failure):
 
     page.route('**/api/**',api)
     page.goto(ORIGIN+'/scripts/qa-targeted-word-workspace.html',wait_until='domcontentloaded')
+    page.get_by_role('tab',name='研究报告').click(timeout=18000)
     page.get_by_role('button',name='针对虚构运营督导优化简历').click(timeout=18000)
     word=page.locator('.targeted-resume.is-word-first section.hhba-native-docx').first
     word.wait_for(state='visible',timeout=35000)

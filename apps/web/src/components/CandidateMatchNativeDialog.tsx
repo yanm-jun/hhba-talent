@@ -34,7 +34,7 @@ type ResumeStorageAction={available:boolean;saved:boolean;consent:boolean;saving
  notice:string;onConsent:(yes:boolean)=>void;onSave:()=>void};
 export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,initialOptimizedJobId,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt}:{
  result:Pick<MatchResponse,'matches'>&Partial<Pick<MatchResponse,
-  'disclaimer'|'history_id'|'history_status'|'new_job_count'|'profile'|'native_search'>>;
+  'disclaimer'|'history_id'|'history_status'|'new_job_count'|'profile'|'native_search'|'research_task_id'>>;
  onClose:()=>void;onTerminate?:()=>void;onContinue?:()=>void;onRetryFailedTask?:()=>void;pending?:boolean;progressStage?:NativeMatchProgress;
  progressActivity?:NativeMatchActivity|null;execution?:MatchExecution|null;
  researchReport?:MatchResearchReport;researchJobs?:MatchedJob[];
@@ -183,7 +183,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      {notice&&<p className="hhba-match-disclaimer" role="alert">{notice}{result.matches.length>0?' 已显示本次收到的岗位；请核对招聘原始页面。':''}</p>}
      {!optimizedJobUrl&&<ReportFirstErrorBoundary>
       <ReportFirstMatchExperience profile={result.profile} report={researchReport} jobs={researchJobs} officialJobs={result.matches}
-       pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
+       researchTaskId={result.research_task_id||'match-session'} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
        onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?

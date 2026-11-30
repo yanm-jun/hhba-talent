@@ -19,12 +19,24 @@ test('top orb stays outside panels and three tabs are in requested order',()=>{
  assert.match(main,/onOpenReport=\{url=>\{setSelectedUrl\(url\);setView\('reports'\)\}\}/);
 });
 
-test('orb is original inline SVG with iridescent ribbons and reduced-motion fallback',()=>{
- for(const item of ['<svg','clipPath','hhba-rf-glass-ribbons','hhba-rf-glass-aura','aria-hidden="true"'])assert.ok(orb.includes(item),item);
- assert.match(css,/hhba-rf-glass-light/);
- assert.match(css,/prefers-reduced-motion:reduce/);
- assert.match(css,/animation:none!important/);
- assert.doesNotMatch(orb,/https?:\/\//);
+test('approved reference orb ships vivid breathing without surrounding rainbow lamps',()=>{
+ const component=read('../src/components/HHBASiriReferenceOrb.tsx');
+ const shell=read('../src/components/ResearchGlassOrb.tsx');
+ const orbCss=read('../src/components/hhba-siri-orb.css');
+ const renderer=read('../src/components/siri-orb-engine.js');
+ for(const item of ['data-energy="vivid"','data-glow="off"','completedReports','taskId','is-report-delivered','mountSiriOrb'])assert.ok(component.includes(item),item);
+ assert.match(shell,/HHBASiriReferenceOrb/);
+ assert.match(shell,/completedReports/);
+ assert.match(orbCss,/hhba-siri-breathe/);
+ assert.match(orbCss,/hhba-siri-report/);
+ assert.match(orbCss,/prefers-reduced-motion:reduce/);
+ assert.match(orbCss,/data-glow="off"/);
+ assert.match(renderer,/visibilitychange/);
+ assert.match(renderer,/IntersectionObserver/);
+ assert.match(css,/hhba-match-modal\.hhba-report-first-dialog/);
+ assert.match(css,/hhba-siri-dialog-edge/);
+ assert.match(main,/taskId=\{researchTaskId/);
+ assert.match(main,/hhbaLogoUrl/);
 });
 
 test('profile has evidence-backed editable-free drill-down, not guessed career history',()=>{

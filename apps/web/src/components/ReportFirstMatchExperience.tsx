@@ -3,6 +3,7 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle
 import {isVerifiedMatchReport,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 import {ResearchGlassOrb} from './ResearchGlassOrb';
+import {hhbaLogoUrl} from './BrandMark';
 import {CareerProfileView,OpportunityResearchView} from './LiveResearchViews';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import '../styles/report-first-experience.css';
@@ -27,7 +28,7 @@ export class ReportFirstErrorBoundary extends Component<{children:ReactNode},{fa
 }
 type View='reports'|'explore'|'profile';
 type Props={
- profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];
+ profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];researchTaskId?:string;
  pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
  elapsed?:number;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
 };
@@ -91,7 +92,7 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
  const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
@@ -168,7 +169,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
  return <div className="hhba-report-first" data-hhba-report-first="true">
   <div className="hhba-rf-topline">
    <div className="hhba-rf-brand">
-    <span className="hhba-rf-brand-icon" aria-hidden="true"><Sparkles size={19}/></span>
+    <span className="hhba-rf-brand-icon" aria-hidden="true"><img src={hhbaLogoUrl} width={30} height={30} alt="" decoding="async"/></span>
     <span><strong>HHBA</strong><small>AI CAREER INTELLIGENCE</small></span>
    </div>
    <div className={'hhba-rf-running'+(!pending?' hhba-rf-running-done':'')+(staleHeartbeat||failed?' hhba-rf-running-delayed':'')} role="status">
@@ -177,7 +178,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     <span>{activityLabel}</span>
    </div>
   </div>
-  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage}/>
+  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage} taskId={researchTaskId||'match-session'} completedReports={ready.length}/>
   <div className="hhba-rf-tabs" role="tablist" aria-label="职业研究工作区">
    {([{id:'profile',label:'职业画像',icon:UserRound},{id:'explore',label:'机会探索',icon:Globe2},{id:'reports',label:'研究报告',icon:FileCheck2}] as const).map(item=><button key={item.id} id={'hhba-rf-tab-'+item.id} type="button" role="tab" aria-controls={'hhba-rf-panel-'+item.id} aria-selected={view===item.id} className={view===item.id?'hhba-rf-tab-active':''} onClick={()=>setView(item.id)}>
     <item.icon size={16} aria-hidden="true"/>{item.label}{item.id==='reports'&&ready.length>0&&<span className="hhba-rf-tab-count">{ready.length}</span>}
