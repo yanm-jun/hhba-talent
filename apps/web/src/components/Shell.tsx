@@ -9,6 +9,7 @@ import { BrandMark } from './BrandMark';
 import '../styles/demo-nav.css';
 import '../styles/experience-navigation.css';
 import '../styles/site-search.css';
+import '../styles/consumer-shell.css';
 
 // Navigation is contextual: a public landing page is not a candidate account
 // and a recruiter is NEVER granted the internal HHBA reviewer/admin role.
