@@ -99,7 +99,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
    }
   }
-  if(state.next_step_after&&state.next_step_after>now)return {
+  if(state.next_step_after&&state.next_step_after>now&&!state.candidates.some(eligibleJob))return {
    status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
   if(state.reports.length>=V5_TARGET){
    state.status='COMPLETE';state.stage='COMPLETE';
@@ -116,52 +116,68 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    state.last_event={kind:'PROFILE_READY',at:Date.now()};
    trackUsage(state,'resume-profile',output);
   }else{
-   const jobs=state.candidates.filter(eligibleJob).slice(0,Math.min(v5Concurrency(env,state,task),V5_TARGET-state.reports.length));
-   if(jobs.length){
-    state.stage='REPORT';
+   // Reuse only public official-source *hints*, never raw job requirements.
+   if(!state.public_assets_checked){
+    state.public_assets_checked=true;
+    const hints=await v5PublicAssetHints(env,state.search_profile,state.role);
+    if(hints.length){
+     const previousRounds=state.search_rounds;
+     const {added}=addResearchBatch(state,hints);
+     state.search_rounds=previousRounds;
+     state.public_assets_reused=(state.public_assets_reused||0)+added;
+     if(added)state.last_event={kind:'OFFICIAL_HINTS_REUSED',at:Date.now(),added};
+    }
+   }
+   const pending=state.candidates.filter(eligibleJob);
+   const jobs=pending.slice(0,Math.min(v5Concurrency(env,state,task),V5_TARGET-state.reports.length));
+   // Independent search and report operations start together when the
+   // candidate backlog is low. This does not cap research rounds or size.
+   const remainingReports=V5_TARGET-state.reports.length;
+   const searchDue=(!pending.length||pending.length===2&&pending.length<remainingReports)&&
+    (!state.next_step_after||state.next_step_after<=now);
+   if(jobs.length||searchDue){
+    state.stage=jobs.length?'REPORT':'SEARCH';
     let writeTail=Promise.resolve(),saved=0;
-    const outcomes=await Promise.allSettled(jobs.map(async job=>{
-     const result=await researchOne(env,state,job,{fetcher,probeSource});
+    const enqueueWrite=fn=>{
      const write=writeTail.then(async()=>{
-      applyResearchResult(state,result);
+      await fn();
       await v5Checkpoint(env,claim,state);
       saved++;
      });
      writeTail=write;
      return write;
-    }));
+    };
+    const tasks=jobs.map(async job=>{
+     const result=await researchOne(env,state,job,{fetcher,probeSource});
+     return enqueueWrite(()=>applyResearchResult(state,result));
+    });
+    if(searchDue){
+     tasks.push((async()=>{
+      const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
+      return enqueueWrite(()=>{
+       if(state.status==='COMPLETE')return;
+       const {added}=addResearchBatch(state,output.json.jobs);
+       state.search_context=typeof output.json.research_summary==='string'?
+        output.json.research_summary.slice(0,1600):'';
+       state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
+       // Backoff only the next search; ready reports continue immediately.
+       state.next_step_after=added?0:Date.now()+Math.min(15*60000,
+        30000*Math.max(1,state.empty_searches||1));
+       trackUsage(state,'job-discovery',output);
+       state.stage=state.status==='COMPLETE'?'COMPLETE':
+        state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+      });
+     })());
+    }
+    const outcomes=await Promise.allSettled(tasks);
     await writeTail.catch(()=>{});
-    const failures=outcomes.filter(x=>x.status==='rejected');
-    if(failures.length){
-     const error=failures[0].reason;
+    const failure=outcomes.find(x=>x.status==='rejected');
+    if(failure){
+     const error=failure.reason;
      if(!saved||error?.code==='V5_LEASE_LOST')throw error;
      state.last_partial_error=sanitizeCode(error);
      if(error?.code==='AI_V5_PROVIDER_RATE_LIMIT')
       state.provider_throttle_until=Date.now()+120000;
-    }
-   }else{
-    if(!state.public_assets_checked){
-     state.public_assets_checked=true;
-     const hints=await v5PublicAssetHints(env,state.search_profile,state.role);
-     if(hints.length){
-      const previousRounds=state.search_rounds;
-      const {added}=addResearchBatch(state,hints);
-      state.search_rounds=previousRounds; // Public reuse is not an AI research round.
-      state.public_assets_reused=(state.public_assets_reused||0)+added;
-      if(added)state.last_event={kind:'OFFICIAL_HINTS_REUSED',at:Date.now(),added};
-     }
-    }
-    if(!state.candidates.some(eligibleJob)){
-    state.stage='SEARCH';
-    const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
-    const {added}=addResearchBatch(state,output.json.jobs);
-    state.search_context=typeof output.json.research_summary==='string'?output.json.research_summary.slice(0,1600):'';
-    state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
-    // No total research-round limit. Repeated empty search results receive
-    // durable idle spacing to protect the user's paid tokens, not a terminal
-    // 20-candidate cutoff or a restriction on the AI model's research.
-    state.next_step_after=added?0:Date.now()+Math.min(15*60000,30000*Math.max(1,state.empty_searches||1));
-    trackUsage(state,'job-discovery',output);
     }
    }
   }
@@ -170,7 +186,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   committed=true;
   return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
    qualified_reports:state.reports.length,candidates_found:state.candidates.length,
-   next_step_after:state.next_step_after||0};
+   next_step_after:state.candidates.some(eligibleJob)?0:state.next_step_after||0};
  }catch(e){
   const code=sanitizeCode(e);
   await v5RecordFailure(env,claim,code).catch(()=>{});
