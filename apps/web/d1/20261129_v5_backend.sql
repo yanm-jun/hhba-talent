@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS hhba_v5_tasks (
  phase TEXT NOT NULL DEFAULT 'PROFILE' CHECK(phase IN ('PROFILE','SEARCH','REPORT','COMPLETE','CANCELLED')),
  input_digest TEXT NOT NULL CHECK(length(input_digest)=64),
  revision INTEGER NOT NULL DEFAULT 0,
+ checkpoint_key TEXT,
  last_error_code TEXT,
  failure_streak INTEGER NOT NULL DEFAULT 0,
  last_success_at_ms INTEGER,

@@ -23,7 +23,8 @@ function fixture(){
  }}}}};
  const r2={async put(key,value){blobs.set(key,new Uint8Array(value));},
   async get(key){const b=blobs.get(key);return b?{arrayBuffer:async()=>b.slice().buffer}:null;},
-  async delete(key){blobs.delete(key)}};
+  async list({prefix}){return {objects:[...blobs.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key})),truncated:false};},
+  async delete(key){for(const item of Array.isArray(key)?key:[key])blobs.delete(item)}};
  const env={HHBA_PNVS_AUTH_DB:db,HHBA_PRIVATE_RESUMES:r2,
   HHBA_V5_STORAGE_SECRET:'v5-test-secret-never-used-in-real-production-64chars',
   HHBA_AGENT_RELAY_API_KEY:'v5-test-openai-key-with-sufficient-length'};
@@ -65,8 +66,9 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  const {env,sqlite,blobs}=fixture();
  const owner=await begin(env);
  assert.equal(v5Ready(env),true);
- assert.ok(blobs.get('v5-secure-tasks/'+id));
- assert.equal(new TextDecoder().decode(blobs.get('v5-secure-tasks/'+id)).includes(resume),false,'private CV is encrypted');
+ const firstKey=[...blobs.keys()].find(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/'));
+ assert.ok(firstKey,'encrypted initial state uses an immutable key');
+ assert.equal(new TextDecoder().decode(blobs.get(firstKey)).includes(resume),false,'private CV is encrypted');
  const provider=fakeProvider();
  const profile=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
  assert.equal(profile.status,'CONTINUE');assert.equal(profile.stage,'SEARCH');
@@ -101,7 +103,7 @@ test('lease contention and explicit user cancellation prevent duplicate paid wor
  await v5Release(env,first);
  assert.ok(await v5Acquire(env,id,owner));
  assert.equal(await v5Cancel(env,id,owner),true);
- assert.equal(blobs.has('v5-secure-tasks/'+id),true,'stopping preserves reports and encrypted task state');
+ assert.equal([...blobs.keys()].some(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/')),true,'stopping preserves reports and encrypted task state');
  assert.equal((await v5Execute(env,id,{owner})).status,'CANCELLED');
  sqlite.close();
 });
@@ -140,7 +142,7 @@ test('stopped tasks retain owner-visible history and require explicit deletion t
  assert.equal(snapshot.reports.length,1);
  assert.equal((await v5FindHistory(env,owner))[0].state,'CANCELLED');
  assert.equal(await v5Delete(env,id,owner),true);
- assert.equal(blobs.has('v5-secure-tasks/'+id),false);
+ assert.equal([...blobs.keys()].some(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/')),false);
  assert.deepEqual(await v5FindHistory(env,owner),[]);
  await assert.rejects(()=>v5Progress(env,id,owner),/V5_TASK_NOT_FOUND/);
  sqlite.close();
@@ -188,10 +190,10 @@ test('cancel retains a live lease until the in-flight provider call exits; delet
  assert.equal(row.state,'CANCELLED');
  assert.equal(row.lease_owner,claim.lease,'cancellation does not pretend a pending AI call has finished');
  await assert.rejects(()=>v5Delete(env,id,owner),e=>e?.code==='V5_TASK_BUSY');
- assert.equal(blobs.has('v5-secure-tasks/'+id),true);
+ assert.equal([...blobs.keys()].some(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/')),true);
  await v5Release(env,claim);
  assert.equal(await v5Delete(env,id,owner),true);
- assert.equal(blobs.has('v5-secure-tasks/'+id),false);
+ assert.equal([...blobs.keys()].some(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/')),false);
  sqlite.close();
 });
 
@@ -199,7 +201,7 @@ test('completed task permanent deletion removes both encrypted report and D1 his
  const {env,sqlite,blobs}=fixture(),owner=await begin(env);
  sqlite.prepare("UPDATE hhba_v5_tasks SET state='COMPLETE',phase='COMPLETE' WHERE task_id=?").run(id);
  assert.equal(await v5Delete(env,id,owner),true);
- assert.equal(blobs.has('v5-secure-tasks/'+id),false);
+ assert.equal([...blobs.keys()].some(k=>k.startsWith('v5-secure-tasks/'+id+'/snapshots/')),false);
  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_tasks WHERE task_id=?').get(id).n,0);
  assert.deepEqual(await v5FindHistory(env,owner),[]);
  sqlite.close();
@@ -222,7 +224,8 @@ test('unfinished D1 task with completed encrypted final state closes without ano
  const state=await v5ReadState(env,id);
  state.status='COMPLETE';state.stage='COMPLETE';
  state.reports=Array.from({length:20},(_,i)=>({source_url:'https://careers.example.cn/jobs/'+i}));
- await v5WriteState(env,state);
+ const replacementKey=await v5WriteState(env,state);
+ sqlite.prepare('UPDATE hhba_v5_tasks SET checkpoint_key=? WHERE task_id=?').run(replacementKey,id);
  let modelCalls=0;
  const r=await v5Execute(env,id,{owner,fetcher:async()=>{modelCalls++;throw Error('model must not be retried')}});
  assert.equal(r.status,'COMPLETE');
@@ -280,5 +283,29 @@ test('complete synthetic 20-report V5 workflow saves each result and stops witho
  assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');
  const after=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('completed tasks must not call paid provider')}});
  assert.equal(after.status,'COMPLETE');
+ sqlite.close();
+});
+
+test('immutable D1 pointer protects committed reports from stale R2 writes',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const claim=await v5Acquire(env,id,owner);
+ const state=await v5ReadState(env,id);
+ state.search_profile={career_summary:'测试历史版本'};
+ await v5Commit(env,claim,state);
+ const committed=await v5TaskRow(env,id,owner);
+ const currentKey=committed.checkpoint_key;
+ assert.equal((await v5ReadState(env,id)).search_profile.career_summary,'测试历史版本');
+ const stale=newV5State(id,'过时的简历','错误岗位','无效城市');
+ const orphanKey=await v5WriteState(env,stale);
+ assert.notEqual(orphanKey,currentKey,'stale version gets a distinct immutable key');
+ assert.equal((await v5ReadState(env,id)).search_profile.career_summary,'测试历史版本',
+  'the current R2 state comes only from the D1 committed pointer');
+ assert.equal((await v5TaskRow(env,id,owner)).checkpoint_key,currentKey);
+ assert.ok(blobs.has(orphanKey));
+ const old={...claim,revision:claim.revision-1};
+ await assert.rejects(()=>v5Commit(env,old,stale),e=>e?.code==='V5_LEASE_LOST');
+ assert.equal((await v5ReadState(env,id)).search_profile.career_summary,'测试历史版本');
+ await v5Delete(env,id,owner);
+ assert.equal([...blobs.keys()].filter(k=>k.startsWith('v5-secure-tasks/'+id+'/')).length,0);
  sqlite.close();
 });
