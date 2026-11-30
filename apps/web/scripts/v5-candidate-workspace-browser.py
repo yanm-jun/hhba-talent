@@ -91,12 +91,16 @@ with sync_playwright() as p:
         page.goto(BASE+"/candidate/v5-test",wait_until="domcontentloaded")
         expect(page.locator(".v5-report-summary")).to_be_visible(timeout=30000)
         expect(page.locator(".v5-report-heading h2")).to_have_text("区域运营督导")
-        expect(page.get_by_text("已加密保存")).to_be_visible()
+        expect(page.get_by_text("已临时保存")).to_be_visible()
         assert page.locator(".v5-report-details").count()==0, "dossier must be collapsed by default"
         assert page.locator(".v5-optimization").count()==0, "Word editor must not preload"
         assert page.locator(".v5-report-summary").count()==1, "one report card at a time"
         no_overflow(page,device+"-initial")
         page.screenshot(path=str(OUT/(device+"-summary.png")),full_page=True,animations="disabled")
+        page.get_by_label("按岗位、企业或城市筛选").fill("门店运营经理")
+        expect(page.locator(".v5-report-heading h2")).to_have_text("门店运营经理")
+        page.get_by_label("按岗位、企业或城市筛选").fill("")
+        expect(page.locator(".v5-report-heading h2")).to_have_text("区域运营督导")
         page.get_by_role("button",name="下一份岗位报告").click()
         expect(page.locator(".v5-report-heading h2")).to_have_text("门店运营经理")
         page.locator(".v5-report-summary").focus()
@@ -139,6 +143,32 @@ with sync_playwright() as p:
         expect(page.get_by_role("button",name="开始岗位研究")).to_be_disabled()
         no_overflow(page,device+"-upload")
         page.screenshot(path=str(OUT/(device+"-upload.png")),full_page=True,animations="disabled")
+        # A provider outage only disables new work; history and archives stay usable.
+        def degraded(route):
+            path=route.request.url.split(BASE)[-1]
+            if path.startswith("/api/match-v5/status"):
+                body={"enabled":False,"readiness":{"database":True,"provider":False,
+                  "encrypted_private_storage":True,"background_driver_ready":False}}
+            elif path.startswith("/api/match-v5/history"):
+                body=response_for(path,include_task=True)
+            elif path.startswith("/api/match-v5/archives"):
+                body={"ok":True,"archives":[{"task_id":TASK,"report_count":2,
+                      "archived_at_ms":1730000000000}]}
+            elif "/api/match-v5/events" in path:
+                route.fulfill(status=503,body="{}")
+                return
+            else:
+                body=response_for(path,include_task=False)
+            route.fulfill(status=200,content_type="application/json",
+                          body=json.dumps(body,ensure_ascii=False))
+        page.route("**/api/**",degraded)
+        page.reload(wait_until="domcontentloaded")
+        expect(page.get_by_text("岗位研究服务暂不可启动新任务",exact=False)).to_be_visible(timeout=30000)
+        expect(page.get_by_text("我的长期匹配报告",exact=False)).to_be_visible(timeout=20000)
+        expect(page.get_by_text("最近研究记录",exact=False)).to_be_visible(timeout=20000)
+        expect(page.locator(".v5-dropzone")).to_be_visible()
+        no_overflow(page,device+"-degraded")
+        page.screenshot(path=str(OUT/(device+"-degraded.png")),full_page=True,animations="disabled")
         context.close()
         print(device+": responsive layout, single-card, navigation, dossier, Word isolation, consent OK",flush=True)
     browser.close()
