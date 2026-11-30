@@ -361,7 +361,7 @@ export function V5TestPage({user}:{user:User|null}){
       {optimizationOpen&&targetJob&&targetProfile&&selectedWord?
        <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url}
         profile={targetProfile} job={targetJob} sourceResume={selectedWord}
-        requireVerifiedJd={false}/>:null}
+        requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
      </section>
      {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer" style={{display:'inline-flex',gap:6,alignItems:'center',fontSize:13,color:'#2769ab',marginTop:12}}><ExternalLink size={14}/> 查看岗位来源（尚未核实为官方在招）</a>:null}
      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:24}}>
