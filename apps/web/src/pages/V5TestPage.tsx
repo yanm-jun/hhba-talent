@@ -1,12 +1,14 @@
-import {useEffect,useMemo,useState,type ChangeEvent,type CSSProperties} from 'react';
-import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
-import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
+import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
 import {TargetedResumeOptimization} from '../components/TargetedResumeOptimization';
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
+import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
+import '../styles/v5-candidate-workspace.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -51,12 +53,16 @@ export function V5TestPage({user}:{user:User|null}){
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
-  [position,setPosition]=useState(0),[history,setHistory]=useState<HistoryRow[]>([]),
+  [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
-  [wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
-  [selectedWordId,setSelectedWordId]=useState(''),[optimizationOpen,setOptimizationOpen]=useState(false);
+  [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
+  [selectedWordId,setSelectedWordId]=useState('');
+ const swipeStart=useRef<{x:number;y:number}|null>(null);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
- const reports=task?.reports||[],report=reports[Math.min(position,Math.max(0,reports.length-1))];
+ const reports=task?.reports||[];
+ const position=v5SelectedIndex(reports,selectedReportId),report=reports[position]||null;
+ useEffect(()=>{if(!selectedReportId&&report?.source_url)setSelectedReportId(report.source_url);},[selectedReportId,report?.source_url]);
+ useEffect(()=>{setOpenPanel(null);},[report?.source_url,taskId]);
  const targetJob=useMemo(()=>{
   if(!report)return null;
   try{return v5OptimizationJob(report);}catch{return null;}
@@ -65,15 +71,27 @@ export function V5TestPage({user}:{user:User|null}){
  const selectedWord=wordResumes.find(x=>x.id===selectedWordId);
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
- const stage=task?.stage==='PROFILE'?'正在理解职业经历':task?.stage==='SEARCH'?'正在深入研究真实岗位':
-  task?.stage==='REPORT'?'正在根据真实简历生成匹配报告':task?.stage==='COMPLETE'?'20 份报告已完成':
-  task?.status==='CANCELLED'?'已停止，报告已保存':task?.status==='ARCHIVED'?'已归档的岗位报告':'准备运行';
+ const stage=v5StageText(task),milestones=v5WorkMilestones(task);
+ const navigate=(delta:number)=>setSelectedReportId(v5AdjacentJobUrl(reports,report?.source_url||null,delta));
+ const onCardTouchEnd=(event:React.TouchEvent)=>{
+  const start=swipeStart.current;swipeStart.current=null;
+  if(!start||event.changedTouches.length!==1)return;
+  const dx=event.changedTouches[0].clientX-start.x,dy=event.changedTouches[0].clientY-start.y;
+  if(Math.abs(dx)<65||Math.abs(dy)>Math.abs(dx)*.7)return;
+  navigate(dx<0?1:-1);
+ };
+ const keyboardNavigate=(event:React.KeyboardEvent)=>{
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  const tag=(event.target as HTMLElement)?.tagName;
+  if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(tag))return;
+  event.preventDefault();navigate(event.key==='ArrowRight'?1:-1);
+ };
  const testsReady=ready?.enabled===true&&ready.readiness?.database===true&&
   ready.readiness?.provider===true&&ready.readiness?.encrypted_private_storage===true&&
   ready.readiness?.background_driver_ready===true;
  const refresh=async(id:string)=>{
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
-  setTask(data);setPosition(old=>Math.min(old,Math.max(0,(data.reports?.length||0)-1)));return data;
+  setTask(data);return data;
  };
  useEffect(()=>{
   let closed=false;
@@ -150,13 +168,14 @@ export function V5TestPage({user}:{user:User|null}){
   let closed=false;
   void listPrivateResumes().then(items=>{
    if(closed)return;
+   setSavedResumes(items);
    const docs=items.filter(x=>/\.docx$/i.test(x.name));
    setWordResumes(docs);
    setSelectedWordId(old=>docs.some(x=>x.id===old)?old:docs[0]?.id||'');
   }).catch(()=>{if(!closed)setWordResumes([]);});
   return()=>{closed=true;};
  },[loggedIn]);
- useEffect(()=>{setOptimizationOpen(false);},[position,taskId]);
+
  const selectFile=async(e:ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return;
   setBusy(true);setError('');
@@ -177,7 +196,7 @@ export function V5TestPage({user}:{user:User|null}){
     resume_text:resume,role,city,consent:true,recovery_consent:true
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
-   setTaskId(result.task_id);setTask(null);setPosition(0);
+   setTaskId(result.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    void refresh(result.task_id).catch(()=>{});
    void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
@@ -198,7 +217,7 @@ export function V5TestPage({user}:{user:User|null}){
   try{
    const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
    sessionStorage.removeItem('hhba:v5-test-task-id');
-   setTaskId(id);setPosition(0);
+   setTaskId(id);setSelectedReportId(null);setOpenPanel(null);
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
     qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
@@ -224,7 +243,7 @@ export function V5TestPage({user}:{user:User|null}){
    else await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    setArchives(old=>old.filter(x=>x.task_id!==taskId));
-   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setPosition(0);
+   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
