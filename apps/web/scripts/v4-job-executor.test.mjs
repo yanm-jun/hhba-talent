@@ -130,7 +130,7 @@ test('resumed isolated JD job uses a full safe phase budget instead of repeated 
  assert.equal(full.snapshot().used,40,'hard guard holds four units for persistence');
  assert.throws(()=>full.take('fetch'),e=>e.code==='AI_PHASE_RESOURCE_YIELD');
  const source=readFileSync(new URL('../functions/_lib/v4-job-executor.js',import.meta.url),'utf8');
- assert.match(source,/const budget=v4IndependentJobBudget\(\)/);
+ assert.match(source,/const budget=v4IndependentJobBudget\(\{paid:v4PaidResourcesEnabled\(env\)\}\)/);
  assert.match(source,/HHBA_V4_INDEPENDENT_JOB_BUDGET_YIELD/);
 });
 
