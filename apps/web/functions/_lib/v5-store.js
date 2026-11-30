@@ -138,7 +138,7 @@ export async function v5Commit(env,claim,state,{now=Date.now()}={}){
 }
 export async function v5Release(env,claim){
  await env.HHBA_PNVS_AUTH_DB.prepare(
-  "UPDATE hhba_v5_tasks SET lease_owner=NULL,lease_until_ms=0 WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
+  "UPDATE hhba_v5_tasks SET lease_owner=NULL,lease_until_ms=0 WHERE task_id=? AND lease_owner=? AND state IN ('RUNNING','CANCELLED')"
  ).bind(claim.task_id,claim.lease).run();
 }
 // Re-authorization after a normal login. The private resume never leaves
@@ -156,7 +156,7 @@ export async function v5RebindSession(env,id,owner,session){
 }
 export async function v5Cancel(env,id,owner){
  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
-  "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING'"
+  "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING'"
  ).bind(Date.now(),id,owner).run();
  // Stopping prevents further paid work but keeps completed encrypted reports.
  return result.meta?.changes===1;
@@ -165,11 +165,18 @@ export async function v5Cancel(env,id,owner){
 export async function v5Delete(env,id,owner){
  if(!validId(id))throw v5Error('V5_BAD_ID',400);
  const row=await v5TaskRow(env,id,owner);
- if(row.state!=='CANCELLED'){
-  await env.HHBA_PNVS_AUTH_DB.prepare(
-   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND owner_hash=?"
-  ).bind(Date.now(),id,owner).run();
+ // An in-flight AI response still owns this task's lease after cancellation.
+ // Do not erase state until that response has finished and released the lease.
+ // Otherwise a stale R2 write could recreate a supposedly deleted resume.
+ const now=Date.now();
+ if(row.lease_owner&&row.lease_until_ms>now)throw v5Error('V5_TASK_BUSY',409);
+ if(row.state==='RUNNING'){
+  const stopped=await env.HHBA_PNVS_AUTH_DB.prepare(
+   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING' AND (lease_owner IS NULL OR lease_until_ms<=?)"
+  ).bind(now,id,owner,now).run();
+  if(stopped.meta?.changes!==1)throw v5Error('V5_TASK_BUSY',409);
  }
+ // The old owner must not be able to start a new lease on a stopped task.
  await env.HHBA_PRIVATE_RESUMES.delete(path(id));
  await env.HHBA_PNVS_AUTH_DB.prepare(
   "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
