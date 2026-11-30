@@ -421,3 +421,34 @@ test('refill dispatches a third report before a slow sibling completes',async()=
  assert.equal(result.qualified_reports,3);
  sqlite.close();
 });
+
+test('V5 discovery survives into public catalog and is reused by a new private matching task',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env),provider=fakeProvider();
+ sqlite.exec(readFileSync(new URL('../d1/20261201_v5_public_source_hints.sql',import.meta.url),'utf8'));
+ sqlite.exec(readFileSync(new URL('../d1/0090_v4_public_job_assets.sql',import.meta.url),'utf8'));
+ env.HHBA_JOB_JD_DB=env.HHBA_PNVS_AUTH_DB;
+ env.HHBA_V5_PUBLIC_ASSETS_ENABLED='1';
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ const first=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(first.candidates_found,1);
+ const stored=sqlite.prepare('SELECT * FROM hhba_v5_public_source_hints').all();
+ assert.equal(stored.length,1,'first search writes one deduplicated public source hint');
+ assert.equal(stored[0].source_status,'UNVERIFIED');
+ assert.equal(JSON.stringify(stored).includes(resume),false,'CV is not in shared catalog');
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher,
+  probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ assert.equal(sqlite.prepare('SELECT source_status FROM hhba_v5_public_source_hints').get().source_status,
+  'REACHABLE_UNVERIFIED_JD');
+ await v5Cancel(env,id,owner);
+ const secondId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ await begin(env,secondId);
+ await v5Execute(env,secondId,{owner,fetcher:provider.fetcher});
+ const reused=await v5Execute(env,secondId,{owner,fetcher:provider.fetcher});
+ const second=await v5ReadState(env,secondId);
+ assert.equal(reused.status,'CONTINUE');
+ assert.equal(second.public_assets_reused,1,'second task reuses independent public metadata');
+ assert.equal(second.candidates[0].evidence_origin,'PUBLIC_SOURCE_HINT');
+ assert.equal(second.candidates[0].source_status,'NOT_VERIFIED','cached results require re-probe');
+ assert.ok(sqlite.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints').get().reuse_count>=1);
+ sqlite.close();
+});
