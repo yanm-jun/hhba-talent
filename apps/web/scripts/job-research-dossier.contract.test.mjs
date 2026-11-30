@@ -58,7 +58,10 @@ test('report-first workspace only presents complete reports while retaining rese
  assert.match(modal,/<ReportFirstMatchExperience/);
  assert.match(first,/const fullReport=/);
  assert.match(first,/job\.report_status==='COMPLETE'/);
- assert.match(first,/firstDelivered\.current=true;setView\('reports'\)/);
+ assert.match(first,/useState<View>\('profile'\)/);
+ assert.match(first,/<ResearchGlassOrb pending=\{pending\}/);
+ assert.match(first,/view==='reports'/);
+ assert.doesNotMatch(first,/firstDelivered/);
  assert.match(first,/岗位详情/);
  assert.match(first,/safeText\(current\.reference_jd\)\|\|safeText\(current\.evidence_excerpt\)/,'reference and official excerpts remain available only after string validation');
  assert.match(modal,/<ReportFirstErrorBoundary>/,'unexpected view render errors must not unmount the research dialog');

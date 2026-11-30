@@ -65,7 +65,9 @@ test('managed polling retains the complete report and uses the same report gate 
   budgetSource.includes('progressReserve:background?4:0'),'managed background progress has explicit reserved capacity');
  assert.ok(/const reports=readableMatchReports\(liveCandidates\.jobs\(\)\);\s*onPartial\?\.\(reports\)/.test(service),'polling must feed the report pager, not just search results');
  const experience=readFileSync(new URL('../src/components/ReportFirstMatchExperience.tsx',import.meta.url),'utf8');
- assert.ok(experience.includes("firstDelivered.current=true;setView('reports')"),'the first completed report automatically becomes the active workspace');
+ assert.ok(experience.includes("useState<View>('profile')"),'career profile must be the default research workspace');
+ assert.ok(experience.includes("setView('reports')"),'newly delivered reports remain accessible by user action');
+ assert.ok(!experience.includes('firstDelivered'),'completed reports must not hijack the user-selected view');
  assert.ok(panels.includes("pending||provisional?'完整研究报告':'正式推荐'"),'unfinished global ranking must be identified as provisional');
 });
 

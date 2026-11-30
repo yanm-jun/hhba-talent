@@ -1,0 +1,54 @@
+name: HHBA Live Research Workspace
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/components/ResearchGlassOrb.tsx'
+      - 'apps/web/src/components/LiveResearchViews.tsx'
+      - 'apps/web/src/components/ReportFirstMatchExperience.tsx'
+      - 'apps/web/src/styles/research-workspace-v2.css'
+      - 'apps/web/scripts/live-research-workspace.contract.test.mjs'
+      - 'apps/web/scripts/live_research_workspace_browser.py'
+      - 'apps/web/scripts/qa-live-research-workspace.html'
+      - 'apps/web/scripts/qa_live_research_workspace.tsx'
+      - '.github/workflows/hhba-live-research-workspace.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop-mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install pinned web dependencies
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund
+      - name: Build real Vite production UI
+        working-directory: apps/web
+        run: npm run build
+      - name: Verify real-time evidence and orb contracts
+        working-directory: apps/web
+        run: node --test scripts/live-research-workspace.contract.test.mjs
+      - name: Install Chromium browser for real UI acceptance
+        run: |
+          python3 -m pip install --break-system-packages playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Desktop and mobile real-component interaction acceptance
+        working-directory: apps/web
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/hhba-live-research-qa.log 2>&1 &
+          python3 scripts/live_research_workspace_browser.py
+      - name: Upload actual browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hhba-live-research-desktop-mobile
+          path: apps/web/tmp/live-research-workspace-screens/*.png
+          if-no-files-found: warn
+          retention-days: 14

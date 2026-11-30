@@ -715,7 +715,10 @@ test('new report-first workspace is independent of old stage panels and model ex
  assert.match(dialog,/<ReportFirstMatchExperience/);
  assert.match(experience,/role="tablist"/);
  for(const name of ['研究报告','机会探索','职业画像','岗位详情'])assert.ok(experience.includes(name));
- assert.match(experience,/firstDelivered\.current=true;setView\('reports'\)/);
+ assert.match(experience,/useState<View>\('profile'\)/);
+  assert.match(experience,/<ResearchGlassOrb pending=\{pending\}/);
+  assert.match(experience,/onOpenReport=\{url=>\{setSelectedUrl\(url\);setView\('reports'\)\}\}/);
+  assert.doesNotMatch(experience,/firstDelivered/);
  assert.match(experience,/const fullReport=/);
  assert.doesNotMatch(experience,/AbortController|fetch\(/);
 });
@@ -824,7 +827,10 @@ test('research overview is driven by observed evidence, not animated provider-ca
  assert.match(dialog,/<ReportFirstMatchExperience/);
  assert.match(experience,/const sourceCount=report\?\.search_source_count\|\|0/);
  assert.match(experience,/const ready=useMemo\(\(\)=>all\.map\(readableReportJob\)/);
- assert.match(experience,/firstDelivered\.current=true;setView\('reports'\)/);
+ assert.match(experience,/useState<View>\('profile'\)/);
+  assert.match(experience,/<ResearchGlassOrb pending=\{pending\}/);
+  assert.match(experience,/onOpenReport=\{url=>\{setSelectedUrl\(url\);setView\('reports'\)\}\}/);
+  assert.doesNotMatch(experience,/firstDelivered/);
  assert.match(panels,/全部已收到候选岗位/);
  assert.match(css,/max-width:640px/);
  assert.match(css,/hhba-job-dossier-milestones/);
