@@ -138,38 +138,66 @@ export function V5TestPage({user}:{user:User|null}){
  };
  useEffect(()=>{
   let closed=false;
-  const init=async()=>{
+  // Report history must stay available when paid AI or background workers are unavailable.
+  void(async()=>{
+   setReadinessChecking(true);
    try{
     const response=await fetch('/api/match-v5/status',{cache:'no-store'});
-    if(!response.ok)throw Error('V5 服务状态暂不可读取');
-    const data=await response.json() as Status;if(!closed)setReady(data);
-    if(!loggedIn||data.enabled!==true)return;
-    const recent=await api<{tasks:HistoryRow[]}>('/history');
-    if(!closed)setHistory(recent.tasks||[]);
-    const stored=await api<{archives:ArchiveRow[]}>('/archives');
-    if(!closed)setArchives(stored.archives||[]);
-    const cached=sessionStorage.getItem('hhba:v5-test-task-id');
-    if(cached){
-     try{const old=await api<V5Task>('/task?id='+encodeURIComponent(cached));
-      if(!closed){setTaskId(cached);setTask(old);}return;
-     }catch{sessionStorage.removeItem('hhba:v5-test-task-id');}
+    if(!response.ok)throw Error('匹配服务暂时不可用');
+    const status=await response.json() as Status;
+    if(!closed){setReady(status);setReadinessError('');}
+   }catch(e){
+    if(!closed){setReady(null);setReadinessError(e instanceof Error?e.message:'服务状态读取失败');}
+   }finally{if(!closed)setReadinessChecking(false);}
+  })();
+  if(!loggedIn)return()=>{closed=true;};
+  void(async()=>{
+   const [historyResult,archiveResult]=await Promise.allSettled([
+    api<{tasks:HistoryRow[]}>('/history'),
+    api<{archives:ArchiveRow[]}>('/archives')
+   ]);
+   if(closed)return;
+   if(historyResult.status==='fulfilled')setHistory(historyResult.value.tasks||[]);
+   if(archiveResult.status==='fulfilled')setArchives(archiveResult.value.archives||[]);
+   if(historyResult.status==='rejected'&&archiveResult.status==='rejected')
+    setError('历史报告暂时无法读取，请检查网络连接后重试。');
+   if(currentTaskIdRef.current)return;
+   const cached=sessionStorage.getItem('hhba:v5-test-task-id');
+   if(cached){
+    currentTaskIdRef.current=cached;setTaskId(cached);
+    try{
+     const old=await api<V5Task>('/task?id='+encodeURIComponent(cached));
+     if(!closed&&currentTaskIdRef.current===cached){
+      setTask(old);lastQualifiedRef.current={taskId:cached,count:old.qualified_reports};
+     }
+     return;
+    }catch{
+     sessionStorage.removeItem('hhba:v5-test-task-id');
+     if(currentTaskIdRef.current===cached){currentTaskIdRef.current=null;setTaskId(null);}
     }
+   }
+   const recent=historyResult.status==='fulfilled'?historyResult.value.tasks||[]:[];
+   try{
     const active=await api<{task_id:string|null}>('/active');
-    const chosen=active.task_id||recent.tasks?.[0]?.task_id;
-    if(!closed&&chosen){
-     setTaskId(chosen);sessionStorage.setItem('hhba:v5-test-task-id',chosen);
-     try{setTask(await api<V5Task>('/task?id='+encodeURIComponent(chosen)));}catch{}
+    if(closed||currentTaskIdRef.current)return;
+    const chosen=active.task_id||recent[0]?.task_id;
+    if(!chosen)return;
+    currentTaskIdRef.current=chosen;setTaskId(chosen);
+    sessionStorage.setItem('hhba:v5-test-task-id',chosen);
+    const old=await api<V5Task>('/task?id='+encodeURIComponent(chosen));
+    if(!closed&&currentTaskIdRef.current===chosen){
+     setTask(old);lastQualifiedRef.current={taskId:chosen,count:old.qualified_reports};
     }
-   }catch(e){if(!closed)setError(e instanceof Error?e.message:'初始化失败');}
-  };
-  void init();return()=>{closed=true;};
+   }catch{ /* Keep the history list available for manual retry. */ }
+  })();
+  return()=>{closed=true;};
  },[loggedIn]);
  useEffect(()=>{
   if(!loggedIn||!isActive||!taskId)return;
   let closed=false,revision=-1,lastState='',lastPhase='';
   const controller=new AbortController();
   const tick=()=>{
-   void refresh(taskId).catch(e=>{if(!closed)setError(e instanceof Error?e.message:'进度读取失败');});
+   void refresh(taskId).catch(()=>{if(!closed&&currentTaskIdRef.current===taskId){setConnection('retrying');setError('网络连接不稳定，正在重新获取已保存的进度。');}});
   };
   const watch=async()=>{
    while(!closed){
@@ -180,6 +208,7 @@ export function V5TestPage({user}:{user:User|null}){
       headers:{Authorization:'Bearer '+auth(),Accept:'text/event-stream'}
      });
      if(!response.ok||!response.body)throw Error('V5_EVENTS_UNAVAILABLE');
+     if(!closed)setConnection('live');
      const reader=response.body.getReader(),decoder=new TextDecoder();
      let buffer='';
      while(!closed){
@@ -197,7 +226,7 @@ export function V5TestPage({user}:{user:User|null}){
       }
      }
     }catch{
-     if(!closed)tick(); // fall back to a safe read when the event stream drops
+     if(!closed){setConnection('retrying');tick();} // safe fallback
      if(!closed)await new Promise(resolve=>window.setTimeout(resolve,4000));
     }
    }
@@ -251,7 +280,7 @@ export function V5TestPage({user}:{user:User|null}){
     resume_text:resume,role,city,consent:true,recovery_consent:true
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
-   setTaskId(result.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+   activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    void refresh(result.task_id).catch(()=>{});
    void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
@@ -272,7 +301,7 @@ export function V5TestPage({user}:{user:User|null}){
   try{
    const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
    sessionStorage.removeItem('hhba:v5-test-task-id');
-   setTaskId(id);setSelectedReportId(null);setOpenPanel(null);
+   activateTask(id);
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
     qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
@@ -298,7 +327,7 @@ export function V5TestPage({user}:{user:User|null}){
    else await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    setArchives(old=>old.filter(x=>x.task_id!==taskId));
-   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
+   currentTaskIdRef.current=null;sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
