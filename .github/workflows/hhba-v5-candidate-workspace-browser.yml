@@ -7,6 +7,7 @@ on:
       - 'apps/web/src/services/v5WorkspaceState.mjs'
       - 'apps/web/src/services/v5WorkspaceState.d.mts'
       - 'apps/web/src/styles/v5-candidate-workspace.css'
+      - 'apps/web/src/styles/v5-legacy-20261124.css'
       - 'apps/web/scripts/v5-candidate-workspace-browser.py'
       - '.github/workflows/hhba-v5-candidate-workspace-browser.yml'
   workflow_dispatch:
