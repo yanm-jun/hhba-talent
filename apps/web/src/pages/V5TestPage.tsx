@@ -1,11 +1,12 @@
-import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {ArrowLeft,ArrowRight,FileText,UploadCloud,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
 import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
-import {TargetedResumeOptimization} from '../components/TargetedResumeOptimization';
+const TargetedResumeOptimization=lazy(()=>import('../components/TargetedResumeOptimization').then(mod=>({default:mod.TargetedResumeOptimization})));
+
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
 import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
 import '../styles/v5-candidate-workspace.css';
@@ -34,6 +35,7 @@ const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(seconds<60)return seconds+' 秒';
  return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 };
+const friendlyError=(error:string)=>/^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
 };
@@ -47,20 +49,36 @@ async function api<T>(route:string,method:'GET'|'POST'='GET',payload?:unknown):P
  return data;
 }
 export function V5TestPage({user}:{user:User|null}){
- const [ready,setReady]=useState<Status|null>(null),[taskId,setTaskId]=useState<string|null>(null),
+ const [ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
   [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
   [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
-  [selectedWordId,setSelectedWordId]=useState('');
+  [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
+  [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
+  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
+  [sortMode,setSortMode]=useState<'score'|'name'>('score'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
+ const currentTaskIdRef=useRef<string|null>(null),reportHeadingRef=useRef<HTMLHeadingElement|null>(null),focusAfterMoveRef=useRef(false);
+ const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
- const reports=task?.reports||[];
+ const rawReports=task?.reports||[];
+ const reports=useMemo(()=>{
+  const query=reportFilter.trim().toLocaleLowerCase();
+  const filtered=query?rawReports.filter(r=>(r.title+' '+r.company+' '+r.location).toLocaleLowerCase().includes(query)):rawReports;
+  return sortMode==='name'?[...filtered].sort((a,b)=>(a.company+a.title).localeCompare(b.company+b.title,'zh-CN')):filtered;
+ },[rawReports,reportFilter,sortMode]);
  const position=v5SelectedIndex(reports,selectedReportId),report=reports[position]||null;
  useEffect(()=>{if(!selectedReportId&&report?.source_url)setSelectedReportId(report.source_url);},[selectedReportId,report?.source_url]);
- useEffect(()=>{setOpenPanel(null);},[report?.source_url,taskId]);
+ useEffect(()=>{setOpenPanel(null);setWordDirty(false);},[report?.source_url,taskId]);
+ useEffect(()=>{
+  if(!focusAfterMoveRef.current||!report?.source_url)return;
+  focusAfterMoveRef.current=false;
+  reportHeadingRef.current?.scrollIntoView({behavior:'auto',block:'start'});
+  reportHeadingRef.current?.focus({preventScroll:true});
+ },[report?.source_url]);
  const targetJob=useMemo(()=>{
   if(!report)return null;
   try{return v5OptimizationJob(report);}catch{return null;}
@@ -70,7 +88,12 @@ export function V5TestPage({user}:{user:User|null}){
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
- const navigate=(delta:number)=>setSelectedReportId(v5AdjacentJobUrl(reports,report?.source_url||null,delta));
+ const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
+ const navigate=(delta:number)=>{
+  const next=v5AdjacentJobUrl(reports,report?.source_url||null,delta);
+  if(!next||next===report?.source_url||!canLeaveWord())return;
+  focusAfterMoveRef.current=true;setSelectedReportId(next);setNewReportCount(0);
+ };
  const onCardTouchEnd=(event:React.TouchEvent)=>{
   const start=swipeStart.current;swipeStart.current=null;
   if(!start||event.changedTouches.length!==1)return;
@@ -80,8 +103,7 @@ export function V5TestPage({user}:{user:User|null}){
  };
  const keyboardNavigate=(event:React.KeyboardEvent)=>{
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
-  const tag=(event.target as HTMLElement)?.tagName;
-  if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(tag))return;
+  if((event.target as HTMLElement)?.closest('input,select,textarea,button,a,[contenteditable="true"]'))return;
   event.preventDefault();navigate(event.key==='ArrowRight'?1:-1);
  };
  const testsReady=ready?.enabled===true&&ready.readiness?.database===true&&
@@ -89,42 +111,95 @@ export function V5TestPage({user}:{user:User|null}){
   ready.readiness?.background_driver_ready===true;
  const refresh=async(id:string)=>{
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
-  setTask(data);return data;
+  if(currentTaskIdRef.current!==id)return data; // ignore responses from a previously selected task
+  setTask(data);setConnection('live');
+  setError(previous=>previous==='网络连接不稳定，正在重新获取已保存的进度。'?'':previous);
+  const last=lastQualifiedRef.current;
+  if(last?.taskId===id&&data.qualified_reports>last.count){
+   setNewReportCount(v=>v+data.qualified_reports-last.count);
+  }
+  lastQualifiedRef.current={taskId:id,count:data.qualified_reports};
+  if(data.last_event?.kind&&data.last_event.at){
+   setActivityLog(prev=>prev.some(x=>x.at===data.last_event?.at&&x.kind===data.last_event?.kind)?prev:[data.last_event!,...prev].slice(0,6));
+  }
+  return data;
+ };
+ const checkReadiness=async()=>{
+  setReadinessChecking(true);
+  try{const response=await fetch('/api/match-v5/status',{cache:'no-store'});
+   if(!response.ok)throw Error('暂时无法连接岗位匹配服务');
+   setReady(await response.json() as Status);setReadinessError('');
+  }catch(e){setReady(null);setReadinessError(e instanceof Error?e.message:'服务状态读取失败');}
+  finally{setReadinessChecking(false);}
+ };
+ const activateTask=(id:string)=>{
+  currentTaskIdRef.current=id;lastQualifiedRef.current=null;
+  setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+  setReportFilter('');setSortMode('score');setError('');
+  setNewReportCount(0);setActivityLog([]);setConnection('connecting');
  };
  useEffect(()=>{
   let closed=false;
-  const init=async()=>{
+  // Report history must stay available when paid AI or background workers are unavailable.
+  void(async()=>{
+   setReadinessChecking(true);
    try{
     const response=await fetch('/api/match-v5/status',{cache:'no-store'});
-    if(!response.ok)throw Error('V5 服务状态暂不可读取');
-    const data=await response.json() as Status;if(!closed)setReady(data);
-    if(!loggedIn||data.enabled!==true)return;
-    const recent=await api<{tasks:HistoryRow[]}>('/history');
-    if(!closed)setHistory(recent.tasks||[]);
-    const stored=await api<{archives:ArchiveRow[]}>('/archives');
-    if(!closed)setArchives(stored.archives||[]);
-    const cached=sessionStorage.getItem('hhba:v5-test-task-id');
-    if(cached){
-     try{const old=await api<V5Task>('/task?id='+encodeURIComponent(cached));
-      if(!closed){setTaskId(cached);setTask(old);}return;
-     }catch{sessionStorage.removeItem('hhba:v5-test-task-id');}
+    if(!response.ok)throw Error('匹配服务暂时不可用');
+    const status=await response.json() as Status;
+    if(!closed){setReady(status);setReadinessError('');}
+   }catch(e){
+    if(!closed){setReady(null);setReadinessError(e instanceof Error?e.message:'服务状态读取失败');}
+   }finally{if(!closed)setReadinessChecking(false);}
+  })();
+  if(!loggedIn)return()=>{closed=true;};
+  void(async()=>{
+   const [historyResult,archiveResult]=await Promise.allSettled([
+    api<{tasks:HistoryRow[]}>('/history'),
+    api<{archives:ArchiveRow[]}>('/archives')
+   ]);
+   if(closed)return;
+   if(historyResult.status==='fulfilled')setHistory(historyResult.value.tasks||[]);
+   if(archiveResult.status==='fulfilled')setArchives(archiveResult.value.archives||[]);
+   if(historyResult.status==='rejected'&&archiveResult.status==='rejected')
+    setError('历史报告暂时无法读取，请检查网络连接后重试。');
+   if(currentTaskIdRef.current)return;
+   const cached=sessionStorage.getItem('hhba:v5-test-task-id');
+   if(cached){
+    currentTaskIdRef.current=cached;setTaskId(cached);
+    try{
+     const old=await api<V5Task>('/task?id='+encodeURIComponent(cached));
+     if(!closed&&currentTaskIdRef.current===cached){
+      setTask(old);lastQualifiedRef.current={taskId:cached,count:old.qualified_reports};
+     }
+     return;
+    }catch{
+     sessionStorage.removeItem('hhba:v5-test-task-id');
+     if(currentTaskIdRef.current===cached){currentTaskIdRef.current=null;setTaskId(null);}
     }
+   }
+   const recent=historyResult.status==='fulfilled'?historyResult.value.tasks||[]:[];
+   try{
     const active=await api<{task_id:string|null}>('/active');
-    const chosen=active.task_id||recent.tasks?.[0]?.task_id;
-    if(!closed&&chosen){
-     setTaskId(chosen);sessionStorage.setItem('hhba:v5-test-task-id',chosen);
-     try{setTask(await api<V5Task>('/task?id='+encodeURIComponent(chosen)));}catch{}
+    if(closed||currentTaskIdRef.current)return;
+    const chosen=active.task_id||recent[0]?.task_id;
+    if(!chosen)return;
+    currentTaskIdRef.current=chosen;setTaskId(chosen);
+    sessionStorage.setItem('hhba:v5-test-task-id',chosen);
+    const old=await api<V5Task>('/task?id='+encodeURIComponent(chosen));
+    if(!closed&&currentTaskIdRef.current===chosen){
+     setTask(old);lastQualifiedRef.current={taskId:chosen,count:old.qualified_reports};
     }
-   }catch(e){if(!closed)setError(e instanceof Error?e.message:'初始化失败');}
-  };
-  void init();return()=>{closed=true;};
+   }catch{ /* Keep the history list available for manual retry. */ }
+  })();
+  return()=>{closed=true;};
  },[loggedIn]);
  useEffect(()=>{
   if(!loggedIn||!isActive||!taskId)return;
   let closed=false,revision=-1,lastState='',lastPhase='';
   const controller=new AbortController();
   const tick=()=>{
-   void refresh(taskId).catch(e=>{if(!closed)setError(e instanceof Error?e.message:'进度读取失败');});
+   void refresh(taskId).catch(()=>{if(!closed&&currentTaskIdRef.current===taskId){setConnection('retrying');setError('网络连接不稳定，正在重新获取已保存的进度。');}});
   };
   const watch=async()=>{
    while(!closed){
@@ -135,6 +210,7 @@ export function V5TestPage({user}:{user:User|null}){
       headers:{Authorization:'Bearer '+auth(),Accept:'text/event-stream'}
      });
      if(!response.ok||!response.body)throw Error('V5_EVENTS_UNAVAILABLE');
+     if(!closed)setConnection('live');
      const reader=response.body.getReader(),decoder=new TextDecoder();
      let buffer='';
      while(!closed){
@@ -152,7 +228,7 @@ export function V5TestPage({user}:{user:User|null}){
       }
      }
     }catch{
-     if(!closed)tick(); // fall back to a safe read when the event stream drops
+     if(!closed){setConnection('retrying');tick();} // safe fallback
      if(!closed)await new Promise(resolve=>window.setTimeout(resolve,4000));
     }
    }
@@ -181,7 +257,7 @@ export function V5TestPage({user}:{user:User|null}){
    const mime=/\.pdf$/i.test(item.name)?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
    const file=new File([contents],item.name,{type:mime});
    const text=await extractResumeTextLocally(file);
-   setResume(redactResumeTextLocally(text));setFileName(item.name);
+   setResume(redactResumeTextLocally(text));setFileName(item.name);setSelectedResumeId(item.id);
    if(/\.docx$/i.test(item.name))setSelectedWordId(item.id);
   }catch(e){setError(e instanceof Error?e.message:'读取已保存简历失败');}
   finally{setBusy(false);}
@@ -192,7 +268,7 @@ export function V5TestPage({user}:{user:User|null}){
   try{
    if(!/\.(pdf|docx)$/i.test(file.name))throw Error('请选择 PDF 或 DOCX 简历。');
    const text=await extractResumeTextLocally(file);
-   setResume(redactResumeTextLocally(text));setFileName(file.name);
+   setResume(redactResumeTextLocally(text));setFileName(file.name);setSelectedResumeId(null);
   }catch(x){setError(x instanceof Error?x.message:'文件解析失败，可以直接粘贴简历文字');}
   finally{setBusy(false);}
  };
@@ -206,7 +282,7 @@ export function V5TestPage({user}:{user:User|null}){
     resume_text:resume,role,city,consent:true,recovery_consent:true
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
-   setTaskId(result.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+   activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    void refresh(result.task_id).catch(()=>{});
    void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
@@ -223,11 +299,12 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setBusy(false);}
  };
  const viewArchive=async(id:string)=>{
-  setBusy(true);setError('');
+  if(!canLeaveWord())return;
+  sessionStorage.removeItem('hhba:v5-test-task-id');
+  activateTask(id);setBusy(true);setError('');
   try{
    const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
-   sessionStorage.removeItem('hhba:v5-test-task-id');
-   setTaskId(id);setSelectedReportId(null);setOpenPanel(null);
+   if(currentTaskIdRef.current!==id)return;
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
     qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
@@ -246,14 +323,14 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setBusy(false);}
  };
  const remove=async()=>{
-  if(!taskId||busy||!window.confirm('永久删除本次简历、岗位报告和研究状态？此操作无法恢复。'))return;
+  if(!taskId||busy||!canLeaveWord()||!window.confirm('永久删除本次简历、岗位报告和研究状态？此操作无法恢复。'))return;
   setBusy(true);setError('');
   try{
    if(task?.status==='ARCHIVED')await api('/archive/delete','POST',{task_id:taskId});
    else await api('/delete','POST',{task_id:taskId});
    const remaining=history.filter(x=>x.task_id!==taskId);setHistory(remaining);
    setArchives(old=>old.filter(x=>x.task_id!==taskId));
-   sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
+   currentTaskIdRef.current=null;lastQualifiedRef.current=null;sessionStorage.removeItem('hhba:v5-test-task-id');setTask(null);setTaskId(null);setSelectedReportId(null);setOpenPanel(null);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='V5_TASK_BUSY'?'后台请求还在结束中，请稍后再试永久删除。':code||'永久删除失败');}
   finally{setBusy(false);}
  };
@@ -264,19 +341,23 @@ export function V5TestPage({user}:{user:User|null}){
     <a className="v5-back" href="/candidate/match"><ArrowLeft size={15}/> 返回匹配主页</a>
     <span className="v5-edition">HHBA · V5 体验版</span>
    </nav>
-   <header className="v5-hero">
-    <h1>找到适合你的下一份工作。</h1>
-    <p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>
+   <header className={'v5-hero'+(taskId?' v5-hero-compact':'')}>
+    <h1>{taskId?'我的岗位研究工作台':'找到适合你的下一份工作。'}</h1>
+    {!taskId?<p>从真实简历出发，持续研究企业岗位。每一份报告完成后立即保存，推荐理由和 AI 参考 JD 都可以展开查看。</p>:null}
    </header>
    {!loggedIn?<section className="v5-panel v5-upload-panel">
     <h2 className="v5-field-heading">先登录求职者账号</h2>
     <p className="v5-field-help">研究任务、已保存报告和简历文件仅对当前账号开放。</p>
     <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
-   </section>:!testsReady?<section className="v5-panel v5-upload-panel">
-    <h2 className="v5-field-heading">正在检查匹配服务</h2>
-    <p className="v5-field-help">尚未确认数据库、模型及后台任务执行器全部可用。不会在服务未就绪时创建空任务。</p>
-    <button className="v5-secondary" type="button" onClick={()=>window.location.reload()}><RefreshCw size={15}/> 重新检查</button>
    </section>:<div className="v5-workspace">
+    {!testsReady?<section className="v5-service-banner" role="status">
+     <span>{readinessChecking?'正在检查岗位研究服务…':'岗位研究服务暂不可启动新任务，已保存的报告仍可查看。'}</span>
+     {readinessError&&!readinessChecking?<span className="v5-service-detail">{readinessError}</span>:null}
+     <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
+      <RefreshCw size={14}/> 重新检查服务
+     </button>
+    </section>:null}
+    {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
       <h2 className="v5-field-heading">准备你的简历</h2>
@@ -291,14 +372,14 @@ export function V5TestPage({user}:{user:User|null}){
       {savedResumes.length>0?<div className="v5-saved-resume">
        <span className="v5-small-title">从「我的简历」直接使用</span>
        <div className="v5-saved-list">
-        {savedResumes.map(item=><button className={'v5-saved-item'+(fileName===item.name?' is-selected':'')}
+        {savedResumes.map(item=><button className={'v5-saved-item'+(selectedResumeId===item.id?' is-selected':'')}
          type="button" key={item.id} disabled={busy} onClick={()=>{void chooseSavedResume(item);}}>{item.name}</button>)}
        </div>
       </div>:null}
       <details className="v5-secondary-details">
-       <summary>没有文件？也可以粘贴简历文字</summary>
+       <summary>{resume?'核对本次识别到的简历内容（'+resume.length+' 字，可修改）':'没有文件？也可以粘贴简历文字'}</summary>
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
-        onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');}}
+        onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
       </details>
       <div className="v5-field-grid">
@@ -313,9 +394,9 @@ export function V5TestPage({user}:{user:User|null}){
        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
        <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
       </label>
-      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!consent||resume.replace(/\s/g,'').length<40}
+      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40}
        onClick={()=>{void start();}}>
-       {busy?'正在读取或启动任务…':'开始岗位研究'} <ArrowRight size={17}/>
+       {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始岗位研究'} <ArrowRight size={17}/>
       </button>
      </section>
      <aside className="v5-panel v5-aside" aria-label="服务说明">
@@ -329,7 +410,7 @@ export function V5TestPage({user}:{user:User|null}){
     </div>:<section className="v5-panel v5-task-summary" aria-label="当前研究进度">
      <div className="v5-task-top">
       <div>
-       <span className="v5-kicker">正在交付的岗位研究</span>
+       <span className="v5-kicker">{task?.status==='COMPLETE'||task?.status==='CANCELLED'||task?.status==='ARCHIVED'?'我的已保存研究':'岗位研究与成果交付'}</span>
        <h2 aria-live="polite">{stage}</h2>
        <p className="v5-task-sub">{task?.status==='COMPLETE'?'20 份合格报告已保存':
         task?.status==='ARCHIVED'?'此处展示你主动长期归档的报告':
@@ -343,13 +424,15 @@ export function V5TestPage({user}:{user:User|null}){
          <BookmarkCheck size={15}/> 保存到我的报告
         </button>:null}
        <button className="v5-secondary" type="button" disabled={busy} onClick={()=>{
+        if(!canLeaveWord())return;
+        currentTaskIdRef.current=null;lastQualifiedRef.current=null;
         sessionStorage.removeItem('hhba:v5-test-task-id');
         setTaskId(null);setTask(null);setSelectedReportId(null);setOpenPanel(null);
        }}>开始新任务</button>
       </div>}
      </div>
-     <div className="v5-progress-head"><strong aria-live="polite">{count}</strong><span>/ 20 份完整匹配报告</span></div>
-     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={count} aria-valuemin={0} aria-valuemax={20}>
+     <div className="v5-progress-head"><strong aria-live="polite">{task?count:'—'}</strong><span>/ 20 份完整匹配报告</span></div>
+     <div className="v5-progress-track" role="progressbar" aria-label="完整匹配报告进度" aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={20}>
       <div className="v5-progress-value" style={{width:completion+'%'}}/>
      </div>
      <div className="v5-stages" aria-label="研究阶段">
@@ -367,11 +450,18 @@ export function V5TestPage({user}:{user:User|null}){
      </div>
      <div className="v5-activity" aria-live="polite">
       <span className="v5-activity-dot"/>
-      {task?.last_event?.kind?v5EventText(task.last_event):'正在等待首条已保存的研究进展'}
+      {task?.last_event?.kind?v5EventText(task.last_event):'等待第一条已确认的研究动态'}
       {task?.last_event?.at?' · '+new Date(task.last_event.at).toLocaleTimeString('zh-CN'):''}
+      {isActive?<span className="v5-connection">{connection==='retrying'?'连接恢复中…':connection==='live'?'已同步':'连接中…'}</span>:null}
      </div>
+     {activityLog.length>1?<details className="v5-activity-history">
+      <summary>本次打开期间的研究动态（{activityLog.length} 条）</summary>
+      <ol>{activityLog.map((event,i)=><li key={event.kind+':'+event.at+':'+i}>
+       <time>{new Date(event.at).toLocaleTimeString('zh-CN')}</time> · {v5EventText(event)}
+      </li>)}</ol>
+     </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
-      后台最近遇到一次异常，当前报告不会被算作已完成。代码：{task.last_error_code}。
+      岗位研究曾遇到异常，已经保存的报告仍可查看。
       {task.failure_streak?' 已记录重试 '+task.failure_streak+' 次。':''}
      </div>:null}
      <p className="v5-note">页面仅展示实际保存的进展。网络中断后可重新打开任务；临时任务按保存期限管理。</p>
@@ -398,14 +488,37 @@ export function V5TestPage({user}:{user:User|null}){
      <div className="v5-history-body">
       {history.map(row=><button key={row.task_id} type="button" className={'v5-saved-item'+(row.task_id===taskId?' is-selected':'')}
        onClick={()=>{
-        setTaskId(row.task_id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
+        if(!canLeaveWord())return;
+        activateTask(row.task_id);
         sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
-        void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'读取历史报告失败'));
+        void refresh(row.task_id).catch(e=>{
+         if(currentTaskIdRef.current===row.task_id)setError(e instanceof Error?e.message:'读取历史报告失败');
+        });
        }}>
        {new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'进行中':row.state==='COMPLETE'?'已完成':'已停止'}
       </button>)}
      </div>
     </details>:null}
+    {rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
+     <label>快速找岗位
+      <input aria-label="按岗位、企业或城市筛选" value={reportFilter} disabled={wordDirty&&openPanel==='optimize'}
+       onChange={event=>{setReportFilter(event.target.value);setSelectedReportId(null);}} placeholder="岗位 / 企业 / 城市"/>
+     </label>
+     <label>排列方式
+      <select aria-label="岗位排序" value={sortMode} disabled={wordDirty&&openPanel==='optimize'}
+       onChange={event=>setSortMode(event.target.value as 'score'|'name')}>
+       <option value="score">匹配推荐顺序</option>
+       <option value="name">企业名称</option>
+      </select>
+     </label>
+     <span className="v5-filter-count">{reports.length} / {rawReports.length} 份报告</span>
+    </div>:null}
+    {newReportCount>0&&report?<div className="v5-new-report" role="status">
+     <CheckCircle2 size={17}/> 有 {newReportCount} 份新报告已保存，当前阅读位置不会改变。
+     <button type="button" className="v5-secondary" onClick={()=>{
+      setNewReportCount(0);reportHeadingRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
+     }}>继续查看</button>
+    </div>:null}
     {report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
      <div className="v5-report-summary" role="region" tabIndex={0}
       aria-label="岗位卡片，支持左右方向键和左右滑动"
@@ -416,11 +529,11 @@ export function V5TestPage({user}:{user:User|null}){
       onTouchEnd={onCardTouchEnd} onKeyDown={keyboardNavigate}>
       <div className="v5-report-top">
        <span className="v5-report-index">岗位报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
-       <span className="v5-report-state"><CheckCircle2 size={14}/> 已加密保存</span>
+       <span className="v5-report-state"><CheckCircle2 size={14}/> {task?.status==='ARCHIVED'||archives.some(a=>a.task_id===taskId)?'已长期归档':'已临时保存'}</span>
       </div>
       <div className="v5-report-body">
        <div className="v5-report-heading">
-        <h2>{report.title}</h2>
+        <h2 ref={reportHeadingRef} tabIndex={-1} className="v5-report-focus-title">{report.title}</h2>
         <p className="v5-company">{report.company} · {report.location}</p>
        </div>
        <div className="v5-score" style={{'--v5-score':Math.min(100,Math.max(0,report.match_score))+'%'} as CSSProperties} aria-label={'匹配参考分 '+report.match_score+' 分'}>
@@ -438,11 +551,11 @@ export function V5TestPage({user}:{user:User|null}){
       </div>
       <div className="v5-actionbar">
        <button className="v5-primary" type="button" aria-expanded={openPanel==='research'}
-        onClick={()=>setOpenPanel(v=>v==='research'?null:'research')}>
+        onClick={()=>{if(openPanel==='optimize'&&!canLeaveWord())return;setOpenPanel(v=>v==='research'?null:'research');}}>
         <FileText size={15}/>{openPanel==='research'?'收起完整研究':'查看完整研究'}
        </button>
        <button className="v5-secondary" type="button" aria-expanded={openPanel==='optimize'}
-        onClick={()=>setOpenPanel(v=>v==='optimize'?null:'optimize')}>
+        onClick={()=>{if(openPanel==='optimize'&&!canLeaveWord())return;setOpenPanel(v=>v==='optimize'?null:'optimize');}}>
         <Sparkles size={15}/> 优化我的原 Word
        </button>
        {safeJobUrl(report.source_url)?<a href={safeJobUrl(report.source_url)||'#'} target="_blank" rel="noopener noreferrer">
@@ -487,27 +600,30 @@ export function V5TestPage({user}:{user:User|null}){
        <div><h3>针对这个岗位，优化你的原 Word</h3>
         <p>以你本人已保存的 DOCX 为基础，逐项审核建议并导出独立 Word / PDF 版本。参考 JD 不作为企业真实招聘要求。</p>
        </div>
-       <button className="v5-secondary" type="button" onClick={()=>setOpenPanel(null)}>关闭工作区</button>
+       <button className="v5-secondary" type="button" onClick={()=>{if(canLeaveWord())setOpenPanel(null);}}>关闭工作区</button>
       </div>
       {!wordResumes.length?<p className="v5-field-help">尚未找到当前账号保存的 DOCX 简历。请先到 <a href="/candidate/account/resume">我的简历</a> 保存原 Word，以保留原有排版。</p>:
       <div className="v5-word-selector">
        <label className="v5-field" htmlFor="v5-source-word">选择原 Word</label>
-       <select id="v5-source-word" value={selectedWordId} onChange={e=>setSelectedWordId(e.target.value)}>
+       <select id="v5-source-word" value={selectedWordId} onChange={e=>{if(canLeaveWord())setSelectedWordId(e.target.value);}}>
         {wordResumes.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
        </select>
       </div>}
       {targetJob&&targetProfile&&selectedWord?
-       <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
-        job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}/>:null}
+       <Suspense fallback={<p role="status" className="v5-editor-loading">正在安全加载原 Word 优化工作区…</p>}>
+        <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
+         job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}
+         onDraftDirtyChange={setWordDirty}/>
+       </Suspense>:null}
      </section>:null}
     </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
      <FileText size={25}/>
-     <h3>{task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
-     <p>{task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
+     <h3>{rawReports.length>0?'没有符合当前条件的岗位':task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
+     <p>{rawReports.length>0?'已完成的报告仍然保存着，调整搜索内容即可查看。':task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
       '后台会继续研究岗位。找到的候选尚不等于合格报告，第一份经过简历证据校验并保存成功后才会展示。'}</p>
+     {rawReports.length>0?<button type="button" className="v5-secondary" onClick={()=>{setReportFilter('');setSelectedReportId(null);}}>清除筛选</button>:null}
     </section>:null}
    </div>}
-   {error?<p className="v5-error" role="alert">{error}</p>:null}
   </main>
  </Shell>;
 }

@@ -151,3 +151,52 @@
  .v5-field-grid{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.v5-page *{transition:none!important;scroll-behavior:auto!important}}
+
+/* The second pass: quiet, readable and resilient rather than showy. */
+.v5-hero-compact{padding-bottom:13px}
+.v5-hero-compact h1{font-size:clamp(20px,3vw,28px);margin-bottom:0;letter-spacing:-.025em}
+.v5-service-banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid #e5d5b8;background:#fffbf4;border-radius:14px;padding:14px 16px;color:#745631;font-size:13px;line-height:1.65}
+.v5-service-banner .v5-secondary{margin-left:auto;background:#fff;min-height:36px}
+.v5-service-detail{font-size:12px;color:#846742}
+.v5-connection{margin-left:auto;white-space:nowrap;color:#3e645c;font-weight:600;font-size:12px}
+.v5-activity-history{font-size:12px;color:#50677b;margin-top:8px;background:#f9fbfd;border:1px solid #e7edf4;border-radius:12px;padding:12px 15px}
+.v5-activity-history summary{cursor:pointer;font-weight:600}
+.v5-activity-history ol{margin:10px 0 0;padding-left:22px;line-height:2}
+.v5-activity-history time{color:#61758a;font-variant-numeric:tabular-nums}
+.v5-report-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:12px 4px}
+.v5-report-toolbar label{font-size:12px;font-weight:600;color:#41576b;display:flex;flex-direction:column;gap:6px;flex:1 1 160px}
+.v5-report-toolbar :is(input,select){background:#fff;border:1px solid #dce5ed;border-radius:11px;padding:11px 12px;font-size:14px;color:#304b61;max-width:100%;min-height:43px}
+.v5-report-toolbar :is(input,select):disabled{opacity:.6;cursor:not-allowed}
+.v5-filter-count{font-size:12px;font-variant-numeric:tabular-nums;color:#53677a;margin-bottom:13px}
+.v5-new-report{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px solid #dce9de;background:#f6faf6;border-radius:13px;padding:12px 14px;color:#386a52;font-size:13px;line-height:1.6}
+.v5-new-report .v5-secondary{margin-left:auto;min-height:36px}
+.v5-report-focus-title{scroll-margin-top:24px}
+.v5-report-focus-title:focus{outline:2px solid #326b98;outline-offset:5px;border-radius:3px}
+.v5-editor-loading{padding:35px 16px;text-align:center;color:#486b85;font-size:14px}
+.v5-empty .v5-secondary{margin-top:15px}
+.v5-page .v5-edition,.v5-page .v5-note,.v5-page .v5-stage,.v5-page .v5-task-sub,
+.v5-page .v5-company,.v5-page .v5-chip,.v5-page .v5-nav-center,
+.v5-page .v5-report-state,.v5-page .v5-score-inner small{color:#4f6478}
+.v5-page .v5-stage.is-done{color:#356450}
+.v5-page .v5-stage.is-active{color:#234c73}
+.v5-page .v5-field-help,.v5-page .v5-report-heading,.v5-page .v5-report-reason{overflow-wrap:anywhere}
+.v5-page .v5-score-inner small{font-size:11px}
+.v5-page .v5-nav-center{font-size:12px}
+.v5-page .v5-stage{font-size:12px}
+.v5-page .v5-chip,.v5-page .v5-report-state,.v5-page .v5-edition{font-size:12px}
+.v5-page .v5-task-sub,.v5-page .v5-metrics,.v5-page .v5-note{font-size:12px}
+@media(max-width:730px){
+ .v5-hero-compact{padding-bottom:9px}
+ .v5-task-summary{padding:18px 16px}
+ .v5-task-summary .v5-task-top h2{font-size:18px}
+ .v5-page .v5-stage{font-size:11px}
+ .v5-stages{gap:0}
+ .v5-report-toolbar{padding:10px 2px;gap:9px}
+ .v5-report-toolbar label{flex:1 1 135px}
+ .v5-activity,.v5-new-report{font-size:12px}
+ .v5-connection{width:100%;margin-left:13px}
+ .v5-service-banner{padding:12px}
+ .v5-service-banner .v5-secondary{margin-left:0}
+ .v5-report-focus-title{scroll-margin-top:15px}
+ .v5-report-nav{gap:4px}
+}
