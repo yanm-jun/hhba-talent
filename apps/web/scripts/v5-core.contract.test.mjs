@@ -104,15 +104,6 @@ test('public URL probe verifies availability only; it never claims a real employ
  assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/4',{fetcher:fallback}),
   'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
  assert.deepEqual(methods,['HEAD','GET']);
- const methods=[];
- const recover=async(_url,opts)=>{
-  methods.push(opts.method);
-  if(opts.method==='HEAD')throw Error('blocked HEAD');
-  return new Response(null,{status:200});
- };
- assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/4',{fetcher:recover}),
-  'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED');
- assert.deepEqual(methods,['HEAD','GET']);
  assert.equal(await v5ProbeJobSource('https://careers.example.cn/jobs/5',{
   fetcher:async(_url,opts)=>{if(opts.method==='HEAD')throw Error('timeout');return new Response(null,{status:404});}
  }), 'SOURCE_NOT_VERIFIED','one failed HEAD cannot prove a vacancy closed');
