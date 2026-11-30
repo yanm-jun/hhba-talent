@@ -2,9 +2,12 @@ import {Component,useEffect,useMemo,useRef,useState,type ReactNode,type TouchEve
 import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronDown,ChevronRight,FileCheck2,Globe2,LoaderCircle,MapPin,ShieldCheck,Sparkles,UserRound} from 'lucide-react';
 import {isVerifiedMatchReport,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
+import {ResearchGlassOrb} from './ResearchGlassOrb';
+import {CareerProfileView,OpportunityResearchView} from './LiveResearchViews';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import '../styles/report-first-experience.css';
 import '../styles/consumer-match.css';
+import '../styles/research-workspace-v2.css';
 
 /** Contain unexpected report rendering errors without unmounting the
  * parent match dialog, cancelling the paid AI request or discarding polling.
@@ -89,10 +92,9 @@ function EvidenceRows({job}:{job:MatchedJob}){
  </article>)}</div>;
 }
 export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
- const [view,setView]=useState<View>('reports');
+ const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
- const firstDelivered=useRef(false);
  const touchStart=useRef<{x:number;y:number}|null>(null);
  // Prefer independently written research over a newer search-only preview.
  // A late poll must never erase an already completed report.
@@ -126,11 +128,6 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
    return next.length===previous.length&&next.every((x,i)=>x===previous[i])?previous:next;
   });
  },[ready]);
- useEffect(()=>{
-  if(ready.length&&!firstDelivered.current){
-   firstDelivered.current=true;setView('reports');
-  }
- },[ready.length]);
  const order=[...arrival.map(url=>ready.find(j=>j.official_url===url)).filter((j):j is MatchedJob=>!!j),...ready.filter(j=>!arrival.includes(j.official_url))];
  const selectedIndex=Math.max(0,order.findIndex(j=>j.official_url===selectedUrl));
  const current=order[selectedIndex];
@@ -138,7 +135,6 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
  const discovered=Math.max(report?.discovered||0,all.length);
  const profileData=report?.profile||profile;
  const sourceCount=report?.search_source_count||0;
- const officialReady=(Array.isArray(officialJobs)?officialJobs:[]).filter(isVerifiedMatchReport).length;
  // Heartbeat = transport liveness, not proof of fresh job research.
  // A stale connection must not be presented as continuously researching.
  const now=Date.now();
@@ -181,22 +177,19 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     <span>{activityLabel}</span>
    </div>
   </div>
+  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage}/>
   <div className="hhba-rf-tabs" role="tablist" aria-label="职业研究工作区">
-   {([{id:'reports',label:'研究报告',icon:FileCheck2},{id:'explore',label:'机会探索',icon:Globe2},{id:'profile',label:'职业画像',icon:UserRound}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={view===item.id} className={view===item.id?'hhba-rf-tab-active':''} onClick={()=>setView(item.id)}>
+   {([{id:'profile',label:'职业画像',icon:UserRound},{id:'explore',label:'机会探索',icon:Globe2},{id:'reports',label:'研究报告',icon:FileCheck2}] as const).map(item=><button key={item.id} id={'hhba-rf-tab-'+item.id} type="button" role="tab" aria-controls={'hhba-rf-panel-'+item.id} aria-selected={view===item.id} className={view===item.id?'hhba-rf-tab-active':''} onClick={()=>setView(item.id)}>
     <item.icon size={16} aria-hidden="true"/>{item.label}{item.id==='reports'&&ready.length>0&&<span className="hhba-rf-tab-count">{ready.length}</span>}
    </button>)}
   </div>
-  {view==='reports'&&<div className="hhba-rf-body" data-hhba-report-phase={!current?'waiting':'complete'} role="tabpanel" aria-label="研究报告">
+  {view==='reports'&&<div className="hhba-rf-body" data-hhba-report-phase={!current?'waiting':'complete'} role="tabpanel" id="hhba-rf-panel-reports" aria-labelledby="hhba-rf-tab-reports" aria-label="研究报告">
    <div className="hhba-rf-summary" aria-label="当前已完成的研究报告">
     <div><span>已交付完整报告</span><strong>{String(ready.length).padStart(2,'0')} <small>/ {target}</small></strong></div>
     <p>{ready.length>0?'每完成一份就立即交付。其他机会仍可继续研究。':pending?'报告形成后，将自动出现在当前页面。':failed?'当前研究中断，已收到的资料仍可查阅。':'当前没有可交付的完整报告。'}</p>
    </div>
    {!current?<div className={'hhba-rf-first-wait'+(firstMaterial?' hhba-rf-has-material':'')} data-hhba-visual-phase={firstMaterial?'material':'research'}>
     <div className="hhba-rf-hero-intro" aria-live="polite">
-     <div className={'hhba-rf-orb-wrap'+(firstMaterial?' hhba-rf-orb-wrap-small':'')} aria-hidden="true">
-      <div className="hhba-rf-orb-glow"/>
-      <div className="hhba-rf-orb"><span className="hhba-rf-orb-sheen"/></div>
-     </div>
      <span className="hhba-rf-hero-eyebrow">{firstMaterial?'FIRST RESEARCH MILESTONE':'YOUR NEXT POSSIBILITY'}</span>
      <h2>{firstMaterial?'第一份岗位详情，已经整理好了。':failed?'研究遇到中断，成果已保留。':pending?stageHeading[progressStage]:'本轮研究已结束。'}</h2>
      <p>{firstMaterial?'岗位研究已有可阅读的内容。AI 正在继续完成与你的简历匹配分析。':
@@ -283,32 +276,8 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,pen
     </ol>}
    </div>
   </details>}
-  {view==='explore'&&<div className="hhba-rf-body" role="tabpanel" aria-label="机会探索">
-   <div className="hhba-rf-explore-head"><div><span className="hhba-rf-kicker">LIVE OPPORTUNITY RESEARCH</span><h2>正在为你探索更多机会</h2></div>{pending&&<span className="hhba-rf-live"><LoaderCircle className="hhba-rf-spin" size={14}/>研究中</span>}</div>
-   <div className="hhba-rf-facts">
-    <div><span>已发现具体岗位</span><strong>{discovered}</strong></div>
-    <div><span>已交付研究报告</span><strong>{ready.length}</strong></div>
-    <div><span>已核实正式推荐</span><strong>{officialReady}</strong></div>
-   </div>
-   <p className="hhba-rf-explore-note">{progressMessage}{sourceCount>0?' · 已研究 '+sourceCount+' 条公开检索来源':''}。候选数量不等于报告数量。</p>
-   <h3>最新发现的岗位</h3>
-   {all.length?<div className="hhba-rf-leads">{[...all].reverse().slice(0,12).map(job=><div key={job.official_url} className="hhba-rf-lead">
-    <div><strong>{safeText(job.title_zh)||safeText(job.title)||'未命名岗位'}</strong><small>{safeText(job.company)} · {safeText(job.location)}</small></div>
-    {readableReportJob(job)?<span className="hhba-rf-lead-ready"><CheckCircle2 size={14}/>报告完成</span>:<span className="hhba-rf-lead-working">研究中</span>}
-    {readableReportJob(job)&&<button type="button" onClick={()=>{setSelectedUrl(job.official_url);setView('reports')}} aria-label={'查看 '+(job.title_zh||job.title)+' 完整报告'}><ChevronRight size={18}/></button>}
-   </div>)}</div>:<p className="hhba-rf-none">暂未收到具体岗位。AI 正在研究真实招聘机会。</p>}
-  </div>}
-  {view==='profile'&&<div className="hhba-rf-body" role="tabpanel" aria-label="职业画像">
-   <span className="hhba-rf-kicker">PERSONAL CAREER PROFILE</span><h2 className="hhba-rf-subtitle">AI 对你的职业背景的理解</h2>
-   {!profileData?<p className="hhba-rf-none">简历分析正在进行，完成后会展示职业画像。</p>:<>
-    <Section title="职业概况">{safeText(profileData.summary)||'已读取简历信息，正在整理职业背景。'}</Section>
-    <div className="hhba-rf-pair">
-     <Section title="工作经验">{safeText(profileData.experience_evidence)||'尚未取得可独立确认的工作年限。'}</Section>
-     <Section title="教育背景">{safeText(profileData.education_evidence)||safeText(profileData.education)||'简历中未发现明确的教育信息。'}</Section>
-    </div>
-    {Array.isArray(profileData.skills)&&profileData.skills.length>0&&<section className="hhba-rf-section"><h3>核心能力</h3><div className="hhba-rf-skill-list">{profileData.skills.filter(skill=>!!skill&&typeof skill==='object'&&typeof skill.name==='string').map((skill,i)=><span key={i} title={safeText(skill.evidence)}>{safeText(skill.name)}</span>)}</div></section>}
-    {Array.isArray(profileData.target_roles)&&profileData.target_roles.length>0&&<section className="hhba-rf-section"><h3>AI 探索方向</h3><div className="hhba-rf-skill-list">{profileData.target_roles.filter((role):role is string=>typeof role==='string').map((role,i)=><span key={i}>{role}</span>)}</div></section>}
-   </>}
-  </div>}
+  {view==='explore'&&<OpportunityResearchView profile={profileData} report={report} jobs={all} ready={ready} pending={pending} progressMessage={progressMessage} activity={activity} onOpenReport={url=>{setSelectedUrl(url);setView('reports')}}/>}
+  {view==='profile'&&<CareerProfileView profile={profileData} pending={pending}/>}
+
  </div>;
 }
