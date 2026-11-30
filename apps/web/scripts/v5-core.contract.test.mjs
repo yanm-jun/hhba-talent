@@ -96,3 +96,30 @@ test('public URL probe verifies availability only; it never claims a real employ
  assert.equal(await v5ProbeJobSource('https://127.0.0.1/private',{fetcher}),'SOURCE_REJECTED');
  assert.equal(calls.length,1,'private network URL must never be requested');
 });
+
+test('opt-in SSE decoding waits for completed Responses event and rejects incomplete streams',async()=>{
+ const {v5Call,v5ReadResponseStream}=await import('../functions/_lib/v5-provider.js');
+ const output={status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}],
+  usage:{input_tokens:12,output_tokens:4}};
+ const events='event: response.output_text.delta\\ndata: '+JSON.stringify({type:'response.output_text.delta',delta:'{"jobs":[]}'})+
+  '\\n\\nevent: response.completed\\ndata: '+JSON.stringify({type:'response.completed',response:output})+'\\n\\n';
+ const env={HHBA_MATCH_OPENAI_API_KEY:'fake-test-key-sufficiently-long',HHBA_V5_STREAM_ENABLED:'1'};
+ let requestedStreaming=false;
+ const fetcher=async(_url,init)=>{
+  requestedStreaming=JSON.parse(init.body).stream;
+  return new Response(events,{status:200,headers:{'content-type':'text/event-stream'}});
+ };
+ const out=await v5Call(env,{input:'test'},'job-discovery',{fetcher});
+ assert.equal(requestedStreaming,true);
+ assert.deepEqual(out.json,{jobs:[]});
+ assert.equal(out.usage.input_tokens,12);
+ await assert.rejects(()=>v5ReadResponseStream(new Response(
+  'event: response.failed\\ndata: {"type":"response.failed"}\\n\\n',
+  {headers:{'content-type':'text/event-stream'}})),/AI_V5_PROVIDER_INCOMPLETE/);
+});
+test('stream opt-in remains compatible with relays returning a completed JSON response',async()=>{
+ const {v5Call}=await import('../functions/_lib/v5-provider.js');
+ const env={HHBA_MATCH_OPENAI_API_KEY:'fake-test-key-sufficiently-long',HHBA_V5_STREAM_ENABLED:'1'};
+ const fake=async()=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"jobs":[]}'}]}]});
+ assert.deepEqual((await v5Call(env,{input:'x'},'job-discovery',{fetcher:fake})).json,{jobs:[]});
+});
