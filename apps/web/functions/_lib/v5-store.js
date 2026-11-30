@@ -51,6 +51,13 @@ export async function v5FindActive(env,owner){
   "SELECT task_id,state,input_digest,revision,phase FROM hhba_v5_tasks WHERE owner_hash=? AND state='RUNNING' AND expires_at_ms>? ORDER BY created_at_ms DESC LIMIT 1"
  ).bind(owner,Date.now()).first();
 }
+// Owner-scoped history includes stopped and completed tasks while encrypted storage is retained.
+export async function v5FindHistory(env,owner){
+ const rows=await env.HHBA_PNVS_AUTH_DB.prepare(
+  'SELECT task_id,state,phase,created_at_ms,updated_at_ms,expires_at_ms FROM hhba_v5_tasks WHERE owner_hash=? AND expires_at_ms>? ORDER BY created_at_ms DESC LIMIT 12'
+ ).bind(owner,Date.now()).all();
+ return rows.results||[];
+}
 export async function v5Create(env,owner,inputDigest,state){
  const now=Date.now();
  if(!v5Ready(env))throw v5Error('V5_STORAGE_NOT_READY');
@@ -100,6 +107,21 @@ export async function v5RecordFailure(env,claim,errorCode){
   "UPDATE hhba_v5_tasks SET last_error_code=?,failure_streak=failure_streak+1,updated_at_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
  ).bind(errorCode,Date.now(),claim.task_id,claim.lease).run();
 }
+// Save completed parallel results immediately without releasing the exclusive task lease.
+export async function v5Checkpoint(env,claim,state,{now=Date.now()}={}){
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare(
+  'SELECT lease_owner,lease_until_ms,revision,state FROM hhba_v5_tasks WHERE task_id=?'
+ ).bind(claim.task_id).first();
+ if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
+  row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
+ state.updated_at=now;
+ await v5WriteState(env,state);
+ const result=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_v5_tasks SET phase=?,revision=revision+1,lease_until_ms=?,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING' AND lease_until_ms>?"
+ ).bind(state.stage,now+150000,now,now,claim.task_id,claim.lease,claim.revision,now).run();
+ if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+ claim.revision++;
+}
 export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  const row=await env.HHBA_PNVS_AUTH_DB.prepare(
   'SELECT lease_owner,lease_until_ms,revision,state FROM hhba_v5_tasks WHERE task_id=?'
@@ -136,6 +158,21 @@ export async function v5Cancel(env,id,owner){
  const result=await env.HHBA_PNVS_AUTH_DB.prepare(
   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND owner_hash=? AND state='RUNNING'"
  ).bind(Date.now(),id,owner).run();
- if(result.meta?.changes===1)await env.HHBA_PRIVATE_RESUMES.delete(path(id)).catch(()=>{});
+ // Stopping prevents further paid work but keeps completed encrypted reports.
  return result.meta?.changes===1;
+}
+// Permanent deletion is a separate explicit user action.
+export async function v5Delete(env,id,owner){
+ if(!validId(id))throw v5Error('V5_BAD_ID',400);
+ const row=await v5TaskRow(env,id,owner);
+ if(row.state!=='CANCELLED'){
+  await env.HHBA_PNVS_AUTH_DB.prepare(
+   "UPDATE hhba_v5_tasks SET state='CANCELLED',phase='CANCELLED',lease_owner=NULL,lease_until_ms=0,updated_at_ms=? WHERE task_id=? AND owner_hash=?"
+  ).bind(Date.now(),id,owner).run();
+ }
+ await env.HHBA_PRIVATE_RESUMES.delete(path(id));
+ await env.HHBA_PNVS_AUTH_DB.prepare(
+  "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
+ ).bind(id,owner).run();
+ return true;
 }
