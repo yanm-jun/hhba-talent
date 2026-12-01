@@ -35,7 +35,10 @@ export function uniquePostingEntries(rows=[]){
   const job=Array.isArray(row)?row[1]:row;
   const url=Array.isArray(row)?row[0]:job?.url||job?.official_url||job?.source_url;
   const id=v4PostingIdentity(url);
-  if(!id||ids.has(id))continue;
+  // Unknown/legacy URL forms remain available for the existing evidence gate.
+  // This deduper must never silently discard a possibly distinct requisition.
+  if(!id){unique.push(row);continue;}
+  if(ids.has(id))continue;
   ids.add(id);
   unique.push(row);
  }
