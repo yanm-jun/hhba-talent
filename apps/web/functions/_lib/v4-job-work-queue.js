@@ -4,7 +4,7 @@
 // digests and lease state. It cannot award a score or fabricate a report.
 import {sha256Hex} from './real-auth.js';
 import {candidateRevision,pendingVerification} from './v4-research-pipeline.js';
-import {eligibleCuratedScore,qualifiedReport,v4TaskTargets,v4ReportFirstTask,concreteCandidate,completedReferenceReport} from './v4-curated-reports.js';
+import {eligibleCuratedScore,qualifiedReport,v4TaskTargets,v4ReportFirstTask,v4ReportDeliveryLimit,v4ReferenceReportSelection,concreteCandidate,completedReferenceReport} from './v4-curated-reports.js';
 
 const taskId=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const generationOk=v=>Number.isSafeInteger(v)&&v>=0;
@@ -22,7 +22,7 @@ const valid=(key,generation)=>taskId(key)&&generationOk(generation);
 export const v4JobWorkQueueEnabled=env=>env?.HHBA_V4_JOB_QUEUE_ENABLED==='1'&&typeof env?.HHBA_PNVS_AUTH_DB?.prepare==='function';
 
 export async function desiredV4JobWork(taskKey,generation,checkpoint,{candidateRows=checkpoint?.rows}={}){
- const {finalTarget}=v4TaskTargets(checkpoint);
+ const deliveryLimit=v4ReportDeliveryLimit(checkpoint);
  if(!valid(taskKey,generation)||!checkpoint||!Array.isArray(checkpoint.rows))return [];
  const results=[],dedupe=new Set(),completed=new Set(checkpoint.processedEarlier||[]),
   revisions=new Map(checkpoint.processedEvidence||[]),rechecks=new Set(checkpoint.explicitRechecks||[]),
@@ -31,7 +31,8 @@ export async function desiredV4JobWork(taskKey,generation,checkpoint,{candidateR
  const pending=new Set(pendingVerification(checkpoint).map(([url])=>url));
  // A long report is expensive: queue only the AI-confirmed task-scoped global top N,
  // never every scored candidate or a provisional order during discovery.
- const reportSelection=new Set(checkpoint.phase==='reporting'&&checkpoint.globalRankState?.done===true&&Array.isArray(checkpoint.globalOrder)?checkpoint.globalOrder.slice(0,finalTarget):[]);
+ const eligibleBonusUrls=v4ReferenceReportSelection(checkpoint);
+ const reportSelection=new Set(checkpoint.phase==='reporting'&&checkpoint.globalRankState?.done===true&&Array.isArray(checkpoint.globalOrder)?checkpoint.globalOrder.slice(0,deliveryLimit):[]);
  const digest=async(url,lane,revision,{formal=false}={})=>{
   const job_key=formal?await formalReportJobKey(taskKey,url):await sha256Hex('HHBA_V4_JOB_WORK:'+taskKey+':'+url);
   const rev=await sha256Hex('HHBA_V4_JOB_REV:'+revision);
@@ -44,13 +45,16 @@ export async function desiredV4JobWork(taskKey,generation,checkpoint,{candidateR
   const task=await digest(url,'verification',version);
   if(task){task.state=!pending.has(url)&&completed.has(url)&&revisions.get(url)===version&&!rechecks.has(url)?'COMPLETED':'PENDING';results.push(task);}
   const scored=byUrl.get(url);
-  const formal=scored&&reportSelection.has(scored.official_url)&&(eligibleCuratedScore(scored)||qualifiedReport(scored));
+  const formal=scored&&reportSelection.has(scored.official_url)&&
+   (!eligibleBonusUrls||eligibleBonusUrls.has(url))&&
+   (eligibleCuratedScore(scored)||qualifiedReport(scored));
   if(formal){
    const reportVersion=reportWorkRevision(job,scored);
    const report=await digest(url,'reporting',reportVersion,{formal:v4ReportFirstTask(checkpoint)});
    if(report){report.state=qualifiedReport(scored)?'COMPLETED':'PENDING';results.push(report);}
   }
-  if(v4ReportFirstTask(checkpoint)&&concreteCandidate(job)&&scored?.curated_suitable!==false&&!qualifiedReport(scored)){
+  if(v4ReportFirstTask(checkpoint)&&(!eligibleBonusUrls||eligibleBonusUrls.has(url))&&
+   concreteCandidate(job)&&scored?.curated_suitable!==false&&!qualifiedReport(scored)){
    // A first reference report requires only a discovered concrete job. It
    // never waits for global ranking, nor claims the vacancy has been verified.
    const report=await digest(url,'reporting',referenceWorkRevision(job));
@@ -70,7 +74,7 @@ lease_until_ms=CASE WHEN revision!=excluded.revision OR excluded.state='COMPLETE
 attempts=CASE WHEN revision!=excluded.revision THEN 0 ELSE attempts END,
 updated_at_ms=excluded.updated_at_ms`;
 export async function reconcileV4JobWork(db,taskKey,generation,checkpoint,{now=Date.now(),maxChanges=40}={}){
- const {finalTarget}=v4TaskTargets(checkpoint);
+ const deliveryLimit=v4ReportDeliveryLimit(checkpoint);
  if(!db?.prepare||!valid(taskKey,generation))return {available:false};
  const changes=Math.max(1,Math.min(100,Number.isSafeInteger(maxChanges)?maxChanges:40));
  const allRows=Array.isArray(checkpoint?.rows)?checkpoint.rows:[];
@@ -85,7 +89,7 @@ export async function reconcileV4JobWork(db,taskKey,generation,checkpoint,{now=D
   const validRows=allRows.filter(([url,job])=>typeof url==='string'&&job&&!job.excluded_closed&&!job.excluded_board&&job.availability_status!=='CLOSED_LISTED');
   const candidateCount=validRows.length,verificationCount=(found.results||[]).filter(r=>r.lane==='verification').length;
   const selectedScores=new Map([...(checkpoint.priorState?.matches||[]),...(checkpoint.matches||[])].map(job=>[job.research_candidate_url||job.official_url,job]));
-  const rank=checkpoint.phase==='reporting'&&checkpoint.globalRankState?.done===true&&Array.isArray(checkpoint.globalOrder)?new Set(checkpoint.globalOrder.slice(0,finalTarget)):new Set();
+  const rank=checkpoint.phase==='reporting'&&checkpoint.globalRankState?.done===true&&Array.isArray(checkpoint.globalOrder)?new Set(checkpoint.globalOrder.slice(0,deliveryLimit)):new Set();
   const reportRows=rank.size?validRows.filter(([url])=>{
    const score=selectedScores.get(url);return score&&rank.has(score.official_url)&&(eligibleCuratedScore(score)||qualifiedReport(score));
   }):[];
@@ -95,7 +99,15 @@ export async function reconcileV4JobWork(db,taskKey,generation,checkpoint,{now=D
    const offset=count<rows.length?count:Math.floor(now/30000)%Math.ceil(rows.length/changes)*changes;
    return rows.slice(offset,offset+changes);
   };
-  const rowsToHash=verificationCount<candidateCount?choosePage(validRows,verificationCount):reportingCount<reportRows.length?choosePage(reportRows,reportingCount):choosePage(validRows,verificationCount);
+  // A large discovery pool must not starve the limited independent bonus
+  // report queue behind hundreds of verification rows. Sample the actual
+  // globally chosen reference slots first, then resume ordinary paging.
+  const bonusUrls=v4ReferenceReportSelection(checkpoint);
+  const bonusRows=bonusUrls?validRows.filter(([u])=>bonusUrls.has(u)):[];
+  const rowsToHash=bonusRows.length&&reportingCount<bonusRows.length?
+   bonusRows:verificationCount<candidateCount?choosePage(validRows,verificationCount):
+   reportingCount<reportRows.length?choosePage(reportRows,reportingCount):
+   choosePage(validRows,verificationCount);
   const desired=await desiredV4JobWork(taskKey,generation,checkpoint,{candidateRows:rowsToHash});
   const updates=desired.filter(row=>{const prev=existing.get(row.lane+':'+row.job_key);return !prev||prev.revision!==row.revision||row.state==='COMPLETED'&&prev.state!=='COMPLETED';});
   const selected=updates.slice(0,changes);
