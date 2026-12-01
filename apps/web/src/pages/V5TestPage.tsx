@@ -72,7 +72,7 @@ export function V5TestPage({user}:{user:User|null}){
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
   [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
   [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
-  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
+  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number;company?:string;title?:string;position?:string}>>([]),
   [v5View,setV5View]=useState<'portrait'|'explore'|'reports'>('explore'),
   [sortMode,setSortMode]=useState<'quality'|'score'|'name'>('quality'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
@@ -635,7 +635,7 @@ export function V5TestPage({user}:{user:User|null}){
       <summary>已保存的真实研究动态（{journal.length} 条，重新打开仍可查看）</summary>
       <ol>{journal.slice().reverse().map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
        <time>{new Date(event.at).toLocaleString('zh-CN')}</time> · {v5EventText(event)}
-       {'company' in event&&event.company?<small> · {event.company} · {'title' in event?event.title:''}</small>:null}
+       {event.company?<small> · {event.company} · {event.title||''}</small>:null}
       </li>)}</ol>
      </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
