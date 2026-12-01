@@ -77,21 +77,40 @@ function ReadableReport({report,onOptimize,canOptimize,resumeFormat}:{report:Sav
   <small>保存时间：{report.created_at.slice(0,16).replace('T',' ')} · 保存在当前账户，与浏览器是否开启无关。</small>
  </div>;
 }
-export function SavedMatchReportCard({summary,onOptimize,canOptimize,resumeFormat}:{summary:SavedV4ReportSummary;
- onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean;resumeFormat?:'pdf'|'docx'}){
- const [open,setOpen]=useState(false),[detail,setDetail]=useState<SavedV4ReportDetail|null>(null),
+export function SavedMatchReportCard({summary,onOptimize,canOptimize,resumeFormat,selected,onSelected}:{
+ summary:SavedV4ReportSummary;onOptimize?:(report:SavedV4ReportDetail)=>void;
+ canOptimize?:boolean;resumeFormat?:'pdf'|'docx';
+ selected?:boolean;onSelected?:(open:boolean)=>void;
+}){
+ const [localOpen,setLocalOpen]=useState(false),[detail,setDetail]=useState<SavedV4ReportDetail|null>(null),
   [error,setError]=useState(''),[busy,setBusy]=useState(false);
- const toggle=async()=>{
-  if(open){setOpen(false);return;}
-  setOpen(true);
-  void rememberSavedV4ReportView(summary.id).catch(()=>{});
-  if(detail||busy)return;
+ const open=selected===undefined?localOpen:selected;
+ const load=async()=>{
+  if(busy||detail)return;
   setBusy(true);setError('');
   try{setDetail(await getSavedV4Report(summary.id));}
   catch(e){setError(e instanceof Error?e.message:'完整报告读取失败');}
   finally{setBusy(false);}
  };
- useEffect(()=>{if(summary.last_viewed===true&&!open&&!detail&&!busy)void toggle();},[summary.last_viewed]);
+ const toggle=async()=>{
+  if(open){
+   if(onSelected)onSelected(false);else setLocalOpen(false);
+   return;
+  }
+  if(onSelected)onSelected(true);else setLocalOpen(true);
+  // The last-viewed pointer is updated only after an explicit user action.
+  // Automatic history restoration must never overwrite the saved selection.
+  void rememberSavedV4ReportView(summary.id).catch(()=>{});
+  if(selected===undefined)await load();
+ };
+ useEffect(()=>{
+  if(selected!==undefined||summary.last_viewed!==true)return;
+  setLocalOpen(true);
+ },[selected,summary.id,summary.last_viewed]);
+ useEffect(()=>{
+  if(!open||detail||error||busy)return;
+  void load();
+ },[open,summary.id]);
  return <div className="hhba-saved-report-card">
   <button type="button" className="hhba-saved-report-toggle" onClick={()=>void toggle()}
    aria-expanded={open} aria-label={'查看 '+summary.company+' '+summary.title+' 岗位匹配报告'}>
@@ -100,7 +119,7 @@ export function SavedMatchReportCard({summary,onOptimize,canOptimize,resumeForma
    <b>{summary.match_score}/100</b><ChevronDown size={16} className={open?'is-open':''}/>
   </button>
   {open&&<div>{busy?<p className="hhba-saved-report-loading">正在读取已保存的完整报告…</p>:
-    error?<p role="alert">{error} <button type="button" onClick={()=>{setOpen(false);setDetail(null);}}>重试</button></p>:
+    error?<p role="alert">{error} <button type="button" onClick={()=>void load()}>重新读取</button></p>:
     detail?<ReadableReport report={detail} onOptimize={onOptimize} canOptimize={canOptimize} resumeFormat={resumeFormat}/>:null}</div>}
  </div>;
 }
@@ -111,6 +130,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
  const [editing,setEditing]=useState<SavedV4ReportDetail|null>(null);
  const [pdfPending,setPdfPending]=useState<SavedV4ReportDetail|null>(null);
  const [pdfSourceText,setPdfSourceText]=useState('');
+ const [selectedByRun,setSelectedByRun]=useState<Record<string,string>>({});
  function optimizeArchived(report:SavedV4ReportDetail){
   if(/\.docx$/i.test(resume.name)){setEditing(report);return;}
   if(!/\.pdf$/i.test(resume.name))return;
@@ -130,6 +150,8 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
     <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {savedRunLabel(items.length)}</strong>
      <small>{items[0].role_hint||'AI 智能匹配'} · 首次保存 {items[0].created_at.slice(0,10)}</small></div>
     {items.map(report=><SavedMatchReportCard key={report.id} summary={report}
+     selected={(selectedByRun[runId]??items.find(x=>x.last_viewed)?.id??'')===report.id}
+     onSelected={opened=>setSelectedByRun(prev=>({...prev,[runId]:opened?report.id:''}))}
      canOptimize={/\.(?:pdf|docx)$/i.test(resume.name)} resumeFormat={/\.pdf$/i.test(resume.name)?'pdf':'docx'} onOptimize={report=>void optimizeArchived(report)}/>)}
    </div>)}
    {histories.length>0&&<div className="hhba-private-match-history">
@@ -159,6 +181,7 @@ export function UnlinkedSavedMatchReports({reports,resumes,onLinked}:{
  for(const r of reports){const group=runs.get(r.run_id)||[];group.push(r);runs.set(r.run_id,group);}
  for(const [runId,items] of runs)runs.set(runId,sortSavedReports(items));
  const [selection,setSelection]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [selectedByRun,setSelectedByRun]=useState<Record<string,string>>({});
  if(!runs.size)return null;
  const attach=async(runId:string)=>{
   const resumeId=selection[runId];
@@ -181,7 +204,9 @@ export function UnlinkedSavedMatchReports({reports,resumes,onLinked}:{
     </select>
     <button type="button" disabled={!selection[runId]||busy} onClick={()=>void attach(runId)}><Link2 size={14}/> 关联到简历</button>
    </div>:null}
-   {items.map(x=><SavedMatchReportCard key={x.id} summary={x}/>)}
+   {items.map(x=><SavedMatchReportCard key={x.id} summary={x}
+    selected={(selectedByRun[runId]??items.find(item=>item.last_viewed)?.id??'')===x.id}
+    onSelected={opened=>setSelectedByRun(prev=>({...prev,[runId]:opened?x.id:''}))}/>)}
   </div>)}
   {message&&<p role="alert">{message}</p>}
  </section>;

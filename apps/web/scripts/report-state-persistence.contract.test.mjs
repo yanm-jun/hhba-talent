@@ -9,7 +9,15 @@ test('saved report folders are score ordered and never label a legacy >21 run as
  assert.match(ui,/Number\(b.match_score\)/);
  assert.match(ui,/n===21\?'21 \/ 20 份 · 超额加赠 1 份'/);
  assert.match(ui,/n>21\?n\+' 份已保存'/);
- assert.match(ui,/summary.last_viewed===true/);
+ assert.match(ui,/items.find\(x=>x.last_viewed\)\?\.id/);
+ assert.match(ui,/selectedByRun\[runId\]/);
+ assert.match(ui,/onSelected=\{opened=>setSelectedByRun/);
+ assert.match(ui,/selected=\{\(selectedByRun\[runId\]/);
+ assert.match(ui,/if\(onSelected\)onSelected\(false\)/);
+ assert.match(ui,/if\(onSelected\)onSelected\(true\)/);
+ assert.match(ui,/role="alert"[^\n]+onClick=\{\(\)=>void load\(\)\}/);
+ assert.match(ui,/summary.last_viewed!==true/);
+ assert.match(ui,/rememberSavedV4ReportView\(summary.id\)/);
 });
 test('21/20 animation requires durable owner-confirmed persisted results',()=>{
  const ui=read('../src/components/ReportFirstMatchExperience.tsx');
