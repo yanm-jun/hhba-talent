@@ -7,6 +7,7 @@ import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5
 import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 import {v5ArchiveCreate} from './v5-archive.js';
+import {v5CollectVerifiedJobJd} from './v5-verified-public-jd.js';
 import {v5ResumeSegments,v5MergeProfileSegments} from './v5-resume-segments.js';
 // Separate optional consent captured before research; never inferred for old tasks.
 // COMPLETE must retry archival without repeating paid model calls.
@@ -200,6 +201,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    if(jobs.length||searchDue){
     state.stage=jobs.length?'REPORT':'SEARCH';
     let writeTail=Promise.resolve(),saved=0;
+    const sourceJobs=[];
     const enqueueWrite=fn=>{
      const write=writeTail.then(async()=>{
       await fn();
@@ -217,6 +219,8 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        const job=jobs[nextJob++];
        const result=await researchOne(env,state,job,{fetcher,probeSource});
        await enqueueWrite(()=>applyResearchResult(state,result));
+       if(!result.excluded&&result.assessment?.kind==='ACCEPT')
+        sourceJobs.push({source_url:job.source_url});
        // A successful probe updates the public source status. A reference JD or
        // personal score is NEVER passed to the shared asset writer.
        await v5RecordPublicSourceProbe(env,job,result.sourceStatus).catch(()=>false);
@@ -276,6 +280,20 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     }
     const outcomes=await Promise.allSettled(tasks);
     await writeTail.catch(()=>{});
+    // Bounded source-only parallelism protects Cloudflare outbound sockets.
+    // The personal report has already been encrypted and checkpointed.
+    // Every supported accepted URL is attempted; two is a concurrency
+    // bound, NOT a cap on how many official job documents can be saved.
+    if(sourceJobs.length){
+     let index=0;
+     const worker=async()=>{
+      while(index<sourceJobs.length){
+       const publicJob=sourceJobs[index++];
+       await v5CollectVerifiedJobJd(env,publicJob,{fetcher}).catch(()=>({status:'NOT_VERIFIED'}));
+      }
+     };
+     await Promise.allSettled([worker(),worker()]);
+    }
     const failure=outcomes.find(x=>x.status==='rejected');
     if(failure){
      const error=failure.reason;
