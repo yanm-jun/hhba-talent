@@ -1,6 +1,6 @@
 # HHBA 历史未合并 PR 审查总账（2026-12-01）
 
-> 基准 main `2b35136d167e7501b53a0d0f57740b686d58c0a5`。实际开放 PR 数量：83。以下为**每个 PR 的产品归属初筛**（GitHub 标题、草稿标志及更新时间），不是已完成的 diff 审计。所有开放 PR 均列入台账；不自动合并、不自动关闭。
+> 基准 main `2b35136d167e7501b53a0d0f57740b686d58c0a5`。实际开放 PR 数量：83。以下为**每个 PR 的产品归属初筛**（GitHub 标题、草稿标志及更新时间），不是已完成的 diff 审计。均列入台账；后续基于实际差异逐项处理。已关闭的 PR 保留在本次审计快照中。
 
 ## 当前工程原则
 - 仅保留 C 端 AI 求职导航：企业官网来源、完整简历理解、真实 JD 证据与标记、逐份报告、原 Word 修改、长期档案。
@@ -84,16 +84,16 @@
 | [#83](https://github.com/yanm-jun/hhba-talent/pull/83) | 草稿 | 2026-10-26 | HOLD_APPLICATION_SECURITY | 待逐文件检查 | 浏览器自动网申涉及授权/安全，保持隔离 |
 | [#82](https://github.com/yanm-jun/hhba-talent/pull/82) | 草稿 | 2026-10-30 | REVIEW_UI | 待逐文件检查 | 按已确认的原版+简洁视觉逐文件复核 |
 | [#80](https://github.com/yanm-jun/hhba-talent/pull/80) | 草稿 | 2026-10-25 | REVIEW_OTHER | 待逐文件检查 | 保留等待逐文件差异确认 |
-| [#79](https://github.com/yanm-jun/hhba-talent/pull/79) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#78](https://github.com/yanm-jun/hhba-talent/pull/78) | 草稿 | 2026-10-25 | REVIEW_ADMIN | 待逐文件检查 | 检查管理员权限边界和现行监控 |
-| [#77](https://github.com/yanm-jun/hhba-talent/pull/77) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#76](https://github.com/yanm-jun/hhba-talent/pull/76) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#75](https://github.com/yanm-jun/hhba-talent/pull/75) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#74](https://github.com/yanm-jun/hhba-talent/pull/74) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#73](https://github.com/yanm-jun/hhba-talent/pull/73) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#72](https://github.com/yanm-jun/hhba-talent/pull/72) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#71](https://github.com/yanm-jun/hhba-talent/pull/71) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
-| [#70](https://github.com/yanm-jun/hhba-talent/pull/70) | 草稿 | 2026-10-25 | RETIRE_C_SIDE | 待逐文件检查 | 已取消企业端；核对共享源码后关闭，不合并 |
+| [#79](https://github.com/yanm-jun/hhba-talent/pull/79) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 3 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#78](https://github.com/yanm-jun/hhba-talent/pull/78) | 已关闭 | 2026-10-25 | REVIEW_ADMIN | 已核对 9 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#77](https://github.com/yanm-jun/hhba-talent/pull/77) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 17 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#76](https://github.com/yanm-jun/hhba-talent/pull/76) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 17 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#75](https://github.com/yanm-jun/hhba-talent/pull/75) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 16 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#74](https://github.com/yanm-jun/hhba-talent/pull/74) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 18 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#73](https://github.com/yanm-jun/hhba-talent/pull/73) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 16 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#72](https://github.com/yanm-jun/hhba-talent/pull/72) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 15 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#71](https://github.com/yanm-jun/hhba-talent/pull/71) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 16 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
+| [#70](https://github.com/yanm-jun/hhba-talent/pull/70) | 已关闭 | 2026-10-25 | RETIRE_C_SIDE | 已核对 7 文件 | 与当前纯 C 端不兼容；已在 PR 单独说明后关闭，分支/历史保留 |
 | [#68](https://github.com/yanm-jun/hhba-talent/pull/68) | 草稿 | 2026-10-24 | REVIEW_CORE_REUSE | 待逐文件检查 | 需核对 V4/V5 新主线，差异单独迁移 |
 | [#66](https://github.com/yanm-jun/hhba-talent/pull/66) | 草稿 | 2026-10-24 | REUSE_PUBLIC_SOURCES | 待逐文件检查 | 只提取企业官网公开线索，旧搜索方案不合并 |
 | [#65](https://github.com/yanm-jun/hhba-talent/pull/65) | 草稿 | 2026-10-24 | REUSE_PUBLIC_SOURCES | 待逐文件检查 | 只提取企业官网公开线索，旧搜索方案不合并 |
@@ -113,3 +113,41 @@
 - 若发现旧 PR 仍含高价值代码，标记 KEEP_EXTRACT，再创建独立小 PR；不得整单合并。
 - 仅对明确已停用且无需迁移的 PR 留评论并关闭；不会删除分支或修改数据库。
 - 对超过 100 个变更文件的 PR 必须继续翻页，不能基于第一页直接判断。
+
+## 2026-12-01 实际关闭记录：第一批旧企业端
+
+| 关闭 PR | 已核实的文件变化 | 关闭结论 |
+|---|---|---|
+| #70 | 7 个，新增 EmployerGrowthHubPage、首页企业成长入口和测试 | 停用的企业成长前台 |
+| #71 | 16 个，企业证明材料 apps/api/evidence_*、DB 迁移和审核页面 | 停用的企业端审核 |
+| #72 | 15 个，apps/api/feedback_* 与员工反馈收集页面 | 停用的员工反馈产品线 |
+| #73 | 16 个，apps/api/scoring_* 与企业评分工作台 | 停用的企业评分 |
+| #74 | 18 个，apps/api/appeals_* 与申诉页面、旧权限链路 | 停用的企业申诉 |
+| #75 | 16 个，apps/api/improvements_* 与企业改善案例 | 停用的企业成长资料 |
+| #76 | 17 个，apps/api/publication_* 与企业公示页面 | 停用的企业发布审批 |
+| #77 | 17 个，apps/api/aid_* 与企业帮扶商单 | 停用的企业商业流程 |
+| #78 | 9 个，仅旧 ops/legacy-marketplace 管理工作台及测试 | 已替代的企业市场管理后台 |
+| #79 | 3 个，旧审核队列 apps/api/admin_workspace_routes.py 与测试 | 已替代的审核员工作台 |
+
+本批共关闭 10 个旧 PR，全部已在各自 PR Conversation 留下实际业务不兼容说明。**未删除 Git 分支、提交、生产数据或已保存的简历/报告**。它们的历史功能可以被单独提取重新审查，但不能直接恢复旧企业端。
+
+## 已核对的其他重要 PR：只留有价值的源代码线索
+
+| PR | 已检查文件范围 | 分类/处理决策 |
+|---|---|---|
+| #727 | 2 个，CSS 经典工作区视觉 | KEEP_REVIEW，当前样式为基线，不直接合并 |
+| #593 | 12 个，V4 公共来源恢复、后台资产与测试 | KEEP_EXTRACT，结合现行公共 JD 缓存逐块复核 |
+| #592 | 11 个，支付页、支付凭证和 D1 订单 | HOLD_PAYMENT，用户明确暂不做支付 |
+| #507 | 79 个，V4 旧能力和上游限制测试 | KEEP_EXTRACT，不能整体替换现行执行器 |
+| #501 | 14 个，OpenAI V2 provider | KEEP_EXTRACT，核对新 V5 适配器和旧认证约束 |
+| #500 | 29 个，旧 Clean V2 与 OpenAI 引擎 | RETIRE_CANDIDATE，检查仍适用的上游错误回归 |
+| #468 | 9 个，旧 DeepSeek 研究与 Word 测试 | KEEP_EXTRACT_ONLY，研究引擎过时但 Word 测试有价值 |
+| #433 | 2 个，Chromium 图标视觉回归 | KEEP_REVIEW，可单独提取自动测试 |
+| #425–423 | 14、12、7 个，Admin/Candidate Agent/Skills 草稿 | KEEP_REVIEW，先核对隐私/执行边界 |
+| #405 | 至少前 100 个，原 Word 排版及离线测试 | KEEP_EXTRACT，因超出 API 单页容量不关闭 |
+| #374 | 7 个，旧金融后台入口和安全测试 | KEEP_REVIEW，保留后台权限风险审查 |
+| #357 | 29 个，旧人才检索与 JD 证据原型 | KEEP_EXTRACT，官方来源与证据逻辑可以参考 |
+| #347 | 18 个，旧免费推荐缓存引擎 | RETIRE_CANDIDATE，单独审阅隐私和现金成本逻辑 |
+| #340 | 89 个，旧管理员密码和监控集成 | KEEP_REVIEW，当前 admin 权限必须逐文件比对 |
+
+备注：文件计数属于 GitHub 当次 PR 改动文件列表；#405 超过单页 100 个必须另查。以上属于证据初步筛查，不代表对所有未关闭 PR 已逐行证明无遗漏。
