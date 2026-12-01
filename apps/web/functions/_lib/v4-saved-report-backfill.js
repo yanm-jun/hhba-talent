@@ -2,6 +2,7 @@
 // durable archive was deployed. Consumes *already saved* encrypted job sidecars;
 // never calls any LLM, explores URLs, or reads an unrelated account.
 import {sha256Hex} from './real-auth.js';
+import {v4TaskTargets,v4ReportDeliveryLimit} from './v4-curated-reports.js';
 import {readMatchTask} from './v4-match-checkpoint-storage.js';
 import {archiveAcceptedV4Report,savedV4ReportRunId,acceptedV4Report}
  from './v4-saved-match-reports.js';
@@ -44,7 +45,9 @@ export async function backfillCompletedV4Reports(env,{
    stored.source_url===(stored.job?.research_candidate_url||stored.job?.official_url)&&
    acceptedV4Report(stored.job)){
    const result=await archiveAcceptedV4Report(db,{
-    phone,taskKey,generation,resumeId,roleHint,job:stored.job
+    phone,taskKey,generation,resumeId,roleHint,job:stored.job,
+    deliveryLimit:v4TaskTargets(stored.checkpoint).employerDriven?
+     v4ReportDeliveryLimit(stored.checkpoint):null
    });
    if(result.saved)saved++;
   }
