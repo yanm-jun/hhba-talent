@@ -58,15 +58,21 @@ export function addResearchBatch(state,rawJobs,{previouslyStreamed=0}={}){
  else{state.empty_searches=(state.empty_searches||0)+1;state.stage='SEARCH';}
  return {added,rejected};
 }
-export function acceptsReport(raw,resume,job){
+export function acceptsReport(raw,resume,job,{officialJd=null}={}){
+ // The official record is independently checked in D1/R2 before this function.
+ // Its immutable text, not any model-generated claim, supplies the verified JD.
+ const verified=officialJd?.fresh===true&&officialJd.canonical_url===job?.source_url&&
+  typeof officialJd.full_jd==='string'&&officialJd.full_jd.length>=80&&
+  typeof officialJd.id==='string'&&typeof officialJd.jd_sha256==='string';
  if(raw?.decision==='DECLINE'){
   return {kind:'DECLINE',reason:plain(raw.reason,1000)||'岗位与当前简历证据不适配'};
  }
  if(raw?.decision!=='RECOMMEND')return {kind:'INVALID',reason:'DECISION'};
- const quote=plain(raw.resume_quote,300),jd=plain(raw.reference_jd,12000),jdQuote=plain(raw.jd_quote,400);
+ const quote=plain(raw.resume_quote,300),jd=verified?officialJd.full_jd:plain(raw.reference_jd,12000),jdQuote=plain(raw.jd_quote,400);
  const score=raw.match_score,comparisons=raw.comparisons;
  if(quote.length<5||!resume.includes(quote))return {kind:'INVALID',reason:'RESUME_EVIDENCE'};
- if(jd.length<100||jdQuote.length<8||!jd.includes(jdQuote))return {kind:'INVALID',reason:'REFERENCE_JD_EVIDENCE'};
+ if(jd.length<(verified?80:100)||jdQuote.length<8||!jd.includes(jdQuote))
+  return {kind:'INVALID',reason:verified?'OFFICIAL_JD_EVIDENCE':'REFERENCE_JD_EVIDENCE'};
  if(!Number.isInteger(score)||score<0||score>100)return {kind:'INVALID',reason:'SCORE'};
  if(!Array.isArray(comparisons)||comparisons.length<2)return {kind:'INVALID',reason:'COMPARISONS'};
  const findings=comparisons.map(x=>({
@@ -86,13 +92,16 @@ export function acceptsReport(raw,resume,job){
  const coverage=Math.round(100*evidencePoints/findings.length);
  const calibrated=Math.min(score,Math.min(100,coverage+10));
  return {kind:'ACCEPT',report:{
-  kind:'V5_AI_REFERENCE_REPORT',source_status:job.source_status,source_url:job.source_url,
+  kind:verified?'V5_VERIFIED_OFFICIAL_REPORT':'V5_AI_REFERENCE_REPORT',source_status:job.source_status,source_url:job.source_url,
   model_proposed_score:score,match_score:calibrated,
   evidence_coverage_percent:coverage,
-  score_method:'RESUME_EVIDENCE_CEILING_ON_AI_REFERENCE_JD',
-  company:job.company,title:job.title,location:job.location,
-  reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:jd,
-  reference_disclaimer:'AI 根据岗位方向整理的参考 JD，不是企业核实的实际招聘要求。',
+  score_method:verified?'RESUME_EVIDENCE_CEILING_ON_VERIFIED_JD':'RESUME_EVIDENCE_CEILING_ON_AI_REFERENCE_JD',
+  company:verified?officialJd.company:job.company,
+  title:verified?officialJd.title:job.title,location:verified?officialJd.location||job.location:job.location,
+  reference_jd_kind:verified?'VERIFIED_OFFICIAL_JD':'AI_GENERATED_REFERENCE',reference_jd:jd,
+  ...(verified?{jd_version_id:officialJd.id,jd_sha256:officialJd.jd_sha256,
+   jd_verified_at:officialJd.checked_at}:{}),
+  reference_disclaimer:verified?'岗位职责来自独立核验的官方 JD 存档，核验日期不代表此刻仍在招聘；请以企业官网实时信息为准。':'AI 根据岗位方向整理的参考 JD，不是企业核实的实际招聘要求。',
   jd_quote:jdQuote,resume_quote:quote,reason,
   comparisons:findings,strengths,gaps,advice,created_at:new Date().toISOString()
  }};
