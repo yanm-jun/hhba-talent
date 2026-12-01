@@ -444,11 +444,25 @@ function renderV4SavedReports(){
   '当前无法读取用户私有 D1 归档表（可能未部署或尚缺数据库迁移），不显示推算值。';
  if(!root)return;
  root.replaceChildren();
- if(!valid)return;
  const add=(label,value)=>{
   const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');
   a.textContent=label;b.textContent=value;row.append(a,b);root.append(row);
  };
+ const recovery=growth?.archiveRecovery;
+ if(recovery?.quality==='collected'){
+  add('待补存的加密报告（当前 D1 快照）',
+   fmt.format(recovery.pendingSidecars)+' 份 · '+fmt.format(recovery.impactedRuns)+' 轮任务');
+  add('到期需要重试',fmt.format(recovery.dueNow)+' 份 · 累计已登记重试 '+fmt.format(recovery.retryAttemptsRecorded)+' 次');
+  if(recovery.pendingSidecars>0){
+   add('补存障碍分类','源文件暂不可读 '+fmt.format(recovery.missingSidecars)+
+    ' · 源文件校验失败 '+fmt.format(recovery.invalidSidecars)+
+    ' · D1 写入待恢复 '+fmt.format(recovery.archiveWritePending));
+   add('最长待补存时间',
+    typeof recovery.oldestPendingAgeHours==='number'?
+     fmt.format(recovery.oldestPendingAgeHours)+' 小时':'时间戳不可用');
+  }
+ }else add('报告补存队列','无法读取当前 D1 补存表；不能用 0 份代替未知。');
+ if(!valid)return;
  add('本周期新增归档的不同任务',fmt.format(data.savedRuns));
  add('已保存岗位报告类型','历史官方 JD '+fmt.format(data.officialJdReports)+' · 独立 AI 参考研究 '+fmt.format(data.aiReferenceReports));
  add('单任务累计最多保存',fmt.format(data.largestSavedRun)+' 份');
@@ -475,6 +489,7 @@ function renderV4JobOperations(){
  add('独立任务执行','完成 '+fmt.format(t.done)+' · 继续 '+fmt.format(t.continued)+' · 冷却重试 '+fmt.format(t.retries)+' · 缓存命中 '+fmt.format(t.cached));
  add('确认成果','已验证官网 JD '+fmt.format(t.verifiedJds)+' · 完成评分 '+fmt.format(t.scoredJobs)+' · AI参考报告 '+fmt.format(t.referenceReports||0)+' · 正式完整报告 '+fmt.format(t.completedReports));
  add('状态异常','失效 '+fmt.format(t.stale)+' · 执行失败 '+fmt.format(t.failed)+' · 单次平均 '+(t.averageMs===null?'—':(t.averageMs/1000).toFixed(1)+' 秒'));
+ add('因 D1 归档未确认而冷却重试',fmt.format(t.archiveSaveRetries||0)+' 次独立执行（非独立任务数）');
  for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 重试 '+fmt.format(x.retries)+' · 继续 '+fmt.format(x.continued));
  for(const x of data.errors||[])add((x.lane==='verification'?'JD 核验':'报告生成')+' · '+x.code,fmt.format(x.count)+' 次');
 }
