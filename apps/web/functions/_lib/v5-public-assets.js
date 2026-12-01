@@ -109,8 +109,16 @@ export async function v5CountPublicHintReuse(env,jobs){
  const items=new Set((Array.isArray(jobs)?jobs:[]).filter(j=>j?.evidence_origin==='PUBLIC_SOURCE_HINT').map(j=>jobUrl(j.source_url)).filter(Boolean));
  let touched=0;
  for(const url of items){
-  if(await updateOne(env.HHBA_JOB_JD_DB,
-   'UPDATE hhba_v5_public_source_hints SET reuse_count=reuse_count+1 WHERE url=? AND source_status<>\'CLOSED\'',[url]))touched++;
+  try{
+   const result=await env.HHBA_JOB_JD_DB.prepare(
+    "UPDATE hhba_v5_public_source_hints SET reuse_count=reuse_count+1 "+
+    "WHERE url=? AND source_status<>'CLOSED'"
+   ).bind(url).run();
+   // A successful SQL statement may have changed ZERO rows. Do not claim
+   // that a deleted/missing/CLOSED public asset has been reused.
+   if(result?.success===true&&Number.isSafeInteger(result?.meta?.changes)&&
+      result.meta.changes>0)touched++;
+  }catch{/* Optional telemetry cannot interrupt job discovery. */}
  }
  return touched;
 }
