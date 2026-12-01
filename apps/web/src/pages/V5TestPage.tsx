@@ -386,7 +386,7 @@ export function V5TestPage({user}:{user:User|null}){
  };
  const saveArchive=async()=>{
   if(!taskId||busy||!task?.reports?.length||isActive||
-   !window.confirm('单独授权将本次已完成的岗位匹配报告和其中的简历经历引文加密保存到个人账户，直到你主动删除；不保存原简历全文。确定归档？'))return;
+   !window.confirm('单独授权将本次已完成的岗位报告、职业画像、真实研究动态和简历经历引文加密保存到个人账户，直到你主动删除；不保存原简历全文。确定归档？'))return;
   setBusy(true);setError('');
   try{
    await api('/archive','POST',{task_id:taskId,archive_consent:true});
@@ -539,7 +539,7 @@ export function V5TestPage({user}:{user:User|null}){
       </label>
        <label className="v5-consent">
         <input type="checkbox" checked={archiveConsent} onChange={e=>setArchiveConsent(e.target.checked)}/>
-        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
+        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告、职业画像、真实研究记录及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
        </label>
       <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
