@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {v5CollectVerifiedJobJd} from '../functions/_lib/v5-verified-public-jd.js';
-const URL='https://zhaopin.meituan.com/web/position/detail?jobUnionId=4885239249';
-const privateCandidate={source_url:URL,reference_jd:'AI_REFERENCE_SECRET_MUST_NOT_STORE',
+const SOURCE_URL='https://zhaopin.meituan.com/web/position/detail?jobUnionId=4885239249';
+const privateCandidate={source_url:SOURCE_URL,reference_jd:'AI_REFERENCE_SECRET_MUST_NOT_STORE',
  resume_text:'PRIVATE_CV_SECRET_MUST_NOT_STORE',match_score:95};
 function fixture(){
  const rows=new Map(),objects=new Map(),sqls=[];
@@ -53,7 +53,7 @@ test('independent employer JD is archived in R2+D1 and linked to posting identit
  assert.equal(result.status,'VERIFIED_JD_ARCHIVED');
  assert.match(result.jd_version_id,/^jd_[a-f0-9]{32}$/);
  assert.equal(rows.size,1);
- assert.equal([...rows.values()][0].canonical_url,URL);
+ assert.equal([...rows.values()][0].canonical_url,SOURCE_URL);
  const r2Payload=[...objects.values()].join('\n');
  assert.match(r2Payload,/岗位职责/);
  assert.match(r2Payload,/任职要求/);
