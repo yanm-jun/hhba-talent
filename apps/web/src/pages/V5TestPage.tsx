@@ -39,9 +39,9 @@ const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(seconds<60)return seconds+' 秒';
  return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 };
-const MAX_V5_RESUME_LENGTH=20000;
+const MAX_V5_RESUME_LENGTH=120000;
 const friendlyError=(error:string)=>error==='V5_RESUME_TOO_LONG'?
- '简历超过当前 V5 单次完整分析支持的 20,000 字。为避免遗漏后半段经历，系统不会截断后继续生成报告；请先核对或精简。':
+ '这份简历超过当前安全单次上传上限（120,000 字），系统不会静默丢弃后半段经历。请先整理文件后重试。':
  /^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
