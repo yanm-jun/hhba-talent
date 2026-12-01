@@ -67,6 +67,7 @@ on:
       - 'apps/web/scripts/v4-saved-report-backfill.test.mjs'
       - 'apps/web/functions/_lib/v4-saved-report-backfill.js'
       - 'apps/web/d1/20261130_v4_saved_report_scan.sql'
+      - 'apps/web/d1/20261201_v4_saved_report_retry_backlog.sql'
       - 'apps/web/functions/_lib/v4-saved-match-reports.js'
       - 'apps/web/functions/api/match-history/**'
       - 'apps/web/src/components/PrivateResumeMatchReports.tsx'
