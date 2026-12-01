@@ -13,7 +13,7 @@ import {validId,newV5State} from '../../_lib/v5-core.js';
 import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
  v5Digest,v5Cancel,v5Delete,v5FindHistory,v5RebindSession} from '../../_lib/v5-store.js';
-import {v5Execute,v5Progress} from '../../_lib/v5-executor.js';
+import {v5Execute,v5Progress,v5ArchiveOnCompletion} from '../../_lib/v5-executor.js';
 import {v5EventStream} from '../../_lib/v5-events.js';
 import {v5ArchiveCreate,v5ArchiveGet,v5ArchiveList,v5ArchiveDelete} from '../../_lib/v5-archive.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
@@ -138,6 +138,7 @@ export async function onRequest(context){
     return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing)});
    }
    const state=newV5State(crypto.randomUUID(),resume,role,city);
+   state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
    state.session_hash=session.token_hash;state.session_phone=session.phone;
    await v5Create(env,owner,digest,state);
    const row=await v5TaskRow(env,state.id,owner);
@@ -146,7 +147,13 @@ export async function onRequest(context){
     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
   }
   if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
-  if(route==='/cancel')return reply({ok:true,cancelled:await v5Cancel(env,body.task_id,owner),reports_preserved:true});
+  if(route==='/cancel'){
+    const cancelled=await v5Cancel(env,body.task_id,owner);
+    const saved=await v5ArchiveOnCompletion(env,body.task_id,owner);
+    return reply({ok:true,cancelled,reports_preserved:true,
+     auto_archive_enabled:saved.enabled,auto_archive_saved:saved.archived,
+     ...(saved.retry?{warning:'V5_ARCHIVE_RETRY'}:{})});
+   }
   if(route==='/archive')return reply({ok:true,...await v5ArchiveCreate(env,body.task_id,owner,{consent:body.archive_consent===true})});
   if(route==='/archive/delete')return reply({ok:true,deleted:await v5ArchiveDelete(env,body.task_id,owner)});
   if(route==='/delete'){

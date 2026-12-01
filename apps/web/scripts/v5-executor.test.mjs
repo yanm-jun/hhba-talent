@@ -480,3 +480,32 @@ test('a rich cached library speeds reports without replacing fresh AI job discov
  assert.equal(state.search_rounds,1,'fresh search round is counted separately from cached reuse');
  sqlite.close();
 });
+
+test('pre-authorized V5 archive survives stop; opt-out is the default',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const {v5ArchiveOnCompletion}=await import('../functions/_lib/v5-executor.js');
+ assert.deepEqual(await v5ArchiveOnCompletion(env,id,owner),{enabled:false,archived:false});
+ const state=await v5ReadState(env,id);state.auto_archive_consent=true;
+ const claim=await v5Acquire(env,id,owner);await v5Commit(env,claim,state);
+ const provider=fakeProvider();
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ await v5Execute(env,id,{owner,fetcher:provider.fetcher,probeSource:async()=> 'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'});
+ await v5Cancel(env,id,owner);
+ assert.deepEqual(await v5ArchiveOnCompletion(env,id,owner),{enabled:true,archived:true});
+ const {v5ArchiveList,v5ArchiveGet}=await import('../functions/_lib/v5-archive.js');
+ assert.equal((await v5ArchiveList(env,owner)).length,1);
+ assert.equal((await v5ArchiveGet(env,id,owner)).reports.length,1);
+ const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives WHERE task_id=?').get(id);
+ assert.equal(new TextDecoder().decode(blobs.get(row.snapshot_key)).includes(resume),false);
+ assert.equal((await v5ArchiveOnCompletion(env,id,owner)).archived,true);
+ sqlite.close();
+});
+test('default V5 cancellation cannot silently archive private reports',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ await v5Cancel(env,id,owner);
+ const {v5ArchiveOnCompletion}=await import('../functions/_lib/v5-executor.js');
+ assert.deepEqual(await v5ArchiveOnCompletion(env,id,owner),{enabled:false,archived:false});
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hhba_v5_report_archives').get().n,0);
+ sqlite.close();
+});
