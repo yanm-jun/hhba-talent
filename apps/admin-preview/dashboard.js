@@ -447,7 +447,16 @@ function renderV4SavedReports(){
  add('本周期新增归档的不同任务',fmt.format(data.savedRuns));
  add('已保存岗位报告类型','历史官方 JD '+fmt.format(data.officialJdReports)+' · 独立 AI 参考研究 '+fmt.format(data.aiReferenceReports));
  add('单任务累计最多保存',fmt.format(data.largestSavedRun)+' 份');
- add('统计限制','不含上传后未存储的临时报告；不代表全部 AI 任务完成率或企业当前在招数量。');
+ const span=data.reportDeliverySpan;
+ if(span?.samples>0){
+  const minutes=ms=>typeof ms==='number'&&Number.isFinite(ms)?
+   (ms/60000).toFixed(1)+' 分钟':'—';
+  add('第1份→第21份真实落库耗时（样本数）',
+   '样本 '+fmt.format(span.samples)+' 轮 · 中位数 '+minutes(span.medianMs)+
+   ' · P95 '+minutes(span.p95Ms)+' · 平均 '+minutes(span.meanMs));
+ }else add('第1份→第21份真实落库耗时','暂无完成 21 份且具备有效时间戳的样本');
+
+ add('统计限制','首份至第21份落库耗时不包含简历解析与首份报告前的时间；不代表端到端任务完成率、AI Token 成本或企业当前在招数量。');
 }
 function renderV4JobOperations(){
  const data=growth?.v4IndependentJobs,state=byId('v4-job-ops-state'),root=byId('v4-job-ops-details');
