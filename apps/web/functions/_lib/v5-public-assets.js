@@ -114,6 +114,29 @@ export async function v5CountPublicHintReuse(env,jobs){
  }
  return touched;
 }
+// A CLOSED public-source tombstone takes precedence over a fresh V4 cache.
+// V5 already excludes CLOSED on its own read path; V4 must check it too.
+// A read error is "unknown", not "confirmed open": callers drop only
+// the unvetted V4 shortcuts and leave live AI research unaffected.
+export async function v5ClosedPublicSourceUrls(env,urls){
+ if(!v5PublicAssetsEnabled(env))return {checked:true,closed:new Set()};
+ const candidates=[...new Set((Array.isArray(urls)?urls:[]).filter(x=>
+  typeof x==='string'&&x.startsWith('https://')&&x.length<=4096))];
+ if(!candidates.length)return {checked:true,closed:new Set()};
+ const closed=new Set(),db=env.HHBA_JOB_JD_DB;
+ try{
+  for(let i=0;i<candidates.length;i+=40){
+   const chunk=candidates.slice(i,i+40),markers=chunk.map(()=>'?').join(',');
+   const results=await db.prepare(
+    `SELECT url FROM hhba_v5_public_source_hints WHERE source_status='CLOSED' AND url IN (${markers})`
+   ).bind(...chunk).all();
+   if(!Array.isArray(results?.results))return {checked:false,closed:new Set()};
+   for(const row of results.results)if(typeof row?.url==='string')closed.add(row.url);
+  }
+  return {checked:true,closed};
+ }catch{return {checked:false,closed:new Set()}}
+}
+
 // V4 already contains independently confirmed official JD index records.
 // V5 observations are only suggestions. Both sources must be probed AGAIN
 // before the current user gets a report. Stale entries stay as hints; nothing
