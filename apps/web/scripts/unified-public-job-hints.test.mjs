@@ -81,3 +81,32 @@ test('V4 hint presentation counts only shared V5 public source use, with no appl
  assert.doesNotMatch(JSON.stringify(v5),/resume_text|match_score|phone|user_id/);
  db.close();
 });
+
+test('backfill older verified V4 URLs as unverified V5 hints without overriding CLOSED tombstones',async()=>{
+ const {db,env}=setup();
+ const historical='2025-01-01T00:00:00.000Z',old=lead('historical-public'),closed=lead('closed-public');
+ for(const x of [old,closed]){
+  db.prepare("INSERT INTO hhba_v4_public_job_assets(url,company,title,location,kind,jd_version_id,checked_at) VALUES(?,?,?,?,?,?,?)")
+   .run(x.source_url,x.company,x.title,x.location,'OFFICIAL','jd_'+ 'a'.repeat(32),historical);
+ }
+ const reference=lead('reference-only');
+ db.prepare("INSERT INTO hhba_v4_public_job_assets(url,company,title,location,kind,jd_version_id,checked_at) VALUES(?,?,?,?,?,?,?)")
+  .run(reference.source_url,reference.company,reference.title,reference.location,'REFERENCE',null,historical);
+ await v5RecordPublicSourceProbe(env,closed,'SOURCE_CLOSED',{now:Date.parse(historical)});
+ const migration=readFileSync(new URL('../d1/20261201_v4_official_to_v5_public_hints.sql',import.meta.url),'utf8');
+ db.exec(migration);
+ const first=db.prepare('SELECT url,source_status,first_seen_at,observations FROM hhba_v5_public_source_hints ORDER BY url').all();
+ assert.equal(first.length,2,'only verified official URL sources are imported');
+ assert.equal(first.find(x=>x.url===old.source_url).source_status,'UNVERIFIED');
+ assert.equal(first.find(x=>x.url===old.source_url).first_seen_at,historical,
+  'historical citations cannot be presented as freshly observed in 2026');
+ assert.equal(first.find(x=>x.url===closed.source_url).source_status,'CLOSED',
+  'a closed posting must never be revived by migration');
+ db.exec(migration);
+ assert.deepEqual(db.prepare('SELECT url,source_status,first_seen_at,observations FROM hhba_v5_public_source_hints ORDER BY url').all(),first);
+ const hints=await unifiedPublicJobHints(env,profile,'区域督导',{now:Date.parse('2026-12-01T00:00:00Z')});
+ assert.ok(hints.some(x=>x.url===old.source_url),'long-term V5 reuse is available even after V4 24-hour TTL');
+ assert.equal(hints.some(x=>x.url===closed.source_url),false);
+ assert.equal(hints.some(x=>x.url===reference.source_url),false);
+ db.close();
+});
