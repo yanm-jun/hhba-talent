@@ -80,7 +80,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
   waiting:'正在匹配岗位'
  };
 
- const [,setSelectedJobUrl]=useState<string|null>(optimizedJobUrl);
+ const [selectedJobUrl,setSelectedJobUrl]=useState<string|null>(optimizedJobUrl);
  const showResults=!optimizedJobUrl;
  const matchListScroll=useRef(0);
  const activeJob=(optimizationJob?.official_url===optimizedJobUrl?optimizationJob:null)||
@@ -195,7 +195,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      {!optimizedJobUrl&&<ReportFirstErrorBoundary>
       <ReportFirstMatchExperience profile={result.profile} report={researchReport} jobs={researchJobs} officialJobs={result.matches}
        researchTaskId={result.research_task_id||'match-session'} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
-       onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
+       initialSelectedUrl={selectedJobUrl||undefined} onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?
       <section className="hhba-match-workspace" aria-label="岗位专属简历优化">
