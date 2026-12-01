@@ -126,7 +126,7 @@ export const publicSnapshot=state=>({
  recovery:{recovered_steps:state.recovered_steps||0,recovered_failures:state.recovered_failures||0},
  jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
- reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,V5_TARGET),
+ reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,v5ReportTarget(state)),
  updated_at:state.updated_at,blocked_reason:state.blocked_reason||null
 });
 export const newV5State=(id,resume,role,city)=>({
