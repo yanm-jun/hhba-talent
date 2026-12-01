@@ -119,12 +119,24 @@ export function profilePrompt(state,{resumeText=state.resume,part=1,total=1}={})
   tool_choice:'none'
  };
 }
+// Preserve ALL previously discovered candidates in the durable encrypted
+// state and exact URL-based de-duplicator. Do not repeatedly resend thousands
+// of old rows to the model: last 80 + a count summarize search memory, while
+// search rounds and candidate discovery remain unconstrained.
+export function v5DiscoveryMemory(state){
+ const rows=Array.isArray(state?.candidates)?state.candidates.filter(j=>j.reference_status!=='STREAM_PENDING'):[];
+ const recent=rows.slice(-80);
+ const companies=new Set(rows.map(j=>j.company).filter(Boolean));
+ return {discovered_total:rows.length,distinct_companies:companies.size,
+  recent_jobs:recent.map(j=>({company:j.company,title:j.title,location:j.location,url:j.source_url})),
+  older_jobs_not_in_prompt:Math.max(0,rows.length-recent.length),
+  note:'已发现岗位的完整去重索引保留在加密任务状态，由程序核验 URL；此处仅为节省重复上下文，不得当作搜索终止条件。'};
+}
 export function discoveryPrompt(state){
  return {
   instructions:'你是 HHBA V5 的求职研究员。目标：找到与用户真实经历有关的、仍有公开招聘入口的具体企业岗位，优先企业官网。务必调用联网检索，禁止编造公司、职位、招聘链接，不收录 Boss直聘/智联/猎聘/LinkedIn/Indeed 等第三方平台。可自主决定研究方向和深度，不得把用户简历的私人信息发给搜索引擎。输出一个 JSON 对象 {jobs:[{company,title,location,source_url,source_snippet,evidence_origin}],research_summary,more_research_needed}；只返回有可信来源 URL 的具体职位；无法确认时返回空数组并明确原因。请避开之前发现的候选；地域偏好优先，其次可研究适合的其他城市。招聘来源尚未独立确认，不得声称招聘真实有效或已经核验。',
   input:JSON.stringify({career_profile:state.search_profile||null,desired_roles:state.role,
-    preferred_city:state.city,discovered_jobs:state.candidates.filter(j=>j.reference_status!=='STREAM_PENDING').map(j=>({
-     company:j.company,title:j.title,location:j.location,url:j.source_url})),
+    preferred_city:state.city,discovery_memory:v5DiscoveryMemory(state),
     previous_direction:state.search_context||null,
     research_round:state.search_rounds+1}),
   tools:[{type:'web_search'}],tool_choice:'auto',include:['web_search_call.action.sources']
