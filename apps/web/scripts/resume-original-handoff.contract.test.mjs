@@ -41,7 +41,7 @@ test('PDF archived jobs reopen with extracted text; textless pages require user 
  const dialog=read('../src/components/CandidateMatchNativeDialog.tsx');
  const pdf=read('../src/components/ArchivedPdfSourceReview.tsx');
  const history=read('../src/components/CandidateMatchHistory.tsx');
- assert.match(reports,/fetchPrivateResumeForLocalReview\(resume\)/);
+ assert.match(pdf,/fetchPrivateResumeForLocalReview\(resume\)/);
  assert.match(reports,/<ArchivedPdfSourceReview/);
  assert.match(pdf,/inspectResumeTextLocally\(candidate\)/);
  assert.match(reports,/extracted.needsOcr/);
