@@ -48,7 +48,15 @@ export async function indexPublicJobAsset(env,jd,{reference=false,versionId=null
  if(reference?!publicVacancyIdentity(jd):!jd.full_jd||!/^jd_[a-f0-9]{32}$/.test(versionId||''))return false;
  try{
   const result=await env.HHBA_JOB_JD_DB.prepare("INSERT INTO hhba_v4_public_job_assets(url,company,title,location,kind,jd_version_id,checked_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET company=excluded.company,title=excluded.title,location=excluded.location,kind=excluded.kind,jd_version_id=excluded.jd_version_id,checked_at=excluded.checked_at WHERE excluded.checked_at>=hhba_v4_public_job_assets.checked_at AND (excluded.kind='OFFICIAL' OR hhba_v4_public_job_assets.kind<>'OFFICIAL' OR hhba_v4_public_job_assets.checked_at<?)").bind(canonical,company,title,location,reference?'REFERENCE':'OFFICIAL',reference?null:versionId,new Date(now).toISOString(),new Date(now-TTL).toISOString()).run();
-  return result?.success===true;
+  const indexed=result?.success===true;
+  if(indexed&&!reference&&typeof env.__v4ScheduleVerifiedIdentity==='function'){
+   // Only the public company/role/place/URL and already persisted official
+   // version ID leave this function. Full JD and personal score are omitted.
+   try{env.__v4ScheduleVerifiedIdentity({canonical_url:canonical,company,title,location,
+    source_confirmed:true,independently_read:true,jd_version_id:versionId});}
+   catch{console.warn('HHBA_PUBLIC_POSTING_IDENTITY_SCHEDULE_DEFERRED')}
+  }
+  return indexed;
  }catch{return false;}
 }
 export async function publicAssetHints(env,profile,{now=Date.now(),limit=40}={}){
