@@ -121,7 +121,7 @@ test('the CV vault embeds saved report folder below word versions; archive sync 
  const ui=readFileSync(new URL('../src/components/PrivateResumeMatchReports.tsx',import.meta.url),'utf8');
  const api=readFileSync(new URL('../functions/api/match-history/[[path]].js',import.meta.url),'utf8');
  const worker=readFileSync(new URL('../functions/_lib/v4-job-executor.js',import.meta.url),'utf8');
- assert.match(vault,/<SavedMatchReportFolder resumeId=\{item\.id\}/);
+ assert.match(vault,/<SavedMatchReportFolder resume=\{item\}/);
  assert.match(vault,/<UnlinkedSavedMatchReports/);
  assert.ok(vault.indexOf('<SavedMatchReportFolder')>vault.indexOf('hhba-private-word-versions'));
  assert.match(vault,/syncSavedV4Reports/);
@@ -133,4 +133,30 @@ test('the CV vault embeds saved report folder below word versions; archive sync 
  assert.match(worker,/archiveAcceptedV4Report\(env\.HHBA_PNVS_AUTH_DB/);
  assert.match(worker,/phone:session\.phone/);
  assert.doesNotMatch(api,/body\?.(?:jobs|matches|match_score|resume_text)/);
+});
+
+test('completed account-owned reference dossiers reopen the exact Word editor; no fresh search or invented JD',()=>{
+ const archived=readFileSync(new URL('../src/components/PrivateResumeMatchReports.tsx',import.meta.url),'utf8');
+ const history=readFileSync(new URL('../src/components/CandidateMatchHistory.tsx',import.meta.url),'utf8');
+ const panels=readFileSync(new URL('../src/components/MatchResearchPanels.tsx',import.meta.url),'utf8');
+ const dialog=readFileSync(new URL('../src/components/CandidateMatchNativeDialog.tsx',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../src/styles/private-resumes.css',import.meta.url),'utf8');
+ assert.match(archived,/data-hhba-archived-optimize="true"/);
+ assert.match(archived,/completeArchivedJob\(archivedJob\(job,report.id\)\)/);
+ assert.match(archived,/onClick=\{\(\)=>onOptimize\(report\)\}/);
+ assert.match(archived,/canOptimize=\{\/\\.docx\$\/i\.test\(resume\.name\)\}/);
+ assert.match(archived,/sourceResume=\{resume\}/);
+ assert.match(archived,/initialOptimizationJob=\{archivedJob\(editing.job,editing.id\)\}/);
+ assert.match(archived,/accountScope=\{editing.id.slice\(0,64\)\}/);
+ assert.match(archived,/reference_jd_basis/);
+ assert.match(archived,/curated_suitable!==false/);
+ assert.match(history,/setRequestedOptimizationJobId\(job.id\)/);
+ assert.match(history,/setRequestedOptimizationJobId\(historyJobId\(selected.id,i\)\)/);
+ assert.match(history,/initialOptimizationJob=\{selectedOptimizationJob\}/);
+ assert.match(panels,/onOptimize&&readableMatchReport\(jdJob\)/);
+ assert.doesNotMatch(panels,/onOptimize&&isVerifiedMatchReport\(jdJob\)/);
+ assert.match(dialog,/const \[optimizationJob,setOptimizationJob\]=useState<MatchedJob\|null>\(\(\)=>initialArchivedJob\)/);
+ assert.match(dialog,/completedArchivedReference\(initialOptimizationJob\)/);
+ assert.match(css,/hhba-saved-report-optimize/);
+ assert.doesNotMatch(archived,/submitExtractedResumeText|beginSessionMatchTask/);
 });
