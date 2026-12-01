@@ -46,6 +46,14 @@ async function boundedBytes(request,limit=RESUME_LIMIT_BYTES){
  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  return bytes;
 }
+async function verifyStoredPdf(bucket,key){
+ const start=await bucket.get(key,{range:{offset:0,length:8}});
+ const end=await bucket.get(key,{range:{suffix:1024}});
+ if(!start||!end)return false;
+ const header=new TextDecoder().decode(new Uint8Array(await start.arrayBuffer()));
+ const footer=new TextDecoder().decode(new Uint8Array(await end.arrayBuffer()));
+ return header.startsWith('%PDF-')&&footer.includes('%%EOF');
+}
 export async function onRequest({request,env}){
  const db=env.HHBA_PNVS_AUTH_DB,bucket=env.HHBA_PRIVATE_RESUMES;
  if(!db)return err('ACCOUNT_DATABASE_NOT_CONNECTED',503);
@@ -101,7 +109,28 @@ export async function onRequest({request,env}){
    if(request.headers.get('X-HHBA-Storage-Consent')!==STORAGE_CONSENT_VERSION)
     return err('STORAGE_CONSENT_REQUIRED',400);
    const filename=normalizeResumeName(request.headers.get('X-HHBA-Resume-Name'));
-   const bytes=await boundedBytes(request,resumeLimitForName(filename)),format=validateResumeBytes(bytes,filename);
+   // A large PDF must not be assembled in the 128 MiB Worker heap. R2
+   // verifies its client-computed SHA-256 during the direct stream upload.
+   // Smaller files and DOCX still receive full ZIP/container validation.
+   const fingerprint=request.headers.get('X-HHBA-Resume-SHA256');
+   const streamPdf=/\.pdf$/i.test(filename)&&fingerprint!==null;
+   const declared=request.headers.get('Content-Length');
+   let bytes,format,hash;
+   if(streamPdf){
+    if(!/^[a-f0-9]{64}$/.test(fingerprint||''))return err('INVALID_RESUME_DIGEST',400);
+    if(declared!==null&&(!/^\d+$/.test(declared)||
+     Number(declared)<30||Number(declared)>RESUME_LIMIT_BYTES))
+     return err('INVALID_RESUME_SIZE',413);
+    if(!request.body)return err('INVALID_RESUME_SIZE',413);
+    hash=fingerprint;format={mime:'application/pdf',ext:'pdf',size:0};
+   }else{
+    // The absent-checksum fallback is intentionally capped to 12 MiB,
+    // never a silent 64 MiB in-memory allocation.
+    bytes=await boundedBytes(request,Math.min(resumeLimitForName(filename),12*1024*1024));
+    format=validateResumeBytes(bytes,filename);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('');
+   }
    const inputMime=(request.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
    if(inputMime!==format.mime&&inputMime!=='application/octet-stream')
     return err('FILE_TYPE_MISMATCH',415);
@@ -109,8 +138,6 @@ export async function onRequest({request,env}){
    // idempotent. Return its original private ID, without re-uploading to R2,
    // consuming another slot or blocking the AI match with a misleading 409.
    // The caller still had to grant the normal explicit storage consent above.
-   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-   const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('');
    const existing=await db.prepare(
     'SELECT id,filename,media_type,size_bytes,created_at FROM hhba_candidate_resumes WHERE phone=? AND sha256=?'
    ).bind(phone,hash).first();
@@ -130,7 +157,22 @@ export async function onRequest({request,env}){
    const id=crypto.randomUUID(),owner=await sha256Hex('candidate-resume:'+phone);
    const key='candidates/'+owner.slice(0,24)+'/'+id+'.'+format.ext;
    const createdAt=stamp();
-   await bucket.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
+   if(streamPdf){
+    const stored=await bucket.put(key,request.body,{
+     httpMetadata:{contentType:'application/octet-stream'},sha256:hash
+    });
+    if(!stored||!Number.isSafeInteger(stored.size)||stored.size<30||
+       stored.size>RESUME_LIMIT_BYTES||
+       (declared!==null&&stored.size!==Number(declared))){
+     await bucket.delete(key);
+     return err('INVALID_RESUME_SIZE',413);
+    }
+    format.size=stored.size;
+    if(!await verifyStoredPdf(bucket,key)){
+     await bucket.delete(key);
+     return err('INVALID_PDF_CONTAINER',400);
+    }
+   }else await bucket.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
    let inserted=false;
    try{
     const saved=await db.prepare(
