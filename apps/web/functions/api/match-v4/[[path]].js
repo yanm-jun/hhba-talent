@@ -20,6 +20,7 @@ import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
 import {v4Provider,v4JobProvider,v4Match,isV4RetryableProviderError} from '../../_lib/simple-match-v4.js';
+import {v5SaveDiscoveredPublicHints} from '../../_lib/v5-public-assets.js';
 import {normalizePreferredCities,searchPreferenceContext} from '../../_lib/v4-city-preferences.js';
 import {v4ParallelResearchEnabled} from '../../_lib/v4-parallel-discovery.js';
 import {saveMatchHistory} from '../../_lib/match-history.js';
@@ -84,7 +85,22 @@ function events(env,request,input,waitUntil){
  const replay=budget?phaseModelReplay(input.phaseReplay):null;
  const researchEnv=budget?budget.env(env):{...env};
  // Only a managed existing task can use the opt-in shared asset path.
- if(!input.managed)researchEnv.HHBA_V4_PUBLIC_ASSETS_ENABLED='0';
+ if(!input.managed){
+  researchEnv.HHBA_V4_PUBLIC_ASSETS_ENABLED='0';
+  researchEnv.HHBA_V5_PUBLIC_ASSETS_ENABLED='0';
+ }
+ // Public-only V4 discoveries enter the shared V5 index in a Pages
+ // waitUntil job, never on the critical AI checkpoint/search path. A failed
+ // optional index write cannot cancel the user's independent paid research.
+ if(input.managed&&typeof waitUntil==='function'&&researchEnv.HHBA_V5_PUBLIC_ASSETS_ENABLED==='1'){
+  researchEnv.__v4SchedulePublicHints=jobs=>{
+   if(!Array.isArray(jobs)||!jobs.length)return;
+   try{
+    waitUntil(v5SaveDiscoveredPublicHints(env,jobs)
+     .catch(()=>{console.warn('HHBA_V4_PUBLIC_HINT_ASSET_WRITE_DEFERRED');}));
+   }catch{console.warn('HHBA_V4_PUBLIC_HINT_ASSET_SCHEDULE_DEFERRED');}
+  };
+ }
  const trace=input.taskKey?input.taskKey.slice(0,16):crypto.randomUUID();
  const delivery=createV4DeliveryTelemetry({started,trace,log:(event,data)=>console.info('HHBA_V4_DELIVERY_'+event.toUpperCase(),JSON.stringify(data))});
  const stream=new ReadableStream({
