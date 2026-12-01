@@ -282,14 +282,25 @@ export function v4ReferenceReportSelection(checkpoint){
  const valid=([url,j])=>typeof url==='string'&&concreteCandidate(j)&&
   !j.excluded_closed&&!j.excluded_board&&!['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(j.availability_status);
  const completed=[],pending=[];
+ let encounter=0;
+ const validScore=value=>Number.isInteger(value)&&value>=0&&value<=100?value:null;
  for(const row of checkpoint.rows){
   if(!valid(row))continue;
-  const [url]=row,score=byUrl.get(url);
+  const [url,source]=row,score=byUrl.get(url);
   if(score?.curated_suitable===false||['DECLINED','UNAVAILABLE'].includes(score?.report_status))continue;
-  if(completedReferenceReport(score)||completedReferenceReport(score?.reference_report)||qualifiedReport(score))completed.push(url);
-  else pending.push(url);
+  const complete=completedReferenceReport(score)||completedReferenceReport(score?.reference_report)||qualifiedReport(score);
+  const priority=complete?
+   validScore(score?.match_score)??validScore(score?.reference_report?.match_score):
+   validScore(score?.match_score)??validScore(source?.preliminary_score)??validScore(source?.score);
+  (complete?completed:pending).push({url,priority,index:encounter++});
  }
- return new Set([...completed.slice(0,total),...pending.slice(0,Math.max(0,total-completed.length))]);
+ // Reports with completed evidence reserve their slot; among pending leads,
+ // prefer a grounded preliminary score when one exists. Ties keep discovery
+ // order, which avoids queue churn and keeps the first report streaming.
+ const byPriority=(a,b)=>(b.priority??-1)-(a.priority??-1)||a.index-b.index;
+ completed.sort(byPriority);pending.sort(byPriority);
+ return new Set([...completed.slice(0,total),...pending.slice(0,Math.max(0,total-completed.length))]
+  .map(x=>x.url));
 }
 export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,completedReports}={}){
  if(!checkpoint||!['verification','reporting'].includes(checkpoint.phase)||
