@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type ChangeEvent,type DragEvent} from 'react';
 import {CloudUpload,Download,FileCheck2,FileText,ShieldCheck,Trash2,X,ChevronDown,PencilLine} from 'lucide-react';
 import {
  privateResumeAvailable,listPrivateResumes,uploadPrivateResume,privateResumeFileLimit,
- deletePrivateResume,downloadPrivateResume,PRIVATE_RESUME_LIMIT,
+ deletePrivateResume,downloadPrivateResume,
  type PrivateResume,
 } from '../services/privateResumes';
 import {Link} from '../router';
