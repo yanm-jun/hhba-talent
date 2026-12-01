@@ -5,6 +5,7 @@ import {v5Error,v5ReadState,v5TaskRow} from './v5-store.js';
 import {validId} from './v5-core.js';
 const enc=new TextEncoder(),dec=new TextDecoder();
 const PREFIX='v5-report-archives/';
+const TABLE='hhba_v5_report_archives_v2',LEGACY_TABLE='hhba_v5_report_archives';
 const db=env=>env.HHBA_PNVS_AUTH_DB;
 async function archiveKey(env){
  const raw=env?.HHBA_V5_STORAGE_SECRET;
@@ -14,14 +15,23 @@ async function archiveKey(env){
 }
 async function find(env,id,owner){
  if(!validId(id))throw v5Error('V5_BAD_ID',400);
- return db(env).prepare(
-  'SELECT task_id,snapshot_key,report_count,archived_at_ms FROM hhba_v5_report_archives WHERE task_id=? AND owner_hash=?'
+ const active=await db(env).prepare(
+  'SELECT task_id,snapshot_key,report_count,archived_at_ms FROM '+TABLE+' WHERE task_id=? AND owner_hash=?'
  ).bind(id,owner).first();
+ if(active)return {...active,storage_table:TABLE};
+ const old=await db(env).prepare(
+  'SELECT task_id,snapshot_key,report_count,archived_at_ms FROM '+LEGACY_TABLE+' WHERE task_id=? AND owner_hash=?'
+ ).bind(id,owner).first();
+ return old?{...old,storage_table:LEGACY_TABLE}:null;
 }
 export async function v5ArchiveList(env,owner){
  const q=await db(env).prepare(
-  'SELECT task_id,report_count,archived_at_ms FROM hhba_v5_report_archives WHERE owner_hash=? ORDER BY archived_at_ms DESC LIMIT 100'
- ).bind(owner).all();
+  'SELECT task_id,report_count,archived_at_ms FROM ('+
+  ' SELECT task_id,report_count,archived_at_ms FROM '+TABLE+' WHERE owner_hash=? '+
+  ' UNION ALL SELECT old.task_id,old.report_count,old.archived_at_ms FROM '+LEGACY_TABLE+' old '+
+  ' WHERE old.owner_hash=? AND NOT EXISTS (SELECT 1 FROM '+TABLE+' newer WHERE newer.task_id=old.task_id AND newer.owner_hash=?)'+
+  ') ORDER BY archived_at_ms DESC,task_id DESC LIMIT 100'
+ ).bind(owner,owner,owner).all();
  return q.results||[];
 }
 export async function v5ArchiveGet(env,id,owner){
@@ -58,7 +68,7 @@ export async function v5ArchiveCreate(env,id,owner,{consent=false,now=Date.now()
  await env.HHBA_PRIVATE_RESUMES.put(key,packed,{httpMetadata:{contentType:'application/octet-stream'}});
  try{
   const written=await db(env).prepare(
-   'INSERT OR IGNORE INTO hhba_v5_report_archives(task_id,owner_hash,snapshot_key,report_count,archived_at_ms) VALUES(?,?,?,?,?)'
+   'INSERT OR IGNORE INTO '+TABLE+'(task_id,owner_hash,snapshot_key,report_count,archived_at_ms) VALUES(?,?,?,?,?)'
   ).bind(id,owner,key,state.reports.length,now).run();
   if(written.meta?.changes===1)return {archived:true,already_saved:false,report_count:state.reports.length};
  }catch(e){
@@ -75,7 +85,7 @@ export async function v5ArchiveDelete(env,id,owner){
  if(!row)return false;
  await env.HHBA_PRIVATE_RESUMES.delete(row.snapshot_key);
  const removed=await db(env).prepare(
-  'DELETE FROM hhba_v5_report_archives WHERE task_id=? AND owner_hash=? AND snapshot_key=?'
+  'DELETE FROM '+(row.storage_table===TABLE?TABLE:LEGACY_TABLE)+' WHERE task_id=? AND owner_hash=? AND snapshot_key=?'
  ).bind(id,owner,row.snapshot_key).run();
  if(removed.meta?.changes!==1)throw v5Error('V5_ARCHIVE_DELETE_FAILED');
  return true;

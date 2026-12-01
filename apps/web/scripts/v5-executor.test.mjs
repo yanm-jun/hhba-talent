@@ -8,13 +8,14 @@ import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
+const archiveV2Sql=readFileSync(new URL('../d1/20261201_v5_archive_unlimited_count.sql',import.meta.url),'utf8');
 
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const sessionHash='b'.repeat(64),phone='13100000000';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
- sqlite.exec(sql);sqlite.exec(archiveSql);
+ sqlite.exec(sql);sqlite.exec(archiveSql);sqlite.exec(archiveV2Sql);
  sqlite.exec('CREATE TABLE hhba_auth_sessions(token_hash TEXT PRIMARY KEY,phone TEXT,revoked INTEGER NOT NULL DEFAULT 0,expires_at TEXT)');
  sqlite.prepare('INSERT INTO hhba_auth_sessions VALUES(?,?,?,?)').run(sessionHash,phone,0,new Date(Date.now()+3600000).toISOString());
  const blobs=new Map();
@@ -372,7 +373,7 @@ test('consented V5 report archive survives temporary task deletion and is encryp
  const again=await v5ArchiveCreate(env,id,owner,{consent:true});
  assert.equal(again.already_saved,true);
  assert.equal((await v5ArchiveList(env,owner)).length,1);
- const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives WHERE task_id=?').get(id);
+ const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives_v2 WHERE task_id=?').get(id);
  assert.ok(row.snapshot_key.startsWith('v5-report-archives/'));
  assert.equal(new TextDecoder().decode(blobs.get(row.snapshot_key)).includes(resume),false);
  const other=await v5Owner(env,'13999999999');
@@ -506,6 +507,26 @@ test('default V5 cancellation cannot silently archive private reports',async()=>
  await v5Cancel(env,id,owner);
  const {v5ArchiveOnCompletion}=await import('../functions/_lib/v5-executor.js');
  assert.deepEqual(await v5ArchiveOnCompletion(env,id,owner),{enabled:false,archived:false});
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hhba_v5_report_archives').get().n,0);
+ sqlite.close();
+});
+
+test('all 21 real V5 reports fit in a durable archive; legacy 20-row schema remains readable',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const checkpoint=await v5ReadState(env,id),claim=await v5Acquire(env,id,owner);
+ checkpoint.status='COMPLETE';checkpoint.stage='COMPLETE';
+ checkpoint.reports=Array.from({length:21},(_,i)=>({
+  kind:'V5_AI_REFERENCE_REPORT',source_url:'https://careers.example.cn/job/'+i,
+  reference_jd:'AI reference only',match_score:75,title:'Regional role '+i
+ }));
+ await v5Commit(env,claim,checkpoint);
+ const {v5ArchiveCreate,v5ArchiveGet,v5ArchiveList}=await import('../functions/_lib/v5-archive.js');
+ const saved=await v5ArchiveCreate(env,id,owner,{consent:true});
+ assert.equal(saved.archived,true);assert.equal(saved.report_count,21);
+ const metadata=sqlite.prepare('SELECT report_count FROM hhba_v5_report_archives_v2 WHERE task_id=?').get(id);
+ assert.equal(metadata.report_count,21);
+ assert.equal((await v5ArchiveList(env,owner))[0].report_count,21);
+ assert.equal((await v5ArchiveGet(env,id,owner)).reports.length,21);
  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hhba_v5_report_archives').get().n,0);
  sqlite.close();
 });
