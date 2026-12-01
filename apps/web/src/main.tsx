@@ -185,7 +185,7 @@ const logout=async()=>{
 };if(!ready)return <AppLoadingState/>;
  return <MatchWorkspaceHost key={String(user?.id||'guest')+':'+sessionEpoch} route={route}
   keepAlive={sessionMatchRecoveryAvailable&&!!user?.account_types?.includes('candidate')&&!!getRealAuthToken()}
-  workspace={<CandidateMatchPage user={user} embedded={route!=='/candidate/match'} hosted hostRoute={route}/>}
+  workspace={<CandidateMatchPage user={user} embedded={route!=='/candidate/match-legacy'} hosted hostRoute={route}/>}
   fallback={<p role="status">正在加载智能匹配…</p>}>
   <Suspense fallback={<AppLoadingState/>}><AppRoutes route={route} user={user} setUser={setUser} logout={logout}/></Suspense>
  </MatchWorkspaceHost>;
