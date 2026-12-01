@@ -8,6 +8,7 @@ import {
 } from '../functions/_lib/v4-curated-reports.js';
 import {v4Match} from '../functions/_lib/simple-match-v4.js';
 import {candidateRevision} from '../functions/_lib/v4-research-pipeline.js';
+import {v4PostingIdentity,v4EmployerIdentity,uniquePostingEntries} from '../functions/_lib/v4-posting-identity.js';
 
 const provider={key:'TEST_ONLY_SYNTHETIC',baseUrl:'https://provider.invalid/v1',model:'test'};
 const cv='本人负责汽车经销商渠道运营、门店销售管理、区域销售督导和团队培训。';
@@ -160,4 +161,34 @@ test('standard goal remains 20 while the earned result cap is 21; historical rep
  assert.match(src,/sourceStopReached\(\)/);
  assert.match(src,/final.length<deliveryLimit/);
  assert.match(src,/bonus_report_limit:deliveryLimit/);
+});
+
+test('real URL and requisition identity removes link aliases but preserves separate same-title JDs',()=>{
+ const sourceA={...job('req-a','企业甲','区域督导'),requirements:'市场渠道管理'},
+  aliasA={...sourceA,url:sourceA.url+'/?utm_source=search&utm_medium=ad#results'},
+  sourceB={...job('req-b','企业甲','区域督导'),requirements:'营销数据分析'},
+  sourceC={...job('req-c','企业乙','区域督导'),requirements:'线下督导'};
+ assert.equal(v4PostingIdentity(sourceA.url),v4PostingIdentity(aliasA.url));
+ assert.notEqual(v4PostingIdentity(sourceA.url),v4PostingIdentity(sourceB.url));
+ assert.equal(v4PostingIdentity('https://jobs.example.cn/find?reqId=11&gclid=abc'),
+  'https://jobs.example.cn/find?reqId=11');
+ assert.notEqual(v4PostingIdentity('https://jobs.example.cn/find?reqId=11'),
+  v4PostingIdentity('https://jobs.example.cn/find?reqId=12'));
+ assert.equal(v4PostingIdentity('https://jobs.example.cn/find?token=private'),null);
+ assert.equal(v4EmployerIdentity(sourceA),v4EmployerIdentity(sourceB));
+ assert.notEqual(v4EmployerIdentity(sourceA),v4EmployerIdentity(sourceC));
+ const raw=[[sourceA.url,sourceA],[aliasA.url,aliasA],[sourceB.url,sourceB],[sourceC.url,sourceC]];
+ const unique=uniquePostingEntries(raw);
+ assert.equal(unique.length,3,'same vacancy aliases must count once');
+ assert.deepEqual(v4EmployerCoverage(raw),{candidates:3,companies:2,largestCompanyJobs:2});
+ const balanced=v4BalancedEmployerCandidates(raw);
+ assert.equal(balanced.length,3);
+ assert.notEqual(candidateRevision(sourceA),candidateRevision(sourceB),'two genuine req IDs keep separate JDs');
+});
+test('discovery events cannot increase progress by rediscovering tracker aliases',async()=>{
+ const {createV4DiscoveryIdentityIndex}=await import('../functions/_lib/v4-discovery-candidate-events.js');
+ const idx=createV4DiscoveryIdentityIndex(['https://jobs.example.cn/jobs/001?utm_source=campaign']);
+ assert.equal(idx.claim('https://jobs.example.cn/jobs/001/'),false);
+ assert.equal(idx.claim('https://jobs.example.cn/jobs/002'),true);
+ assert.equal(idx.claim('https://jobs.example.cn/jobs/002?utm_medium=feed'),false);
 });
