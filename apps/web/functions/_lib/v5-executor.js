@@ -1,7 +1,6 @@
 // HHBA V5 deterministic single-step backend. A durable Workflow invokes this
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
 import {v5ReportTarget,eligibleJob,addResearchBatch,addStreamedJob,normalizeJob,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
-import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
@@ -154,9 +153,13 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
     'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
    ).bind(state.session_hash).first();
-   if(!sessionValid(row,now)||row.phone!==state.session_phone){
+   // Recovery was explicitly authorized at task creation and lasts at most
+   // 23 hours. Natural access-token expiry is not a logout: keep the already
+   // consented task running without granting anyone access to its private data.
+   // Explicit logout/revocation or an invalid account binding still cancels.
+   if(!row||Number(row.revoked)!==0||row.phone!==state.session_phone){
     await v5Cancel(env,id,task.owner_hash);
-    return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+    return {status:'CANCELLED',reason:'SESSION_REVOKED_OR_INVALID'};
    }
   }
   if(state.next_step_after&&state.next_step_after>now&&!state.candidates.some(eligibleJob))return {
