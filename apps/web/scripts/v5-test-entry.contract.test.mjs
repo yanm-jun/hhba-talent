@@ -48,7 +48,10 @@ test('V5 service degradation does not gate saved reports behind provider readine
  assert.match(page,/!testsReady\?<section className="v5-service-banner"/);
  assert.doesNotMatch(page,/!testsReady\?<section className="v5-panel v5-upload-panel"/);
  assert.match(page,/Promise\.allSettled\(/);
- assert.match(page,/setArchives\(archiveResult.value.archives/);
+ assert.match(page,/setArchives\(archiveResult.value\|\|\[\]\)/);
+  assert.match(page,/listAllV5Archives\(\)/);
+  const loader=readFileSync(new URL('../src/services/v5Archives.ts',import.meta.url),'utf8');
+  assert.match(loader,/next_cursor/);
  assert.match(page,/disabled=\{busy\|\|!testsReady\|\|!consent/);
 });
 test('V5 protects Word drafts and async task switching and keeps editor lazy',()=>{
