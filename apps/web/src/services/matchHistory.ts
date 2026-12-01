@@ -105,6 +105,19 @@ export async function linkSavedV4Reports(runId:string,resumeId:string):Promise<v
  const result=await request('/saved-reports/link','POST',{run_id:runId,resume_id:resumeId});
  if(result.linked!==true)throw Error('未能关联原始简历。');
 }
+export async function readCurrentSavedV4ReportStatus():Promise<{
+ task_id:string|null;generation?:number;saved_count:number;confirmed:boolean;
+}>{
+ const result=await request('/saved-reports/status');
+ if(!Number.isSafeInteger(result.saved_count)||Number(result.saved_count)<0)
+  throw Error('报告持久化状态暂时无法确认。');
+ return {
+  task_id:typeof result.task_id==='string'?result.task_id:null,
+  generation:Number.isSafeInteger(result.generation)?Number(result.generation):undefined,
+  saved_count:Number(result.saved_count),
+  confirmed:result.confirmed===true
+ };
+}
 export type SavedV4ReportSync={synced:number;more:boolean;blocked?:boolean;task_active:boolean;
  cursor?:{ms:number;lane:''|'verification'|'reporting';key:string}};
 export async function syncSavedV4Reports(cursor?:SavedV4ReportSync['cursor']):Promise<SavedV4ReportSync>{
