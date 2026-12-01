@@ -29,7 +29,7 @@ export class ReportFirstErrorBoundary extends Component<{children:ReactNode},{fa
 type View='reports'|'explore'|'profile';
 type Props={
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];researchTaskId?:string;
- pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
+ pending?:boolean;failed?:boolean;persistenceConfirmed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
  elapsed?:number;initialSelectedUrl?:string;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
 };
 // Untrusted model data must never break rendering or cancel an active task.
@@ -92,7 +92,7 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,persistenceConfirmed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false}:Props){
  const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(initialSelectedUrl||null);
@@ -147,7 +147,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
  const current=order[selectedIndex];
  const target=Number.isSafeInteger(report?.final_target)&&Number(report?.final_target)>0?Number(report?.final_target):20;
  const bonusDelivered=target===20&&ready.length===21;
- const bonusComplete=bonusDelivered&&!pending&&!failed;
+ const bonusComplete=bonusDelivered&&!pending&&!failed&&persistenceConfirmed;
  const discovered=Math.max(report?.discovered||0,all.length);
  const profileData=report?.profile||profile;
  const sourceCount=report?.search_source_count||0;
@@ -193,7 +193,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
     <span>{activityLabel}</span>
    </div>
   </div>
-  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage} taskId={researchTaskId||'match-session'} completedReports={ready.length} targetReports={target}/>
+  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage} taskId={researchTaskId||'match-session'} completedReports={ready.length} targetReports={target} persistenceConfirmed={persistenceConfirmed}/>
   <div className="hhba-rf-tabs" role="tablist" aria-label="职业研究工作区">
    {([{id:'profile',label:'职业画像',icon:UserRound},{id:'explore',label:'机会探索',icon:Globe2},{id:'reports',label:'研究报告',icon:FileCheck2}] as const).map(item=><button key={item.id} id={'hhba-rf-tab-'+item.id} type="button" role="tab" aria-controls={'hhba-rf-panel-'+item.id} aria-selected={view===item.id} className={view===item.id?'hhba-rf-tab-active':''} onClick={()=>setView(item.id)}>
     <item.icon size={16} aria-hidden="true"/>{item.label}{item.id==='reports'&&ready.length>0&&<span className="hhba-rf-tab-count">{ready.length}</span>}

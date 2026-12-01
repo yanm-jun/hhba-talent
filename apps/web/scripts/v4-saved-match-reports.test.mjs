@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {archiveAcceptedV4Report,acceptedV4Report,listSavedV4Reports,
- getSavedV4Report,attachSavedV4Run} from '../functions/_lib/v4-saved-match-reports.js';
+ getSavedV4Report,attachSavedV4Run,rememberSavedV4ReportView} from '../functions/_lib/v4-saved-match-reports.js';
 const phone='16600000001',other='16600000002';
 const resume='11111111-2222-4333-8444-555555555555';
 const runKey='f'.repeat(64);
@@ -22,12 +22,16 @@ function report(i=1){
   v4_source:true};
 }
 function db(){
- const rows=new Map();const resumeOwners=new Map([[resume,phone]]);
+ const rows=new Map(),lastViewed=new Map();const resumeOwners=new Map([[resume,phone]]);
  const keyed=(run,job)=>run+':'+job;
  return {rows,prepare(sql){return {bind(...args){
   return {
    async first(){
-    if(sql.startsWith('SELECT id FROM hhba_candidate_resumes'))
+    if(sql.startsWith('SELECT job_hash FROM hhba_v4_saved_match_reports')){
+      const owned=rows.get(keyed(args[1],args[2]));
+      return owned?.phone===args[0]?{job_hash:owned.job_hash}:null;
+     }
+     if(sql.startsWith('SELECT id FROM hhba_candidate_resumes'))
      return resumeOwners.get(args[1])===args[0]?{id:args[1]}:null;
     if(sql.startsWith('SELECT COUNT(*) n,MAX(')){
      const selected=[...rows.values()].filter(x=>x.phone===args[1]&&x.run_id===args[2]);
@@ -39,7 +43,10 @@ function db(){
     return null;
    },
    async all(){
-    if(sql.includes('FROM hhba_v4_saved_match_reports WHERE phone=? ORDER BY')){
+    if(sql.startsWith('SELECT run_id,job_hash FROM hhba_v4_saved_report_view_state')){
+      return {results:[...lastViewed.values()].filter(v=>v.phone===args[0])};
+     }
+     if(sql.includes('FROM hhba_v4_saved_match_reports WHERE phone=? ORDER BY')){
      return {results:[...rows.values()].filter(x=>x.phone===args[0]).map(x=>({
       ...x,...(()=>{const j=JSON.parse(x.job_json);return {
        company:j.company,title:j.title,location:j.location,
@@ -49,7 +56,12 @@ function db(){
     return {results:[]};
    },
    async run(){
-    if(sql.startsWith('INSERT INTO hhba_v4_saved_match_reports')){
+    if(sql.startsWith('INSERT INTO hhba_v4_saved_report_view_state')){
+      const [phone,run_id,job_hash]=args;
+      lastViewed.set(phone+':'+run_id,{phone,run_id,job_hash});
+      return {success:true};
+     }
+     if(sql.startsWith('INSERT INTO hhba_v4_saved_match_reports')){
      const [run_id,job_hash,phone,resume_id,role_hint,report_rank,job_json,created_at,updated_at]=args;
      const key=keyed(run_id,job_hash),old=rows.get(key);
      if(!old||old.phone===phone&&report_rank>=old.report_rank){
@@ -65,7 +77,7 @@ function db(){
     return {success:true};
    }
   };
- }};},owner:resumeOwners};
+ }};},owner:resumeOwners,lastViewed};
 }
 test('an already validated report survives a new request and cannot be viewed by another account',async()=>{
  const d=db();const j=report();
@@ -115,6 +127,20 @@ test('unlinked report can be attached only to an owned original CV, never silent
  assert.equal(await attachSavedV4Run(d,phone,saved.run_id,resume),true);
  assert.equal((await listSavedV4Reports(d,phone))[0].resume_id,resume);
  await assert.rejects(attachSavedV4Run(d,other,saved.run_id,resume),/RESUME_NOT_OWNED|^$/);
+});
+test('report selection is owner-scoped and restored across page reloads',async()=>{
+ const d=db();
+ const first=await archiveAcceptedV4Report(d,{phone,taskKey:runKey,generation:0,job:report(1)});
+ await archiveAcceptedV4Report(d,{phone,taskKey:runKey,generation:0,job:report(2)});
+ const list=await listSavedV4Reports(d,phone);
+ assert.equal(list.length,2);
+ assert.ok(list.every(item=>item.last_viewed===false));
+ const chosen=list.find(x=>x.id.endsWith(first.job_hash));
+ assert.equal(await rememberSavedV4ReportView(d,phone,chosen.id),true);
+ assert.equal((await listSavedV4Reports(d,phone)).filter(x=>x.last_viewed).length,1);
+ assert.equal((await listSavedV4Reports(d,phone)).find(x=>x.last_viewed)?.id,chosen.id);
+ assert.equal(await rememberSavedV4ReportView(d,other,chosen.id),false);
+ assert.deepEqual(await listSavedV4Reports(d,other),[]);
 });
 test('the CV vault embeds saved report folder below word versions; archive sync reads server evidence only',()=>{
  const vault=readFileSync(new URL('../src/components/PrivateResumeVault.tsx',import.meta.url),'utf8');

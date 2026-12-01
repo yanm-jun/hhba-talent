@@ -2,7 +2,7 @@
 // Creation is server-owned by /api/match-native; the client cannot upload results.
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {listMatchHistory,getMatchHistory,deleteMatchHistory,linkSavedResumeToHistory} from '../../_lib/match-history.js';
-import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report}
+import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report,rememberSavedV4ReportView,savedV4ReportRunId}
  from '../../_lib/v4-saved-match-reports.js';
 import {getSessionTask,researchTaskKey} from '../../_lib/v4-session-match-task.js';
 import {readMatchTask} from '../../_lib/v4-match-checkpoint-storage.js';
@@ -35,12 +35,35 @@ export async function onRequest({request,env}){
  const savedDetail=route.match(/^\/saved-reports\/([a-f0-9]{64}-[a-f0-9]{64})$/i)?.[1];
  const id=route.match(/^\/([0-9a-f-]{36})$/i)?.[1];
  const link=route.match(/^\/([0-9a-f-]{36})\/link$/i)?.[1];
+ const historyView=route.match(/^\/([0-9a-f-]{36})\/view$/i)?.[1];
  try{
   if(route==='/saved-reports'&&method==='GET')
    return send({ok:true,kind:KIND,items:await listSavedV4Reports(db,session.phone)});
   if(savedDetail&&method==='GET'){
    const report=await getSavedV4Report(db,session.phone,savedDetail.toLowerCase());
    return report?send({ok:true,kind:KIND,report}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(route==='/saved-reports/status'&&method==='GET'){
+   // Read ONLY current authenticated session's research task; this is proof
+   // that reports were written to account-owned D1, not an AI progress estimate.
+   const task=await getSessionTask(env,session);
+   if(!task)return send({ok:true,kind:KIND,task_id:null,saved_count:0,confirmed:false});
+   const key=await researchTaskKey(env,session,task);
+   const runId=await savedV4ReportRunId(key,task.generation);
+   const row=await db.prepare(
+    'SELECT COUNT(*) AS n FROM hhba_v4_saved_match_reports WHERE phone=? AND run_id=?'
+   ).bind(session.phone,runId).first();
+   return send({ok:true,kind:KIND,task_id:task.id,generation:task.generation,
+    saved_count:Number(row?.n)||0,confirmed:true});
+  }
+  if(route==='/saved-reports/view'&&method==='POST'){
+   let body;
+   try{const raw=await request.text();if(raw.length>320)throw Error('size');body=JSON.parse(raw);}
+   catch{return error('INVALID_REPORT_VIEW',400);}
+   if(typeof body?.report_id!=='string'||!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(body.report_id))
+    return error('INVALID_REPORT_VIEW',400);
+   const remembered=await rememberSavedV4ReportView(db,session.phone,body.report_id);
+   return remembered?send({ok:true,kind:KIND,remembered:true}):error('MATCH_HISTORY_NOT_FOUND',404);
   }
   if(route==='/saved-reports/link'&&method==='POST'){
    let body;
@@ -90,11 +113,33 @@ export async function onRequest({request,env}){
    return send({ok:true,kind:KIND,items:await listMatchHistory(db,session.phone)});
   if(id&&uuid.test(id)&&method==='GET'){
    const item=await getMatchHistory(db,session.phone,id);
-   return item?send({ok:true,kind:KIND,item}):error('MATCH_HISTORY_NOT_FOUND',404);
+   if(!item)return error('MATCH_HISTORY_NOT_FOUND',404);
+   try{
+    const view=await db.prepare('SELECT job_index FROM hhba_match_history_view_state WHERE phone=? AND history_id=?')
+     .bind(session.phone,id).first();
+    item.last_viewed_index=Number.isSafeInteger(view?.job_index)?view.job_index:null;
+   }catch{item.last_viewed_index=null}
+   return send({ok:true,kind:KIND,item});
   }
   if(id&&uuid.test(id)&&method==='DELETE'){
    const removed=await deleteMatchHistory(db,session.phone,id);
    return removed?send({ok:true,deleted:true,id}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(historyView&&uuid.test(historyView)&&method==='POST'){
+   let body;
+   try{const raw=await request.text();if(raw.length>120)throw Error('size');body=JSON.parse(raw);}
+   catch{return error('INVALID_REPORT_VIEW',400);}
+   const index=body?.job_index;
+   if(!Number.isSafeInteger(index)||index<0)return error('INVALID_REPORT_VIEW',400);
+   const detail=await getMatchHistory(db,session.phone,historyView);
+   if(!detail)return error('MATCH_HISTORY_NOT_FOUND',404);
+   const count=(detail.matches?.length||0)+(detail.research_leads?.length||0);
+   if(index>=count)return error('INVALID_REPORT_VIEW',400);
+   const saved=await db.prepare(
+    'INSERT INTO hhba_match_history_view_state(phone,history_id,job_index,updated_at) VALUES(?,?,?,?) '+
+    'ON CONFLICT(phone,history_id) DO UPDATE SET job_index=excluded.job_index,updated_at=excluded.updated_at'
+   ).bind(session.phone,historyView,index,new Date().toISOString()).run();
+   return saved?.success===true?send({ok:true,kind:KIND,remembered:true}):error('MATCH_HISTORY_DB_NOT_READY',503);
   }
   if(link&&uuid.test(link)&&method==='POST'){
    let body;

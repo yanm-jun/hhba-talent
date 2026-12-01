@@ -1,7 +1,7 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck,Sparkles,ArrowRight} from 'lucide-react';
 import {Link} from '../router';
-import {getSavedV4Report,linkSavedV4Reports,
+import {getSavedV4Report,linkSavedV4Reports,rememberSavedV4ReportView,
  type SavedV4ReportDetail,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
 import type {PrivateResume} from '../services/privateResumes';
 import type {HistoryMatchedJob} from '../services/matchHistory';
@@ -28,6 +28,10 @@ function archivedJob(job:HistoryMatchedJob,id:string):MatchedJob{
   requirements_basis:job.requirements_basis||job.score_basis||''};
 }
 const completeArchivedJob=(job:MatchedJob)=>!!reopenableArchivedReport(job);
+const sortSavedReports=(items:SavedV4ReportSummary[])=>
+ [...items].sort((a,b)=>(Number(b.match_score)||0)-(Number(a.match_score)||0)||a.id.localeCompare(b.id));
+const savedRunLabel=(n:number)=>n===21?'21 / 20 份 · 超额加赠 1 份':
+ n>21?n+' 份已保存':n+' / 20 份';
 
 function ReadableReport({report,onOptimize,canOptimize,resumeFormat}:{report:SavedV4ReportDetail;
  onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean;resumeFormat?:'pdf'|'docx'}){
@@ -80,12 +84,14 @@ export function SavedMatchReportCard({summary,onOptimize,canOptimize,resumeForma
  const toggle=async()=>{
   if(open){setOpen(false);return;}
   setOpen(true);
+  void rememberSavedV4ReportView(summary.id).catch(()=>{});
   if(detail||busy)return;
   setBusy(true);setError('');
   try{setDetail(await getSavedV4Report(summary.id));}
   catch(e){setError(e instanceof Error?e.message:'完整报告读取失败');}
   finally{setBusy(false);}
  };
+ useEffect(()=>{if(summary.last_viewed===true&&!open&&!detail&&!busy)void toggle();},[summary.last_viewed]);
  return <div className="hhba-saved-report-card">
   <button type="button" className="hhba-saved-report-toggle" onClick={()=>void toggle()}
    aria-expanded={open} aria-label={'查看 '+summary.company+' '+summary.title+' 岗位匹配报告'}>
@@ -112,6 +118,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
  }
  const runs=new Map<string,SavedV4ReportSummary[]>();
  for(const report of reports){const saved=runs.get(report.run_id)||[];saved.push(report);runs.set(report.run_id,saved);}
+ for(const [runId,items] of runs)runs.set(runId,sortSavedReports(items));
  return <details className="hhba-private-match-reports">
   <summary><FolderOpen size={16}/><strong>岗位匹配报告</strong>
    <span className="hhba-private-match-count">{reports.length} 份已保存</span><ChevronDown size={15}/></summary>
@@ -120,7 +127,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
    {error&&<p role="alert">岗位报告读取暂不可用：{error}</p>}
    {!reports.length&&!histories.length&&!loading&&!error&&<p>这份简历下尚无已保存的匹配报告，完成的报告会自动出现在这里。</p>}
    {[...runs.entries()].map(([runId,items])=><div key={runId} className="hhba-private-match-run">
-    <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {items.length} / 20 份</strong>
+    <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {savedRunLabel(items.length)}</strong>
      <small>{items[0].role_hint||'AI 智能匹配'} · 首次保存 {items[0].created_at.slice(0,10)}</small></div>
     {items.map(report=><SavedMatchReportCard key={report.id} summary={report}
      canOptimize={/\.(?:pdf|docx)$/i.test(resume.name)} resumeFormat={/\.pdf$/i.test(resume.name)?'pdf':'docx'} onOptimize={report=>void optimizeArchived(report)}/>)}
@@ -150,6 +157,7 @@ export function UnlinkedSavedMatchReports({reports,resumes,onLinked}:{
 }){
  const runs=new Map<string,SavedV4ReportSummary[]>();
  for(const r of reports){const group=runs.get(r.run_id)||[];group.push(r);runs.set(r.run_id,group);}
+ for(const [runId,items] of runs)runs.set(runId,sortSavedReports(items));
  const [selection,setSelection]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  if(!runs.size)return null;
  const attach=async(runId:string)=>{
@@ -164,7 +172,7 @@ export function UnlinkedSavedMatchReports({reports,resumes,onLinked}:{
   <h3>尚未关联简历的匹配报告</h3>
   <p>这些报告也已保存在你的账户，不会丢失。请选择当时使用的原始简历再归档；系统不会擅自猜测是哪一份。</p>
   {[...runs.entries()].map(([runId,items])=><div key={runId} className="hhba-private-match-run">
-   <strong>{items[0].role_hint||'AI 智能匹配'} · {items.length} / 20 份</strong>
+   <strong>{items[0].role_hint||'AI 智能匹配'} · {savedRunLabel(items.length)}</strong>
    {resumes.length>0?<div className="hhba-private-attach-reports">
     <select value={selection[runId]||''} aria-label="选择此次匹配使用的原始简历"
      onChange={e=>setSelection(x=>({...x,[runId]:e.target.value}))}>

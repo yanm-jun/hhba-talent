@@ -25,7 +25,7 @@ export type HistoryMatchedJob={
  jd_source_status?:'VERIFIED_JD';jd_score_status?:'V2_JD_EVIDENCE_SCORED'|'AI_VERIFIED_JD_SCORED'|'INSUFFICIENT_RESUME_EVIDENCE';
  jd_proof_method?:'PUBLIC_EMPLOYER_ATS_V1'|'DIRECT_EMPLOYER_HTML_V1'|'V4_STRUCTURED_JOBPOSTING'|'V4_EMPLOYER_HTML_JOB'|null;
 };
-export type MatchHistoryDetail=MatchHistorySummary&{matches:HistoryMatchedJob[];research_report?:MatchResearchReport;research_leads?:HistoryMatchedJob[]};
+export type MatchHistoryDetail=MatchHistorySummary&{matches:HistoryMatchedJob[];research_report?:MatchResearchReport;research_leads?:HistoryMatchedJob[];last_viewed_index?:number|null};
 const api='/api/match-history';
 const errorText:Record<string,string>={
  SESSION_INVALID:'登录已失效，请重新登录。',
@@ -34,7 +34,8 @@ const errorText:Record<string,string>={
  MATCH_HISTORY_DB_UNAVAILABLE:'匹配历史存储服务尚未配置。',
  MATCH_HISTORY_DB_NOT_READY:'匹配历史数据库尚未完成部署，请稍后重试。',
  RESUME_NOT_OWNED:'所选简历不属于当前登录账号。',
- INVALID_HISTORY_LINK:'保存的简历标识无效，无法关联历史记录。'
+ INVALID_HISTORY_LINK:'保存的简历标识无效，无法关联历史记录。',
+ INVALID_REPORT_VIEW:'所选岗位不属于这份历史记录。'
 };
 async function request(path:string,method='GET',data?:unknown){
  const token=getRealAuthToken();
@@ -62,6 +63,12 @@ export async function getMatchHistory(id:string):Promise<MatchHistoryDetail>{
   throw Error('匹配历史详情格式异常。');
  return res.item as MatchHistoryDetail;
 }
+export async function rememberMatchHistoryView(id:string,index:number):Promise<void>{
+ if(!/^[0-9a-f-]{36}$/i.test(id)||!Number.isSafeInteger(index)||index<0)
+  throw Error('历史岗位标识无效。');
+ const result=await request('/'+id+'/view','POST',{job_index:index});
+ if(result.remembered!==true)throw Error('历史浏览位置未能保存。');
+}
 export async function removeMatchHistory(id:string):Promise<void>{
  if(!/^[0-9a-f-]{36}$/i.test(id))throw Error('历史记录标识无效。');
  const result=await request('/'+id,'DELETE');
@@ -76,7 +83,7 @@ export async function linkMatchHistoryResume(historyId:string,resumeId:string):P
 export type SavedV4ReportSummary={
  id:string;run_id:string;resume_id:string|null;role_hint:string;
  created_at:string;updated_at:string;company:string;title:string;
- location:string;match_score:number;reference_only:boolean;
+ location:string;match_score:number;reference_only:boolean;last_viewed?:boolean;
 };
 export type SavedV4ReportDetail={
  id:string;resume_id:string|null;created_at:string;updated_at:string;job:HistoryMatchedJob;
@@ -85,6 +92,12 @@ export async function listSavedV4Reports():Promise<SavedV4ReportSummary[]>{
  const result=await request('/saved-reports');
  if(!Array.isArray(result.items))throw Error('岗位报告列表尚未准备好。');
  return result.items as SavedV4ReportSummary[];
+}
+export async function rememberSavedV4ReportView(id:string):Promise<void>{
+ if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))
+  throw Error('岗位报告标识无效。');
+ const result=await request('/saved-reports/view','POST',{report_id:id});
+ if(result.remembered!==true)throw Error('浏览位置暂时无法保存。');
 }
 export async function getSavedV4Report(id:string):Promise<SavedV4ReportDetail>{
  if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))throw Error('报告标识无效。');
@@ -98,6 +111,19 @@ export async function linkSavedV4Reports(runId:string,resumeId:string):Promise<v
   throw Error('岗位匹配任务或原简历标识无效。');
  const result=await request('/saved-reports/link','POST',{run_id:runId,resume_id:resumeId});
  if(result.linked!==true)throw Error('未能关联原始简历。');
+}
+export async function readCurrentSavedV4ReportStatus():Promise<{
+ task_id:string|null;generation?:number;saved_count:number;confirmed:boolean;
+}>{
+ const result=await request('/saved-reports/status');
+ if(!Number.isSafeInteger(result.saved_count)||Number(result.saved_count)<0)
+  throw Error('报告持久化状态暂时无法确认。');
+ return {
+  task_id:typeof result.task_id==='string'?result.task_id:null,
+  generation:Number.isSafeInteger(result.generation)?Number(result.generation):undefined,
+  saved_count:Number(result.saved_count),
+  confirmed:result.confirmed===true
+ };
 }
 export type SavedV4ReportSync={synced:number;more:boolean;blocked?:boolean;task_active:boolean;
  cursor?:{ms:number;lane:''|'verification'|'reporting';key:string}};

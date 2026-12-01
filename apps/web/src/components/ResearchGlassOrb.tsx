@@ -1,9 +1,9 @@
 import type {NativeMatchProgress} from '../services/resumeMatch';
 import {HHBASiriReferenceOrb} from './HHBASiriReferenceOrb';
 
-export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,completedReports,targetReports=20}:{
+export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,completedReports,targetReports=20,persistenceConfirmed=false}:{
  pending:boolean;failed:boolean;stage:NativeMatchProgress;message:string;stale:boolean;
- taskId:string;completedReports:number;targetReports?:number;
+ taskId:string;completedReports:number;targetReports?:number;persistenceConfirmed?:boolean;
 }){
  const goal=Number.isSafeInteger(targetReports)&&targetReports>0?targetReports:20;
  const done=Number.isFinite(completedReports)?Math.max(0,Math.trunc(completedReports)):0;
@@ -11,14 +11,15 @@ export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,comp
  // Progress track caps visually at 100%, while the earned 21 / 20 remains
  // exact in text. Do not distort the underlying report count or fake 105%.
  const progress=Math.min(100,100*done/goal);
+ const awaitingSave=bonus&&!pending&&!failed&&!persistenceConfirmed;
  const animated=pending&&!failed&&!stale;
- const phase=failed||stale?'paused':!pending?'completed':
+ const phase=failed||stale?'paused':awaitingSave?'verifying':!pending?'completed':
    ['preparing','parsing','planning'].includes(stage)?'analyzing':
    ['reading','researching'].includes(stage)?'verifying':
    ['scoring','writing'].includes(stage)?'writing':'exploring';
- const title=failed?'研究已中断，已有成果保留':stale?'正在确认研究执行状态':pending?'正在为你研究职业机会':'本轮研究已结束';
+ const title=failed?'研究已中断，已有成果保留':stale?'正在确认研究执行状态':awaitingSave?'正在核对 21 份报告的云端保存状态':pending?'正在为你研究职业机会':'本轮研究已结束';
  return <section className="hhba-rf-intelligence" aria-label="AI 研究状态"
-   data-hhba-orb-state={animated?'active':failed||stale?'paused':'complete'} data-hhba-orb-present="true">
+   data-hhba-orb-state={awaitingSave?'saving':animated?'active':failed||stale?'paused':'complete'} data-hhba-orb-present="true">
    <div className="hhba-rf-glass-stage">
     <HHBASiriReferenceOrb taskId={taskId} completedReports={completedReports}
      phase={phase} active={animated}/>
