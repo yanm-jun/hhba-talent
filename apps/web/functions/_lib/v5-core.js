@@ -1,7 +1,10 @@
 // HHBA V5 — pure, replayable business decisions. Share public URL safety
 // rules with V4, but keep the private V5 executor and storage independent.
 import {isCommercialRecruitmentBoard} from './match-employer-source.js';
-export const V5_TARGET=20;
+// Standard visible promise is 20. New V5 tasks may deliver one additional
+// genuinely scored report; legacy encrypted checkpoints keep their original 20.
+export const V5_TARGET=20, V5_BONUS_TARGET=21;
+export const v5ReportTarget=state=>state?.delivery_target===V5_BONUS_TARGET?V5_BONUS_TARGET:V5_TARGET;
 const board=/^(?:www\.)?(?:linkedin\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+|zhipin\.com|bosszhipin\.com|liepin\.com|zhaopin\.com|51job\.com|lagou\.com|kanzhun\.com|jobui\.com|jobstreet\.[a-z.]+|reed\.co\.uk|seek\.com\.au|ziprecruiter\.com|jooble\.[a-z.]+|google\.com|bing\.com|baidu\.com)$/i;
 export const plain=(x,n=500)=>typeof x==='string'?x.trim().slice(0,n):'';
 export const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
@@ -97,7 +100,7 @@ export function putReport(state,jobId,assessment){
  else{job.attempts=(job.attempts||0)+1;job.last_error=assessment.reason;
   if(job.attempts>=2){job.reference_status='NEEDS_REVIEW';}
  }
- state.stage=state.reports.length>=V5_TARGET?'COMPLETE':
+ state.stage=state.reports.length>=v5ReportTarget(state)?'COMPLETE':
   state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
  if(state.stage==='COMPLETE'){
   state.status='COMPLETE';
@@ -107,6 +110,7 @@ export function putReport(state,jobId,assessment){
 }
 export const publicSnapshot=state=>({
  id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
+ delivery_target:v5ReportTarget(state),
  candidates_found:state.candidates.length,search_rounds:state.search_rounds,
  public_assets_reused:state.public_assets_reused||0,
  last_event:state.last_event||null,
@@ -122,11 +126,12 @@ export const publicSnapshot=state=>({
  recovery:{recovered_steps:state.recovered_steps||0,recovered_failures:state.recovered_failures||0},
  jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
- reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,V5_TARGET),
+ reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,v5ReportTarget(state)),
  updated_at:state.updated_at,blocked_reason:state.blocked_reason||null
 });
 export const newV5State=(id,resume,role,city)=>({
- version:5,id,status:'RUNNING',stage:'PROFILE',resume,role,city,created_at:Date.now(),updated_at:Date.now(),
+ version:5,id,status:'RUNNING',stage:'PROFILE',resume,role,city,
+ delivery_target:V5_BONUS_TARGET,created_at:Date.now(),updated_at:Date.now(),
  search_rounds:0,empty_searches:0,candidates:[],reports:[],blocked_reason:null,
  first_report_at_ms:null,completed_at_ms:null,recovered_steps:0,recovered_failures:0
 });

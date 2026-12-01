@@ -1,6 +1,6 @@
 // HHBA V5 deterministic single-step backend. A durable Workflow invokes this
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
-import {V5_TARGET,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
+import {v5ReportTarget,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
@@ -64,7 +64,7 @@ function applyResearchResult(state,result){
    reason:result.assessment.kind==='INVALID'?result.assessment.reason:undefined};
   trackUsage(state,'reference-report',result);
  }
- state.stage=state.reports.length>=V5_TARGET?'COMPLETE':state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
+ state.stage=state.reports.length>=v5ReportTarget(state)?'COMPLETE':state.candidates.some(eligibleJob)?'REPORT':'SEARCH';
  if(state.stage==='COMPLETE')state.status='COMPLETE';
 }
 export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5ProbeJobSource}={}){
@@ -107,7 +107,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   }
   if(state.next_step_after&&state.next_step_after>now&&!state.candidates.some(eligibleJob))return {
    status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:Math.max(5,Math.ceil((state.next_step_after-now)/1000))};
-  if(state.reports.length>=V5_TARGET){
+  if(state.reports.length>=v5ReportTarget(state)){
    state.status='COMPLETE';state.stage='COMPLETE';
    state.completed_at_ms=state.completed_at_ms||Date.now();
   }else if(!state.search_profile){
@@ -138,7 +138,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    }
    const pending=state.candidates.filter(eligibleJob);
    const concurrency=v5Concurrency(env,state,task);
-   const remainingReports=V5_TARGET-state.reports.length;
+   const remainingReports=v5ReportTarget(state)-state.reports.length;
    // Allow each worker to refill one freed slot from the existing backlog.
    // Work is still bounded per durable step and never exceeds the number of
    // reports needed, so successful jobs do not trigger needless paid calls.

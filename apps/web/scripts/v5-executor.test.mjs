@@ -224,7 +224,7 @@ test('successful restart records prior failed executions once without inflating 
 test('unfinished D1 task with completed encrypted final state closes without another paid model request',async()=>{
  const {env,sqlite}=fixture(),owner=await begin(env);
  const state=await v5ReadState(env,id);
- state.status='COMPLETE';state.stage='COMPLETE';
+ state.status='COMPLETE';state.stage='COMPLETE';delete state.delivery_target; // Legacy 20-report task.
  state.reports=Array.from({length:20},(_,i)=>({source_url:'https://careers.example.cn/jobs/'+i}));
  const replacementKey=await v5WriteState(env,state);
  sqlite.prepare('UPDATE hhba_v5_tasks SET checkpoint_key=? WHERE task_id=?').run(replacementKey,id);
@@ -241,7 +241,7 @@ test('unfinished D1 task with completed encrypted final state closes without ano
  sqlite.close();
 });
 
-test('complete synthetic 20-report V5 workflow saves each result and stops without a candidate cap',async()=>{
+test('complete synthetic 21-report V5 workflow saves every real report and stops without candidate cap',async()=>{
  const {env,sqlite}=fixture(),owner=await begin(env);
  env.HHBA_V5_REPORT_CONCURRENCY='2';
  const base=fakeProvider();
@@ -268,18 +268,18 @@ test('complete synthetic 20-report V5 workflow saves each result and stops witho
   assert.equal(result.status,'CONTINUE','every simulated step should persist successfully');
  }
  assert.equal(result.status,'COMPLETE');
- assert.equal(result.qualified_reports,20);
+ assert.equal(result.qualified_reports,21);
  assert.equal(searches,1,'no unnecessary repeated paid search call');
- assert.equal(base.requests.length,21,'one profile and exactly 20 unique scored reports');
+ assert.equal(base.requests.length,22,'one profile and exactly 21 unique scored reports');
  const progress=await v5Progress(env,id,owner);
  assert.equal(progress.status,'COMPLETE');
- assert.equal(progress.qualified_reports,20);
- assert.equal(progress.candidates_found,26,'the 20-report target must not cap research candidates');
- assert.equal(new Set(progress.reports.map(x=>x.source_url)).size,20);
+ assert.equal(progress.qualified_reports,21);
+ assert.equal(progress.candidates_found,26,'the bonus-report target must not cap research candidates');
+ assert.equal(new Set(progress.reports.map(x=>x.source_url)).size,21);
  assert.equal(progress.stage_usage['resume-profile'].calls,1);
  assert.equal(progress.stage_usage['job-discovery'].calls,1);
- assert.equal(progress.stage_usage['reference-report'].calls,20);
- assert.deepEqual(progress.model_usage,{input_tokens:660,output_tokens:1100});
+ assert.equal(progress.stage_usage['reference-report'].calls,21);
+ assert.deepEqual(progress.model_usage,{input_tokens:690,output_tokens:1150});
  assert.ok(progress.timing.first_report_elapsed_ms>=0);
  assert.ok(progress.timing.total_elapsed_ms>=progress.timing.first_report_elapsed_ms);
  assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');

@@ -503,7 +503,7 @@ export function V5TestPage({user}:{user:User|null}){
        <strong><span aria-live="polite">{task?count:'—'}</span><small> / 20</small></strong>
       </div>
       <div className="v5-classic-research-rail" role="progressbar" aria-label="完整匹配报告进度"
-       aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={20}>
+       aria-valuenow={task?count:undefined} aria-valuemin={0} aria-valuemax={Math.max(20,count)}>
        <span style={{width:completion+'%'}}/>
       </div>
       <div className="v5-classic-research-facts">
