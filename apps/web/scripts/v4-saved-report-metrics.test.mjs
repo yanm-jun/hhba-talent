@@ -38,6 +38,10 @@ test('actual private D1 rows count 21/20 only for real saved reports, across UTC
  assert.equal(summary.largestSavedRun,21);
  assert.equal(summary.runsWithAnyOriginal,1);
  assert.equal(summary.officialJdReports,1);
+ assert.equal(summary.reportDeliverySpan.samples,1);
+ assert.equal(summary.reportDeliverySpan.medianMs,86400000);
+ assert.equal(summary.reportDeliverySpan.p95Ms,86400000);
+ assert.equal(summary.reportDeliverySpan.metric,'FIRST_TO_21ST_DURABLE_REPORT_NOT_TOTAL_TASK_DURATION');
  assert.equal(summary.aiReferenceReports,19);
  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE_SYNTHETIC|15500000000|11111111/);
  sql.close();
@@ -46,6 +50,8 @@ test('old data, schema outage and zero rows are never misrepresented as task fai
  const {sql,authDb}=fixture();
  const empty=await readV4SavedReportMetrics(authDb,'2026-12-01','2026-12-01');
  assert.equal(empty.quality,'no_records');assert.equal(empty.savedRuns,0);
+ assert.equal(empty.reportDeliverySpan.samples,0);
+ assert.equal(empty.reportDeliverySpan.medianMs,null);
  assert.equal((await readV4SavedReportMetrics(null,'2026-12-01','2026-12-01')).quality,'unavailable');
  assert.equal((await readV4SavedReportMetrics(authDb,'invalid','2026-12-01')).quality,'unavailable');
  sql.exec('DROP TABLE hhba_v4_saved_match_reports;');
@@ -62,5 +68,5 @@ test('only authorized admin endpoint exposes aggregates, dashboards do not inter
  assert.match(html,/id="v4-saved-report-count"/);
  assert.match(html,/id="v4-saved-runs21"/);
  assert.match(client,/renderV4SavedReports\(\)/);
- assert.match(client,/不代表全部 AI 任务完成率/);
+ assert.match(client,/不代表端到端任务完成率/);
 });
