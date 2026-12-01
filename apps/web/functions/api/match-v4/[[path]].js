@@ -20,6 +20,7 @@ import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
 import {v4Provider,v4JobProvider,v4Match,isV4RetryableProviderError} from '../../_lib/simple-match-v4.js';
+import {normalizePreferredCities,searchPreferenceContext} from '../../_lib/v4-city-preferences.js';
 import {v4ParallelResearchEnabled} from '../../_lib/v4-parallel-discovery.js';
 import {saveMatchHistory} from '../../_lib/match-history.js';
 import {recognizeV4Resume} from '../../_lib/v4-resume-ocr.js';
@@ -348,7 +349,7 @@ function events(env,request,input,waitUntil){
         throw Object.assign(Error('AI_CHECKPOINT_DB_UNAVAILABLE'),{code:'AI_CHECKPOINT_DB_UNAVAILABLE'});
        }
       }
-      const result=await v4Match(budget?budget.fetch(fetch):fetch,provider,input.text,input.role_hint,{
+      const result=await v4Match(budget?budget.fetch(fetch):fetch,provider,input.text,searchPreferenceContext(input.role_hint,input.preferred_cities),{
       signal:executionSignal,onProgress:progress,onActivity:activity,env:researchEnv,resourceBudget:budget,profileCache,excludeUrls:input.excludeUrls,
       stepMode:!!checkpointEnv(env),checkpoint:input.checkpoint||null,officialOnly:true,curated:true,parallelResearch:v4ParallelResearchEnabled(env),allowContinue:!!input.taskKey,onRecoveryState:get=>{recoveryState=get;},
       onResearch:sendResearch,onDiscoveryStats:rememberDiscoveryStats,
@@ -675,7 +676,7 @@ async function backgroundStep(env,request,waitUntil){
  let input;
  try{
   const {session,task,taskKey}=await loadBackgroundMatch(env,ticket);
-  input={managed:true,background:true,session,taskId:task.id,taskKey,generation:task.generation,text:task.text,role_hint:task.role,excludeUrls:task.excludeUrls,phone:session.phone,resume_id:task.resume_id,
+  input={managed:true,background:true,session,taskId:task.id,taskKey,generation:task.generation,text:task.text,role_hint:task.role,preferred_cities:task.preferred_cities||[],excludeUrls:task.excludeUrls,phone:session.phone,resume_id:task.resume_id,
    ...(isV4StageLane(lane)||stagedFallback?{backgroundTicket:ticket,...(isV4StageLane(lane)&&stagedV4WorkflowsEnabled(env)?{backgroundLane:lane}:{})}:{})};
   input.lease=await leaseMatchTask(env.HHBA_PNVS_AUTH_DB,taskKey);
   if(!input.lease)return leaseBusy(env.HHBA_PNVS_AUTH_DB,taskKey);
@@ -798,7 +799,7 @@ export async function onRequest(context){
   if(action==='start'&&(body?.consent!==true||body?.recovery_consent!==true||body?.options?.country!=='CN'))return fail('EXPLICIT_AI_SHARING_CONSENT_REQUIRED',403);
   const text=action==='start'?sanitize(body.text):null;
   if(action==='start'&&!text)return fail('INVALID_RESUME_TEXT',400);
-  const entry=action==='start'?{id:body.task_id,text,role:typeof body.options.role_hint==='string'?body.options.role_hint.trim():'',excludeUrls:[],resume_id:body.resume_id||null}:{id:body.task_id,generation:body.generation};
+  const entry=action==='start'?{id:body.task_id,text,role:typeof body.options.role_hint==='string'?body.options.role_hint.trim():'',preferred_cities:normalizePreferredCities(body.options.preferred_cities),excludeUrls:[],resume_id:body.resume_id||null}:{id:body.task_id,generation:body.generation};
   try{
    const previous=action==='close'||action==='cancel'?await getSessionTask(env,session).catch(()=>null):null;
    const task=await updateSessionTask(env,session,action,entry);
@@ -827,11 +828,11 @@ export async function onRequest(context){
   body.options.role_hint.trim():'';
  const excludeUrls=Array.isArray(body?.options?.exclude_urls)?body.options.exclude_urls.filter(x=>typeof x==='string'):[];
  // Do not store raw resume, query, job results, or model output in server logs.
- const input={text:resume,role_hint:role,excludeUrls,phone:session.phone,resume_id:body.resume_id||null};
+ const input={text:resume,role_hint:role,preferred_cities:normalizePreferredCities(body?.options?.preferred_cities),excludeUrls,phone:session.phone,resume_id:body.resume_id||null};
  if(body.task_managed===true){
   try{
    const task=await assertSessionTaskActive(env,session,body.task_id,body.research_generation??0);
-   if(task.text!==resume||task.role!==role||task.resume_id!==input.resume_id||JSON.stringify(task.excludeUrls)!==JSON.stringify(excludeUrls))return fail('AI_CHECKPOINT_INVALID',409);
+   if(task.text!==resume||task.role!==role||task.resume_id!==input.resume_id||JSON.stringify(task.excludeUrls)!==JSON.stringify(excludeUrls)||JSON.stringify(task.preferred_cities||[])!==JSON.stringify(input.preferred_cities))return fail('AI_CHECKPOINT_INVALID',409);
    Object.assign(input,{managed:true,session,taskId:task.id,sessionTask:task});
   }catch(e){return fail(e?.code||'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
  }

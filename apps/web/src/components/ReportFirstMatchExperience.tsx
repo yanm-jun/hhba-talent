@@ -30,7 +30,7 @@ type View='reports'|'explore'|'profile';
 type Props={
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];researchTaskId?:string;
  pending?:boolean;failed?:boolean;persistenceConfirmed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
- elapsed?:number;initialSelectedUrl?:string;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
+ elapsed?:number;initialSelectedUrl?:string;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;preferredCities?:string[];
 };
 // Untrusted model data must never break rendering or cancel an active task.
 const safeText=(v:unknown):string=>typeof v==='string'?v:'';
@@ -92,7 +92,7 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,persistenceConfirmed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,persistenceConfirmed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false,preferredCities=[]}:Props){
  const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
  const [selectedUrl,setSelectedUrl]=useState<string|null>(initialSelectedUrl||null);
@@ -258,6 +258,11 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
       </div>
       <div className="hhba-rf-score"><strong>{safeScore(current)??'—'}{safeScore(current)!==null&&<small>/100</small>}</strong><span>匹配参考分</span></div>
      </div>
+     {preferredCities.length>0&&<p className="hhba-rf-region-fit" role="note">
+      <MapPin size={14}/> 地域适配：{preferredCities.some(city=>safeText(current.location).includes(city))?
+       '优先城市范围内 · 符合地域偏好':
+       '全国补充机会 · 不在优先城市内，但岗位经历匹配值得关注'}。优先城市：{preferredCities.join('、')}。实际办公地点以招聘来源为准。
+     </p>}
      <div className="hhba-rf-report-content">
       <Section title="岗位详情">{safeText(current.reference_jd)||safeText(current.evidence_excerpt)||'暂无可用的岗位详情。'}</Section>
       <Section title="岗位详情整理依据">{safeText(current.reference_jd_basis)||'所述岗位详情以本次实际获得的公开资料为依据。'}</Section>

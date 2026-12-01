@@ -32,14 +32,14 @@ function visibleMatchScore(job:{match_score?:number|null;reference_score?:number
 }
 type ResumeStorageAction={available:boolean;saved:boolean;consent:boolean;saving:boolean;
  notice:string;onConsent:(yes:boolean)=>void;onSave:()=>void};
-export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,initialOptimizedJobId,initialOptimizationJob,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt}:{
+export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,preferredCities=[],initialOptimizedJobId,initialOptimizationJob,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt}:{
  result:Pick<MatchResponse,'matches'>&Partial<Pick<MatchResponse,
   'disclaimer'|'history_id'|'history_status'|'new_job_count'|'profile'|'native_search'|'research_task_id'>>;
  onClose:()=>void;onTerminate?:()=>void;onContinue?:()=>void;onRetryFailedTask?:()=>void;pending?:boolean;progressStage?:NativeMatchProgress;
  progressActivity?:NativeMatchActivity|null;execution?:MatchExecution|null;
  researchReport?:MatchResearchReport;researchJobs?:MatchedJob[];
  notice?:string;resumeStorage?:ResumeStorageAction;
- sourceText?:string;sourceResume?:PrivateResume;accountScope?:string;
+ sourceText?:string;sourceResume?:PrivateResume;accountScope?:string;preferredCities?:string[];
  // Match-history handoff enters the same existing editor without rerunning a search.
  initialOptimizedJobId?:string;initialOptimizationJob?:MatchedJob;
  hostRoute?:string;taskFailed?:boolean;initialMinimized?:boolean;taskStartedAt?:number;
@@ -213,7 +213,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      {!optimizedJobUrl&&<ReportFirstErrorBoundary>
       <ReportFirstMatchExperience profile={result.profile} report={researchReport} jobs={researchJobs} officialJobs={result.matches}
        researchTaskId={result.research_task_id||'match-session'} persistenceConfirmed={persistenceConfirmed} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
-       initialSelectedUrl={selectedJobUrl||undefined} onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
+       initialSelectedUrl={selectedJobUrl||undefined} onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile} preferredCities={preferredCities}/>
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?
       <section className="hhba-match-workspace" aria-label="岗位专属简历优化">
