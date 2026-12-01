@@ -8,6 +8,7 @@ import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 import {v5ArchiveCreate} from './v5-archive.js';
 import {v5CollectVerifiedJobJd} from './v5-verified-public-jd.js';
+import {v5BackfillPublicJdIdentities} from './v5-jd-backfill.js';
 // Optional public source validation runs AFTER each private report checkpoint
 // but can overlap with later paid AI research in that same V5 durable step.
 // Keep a strict bound on outbound slots; no candidate count or research cap.
@@ -221,7 +222,8 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     // model calls and encrypted D1/R2 checkpoints. Source requests may start
     // immediately AFTER the private report has been durably committed.
     const sourceSlots=Math.min(2,Math.max(1,6-concurrency-(searchDue?1:0)));
-    const sourceQueue=v5PublicSourceQueue(job=>v5CollectVerifiedJobJd(env,job,{fetcher}),{parallel:sourceSlots});
+    const sourceQueue=v5PublicSourceQueue(job=>job?.backfill===true?
+     v5BackfillPublicJdIdentities(env,{limit:4}):v5CollectVerifiedJobJd(env,job,{fetcher}),{parallel:sourceSlots});
     const enqueueWrite=fn=>{
      const write=writeTail.then(async()=>{
       await fn();
@@ -239,8 +241,15 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        const job=jobs[nextJob++];
        const result=await researchOne(env,state,job,{fetcher,probeSource});
        await enqueueWrite(()=>applyResearchResult(state,result));
-       if(!result.excluded&&result.assessment?.kind==='ACCEPT')
+       if(!result.excluded&&result.assessment?.kind==='ACCEPT'){
         sourceQueue.enqueue({source_url:job.source_url});
+        if(!state.public_jd_history_backfill_started){
+         // Public-only recovery after first encrypted private report; no
+         // applicant text or paid model work enters the backfill queue.
+         state.public_jd_history_backfill_started=true;
+         sourceQueue.enqueue({backfill:true});
+        }
+       }
        // A successful probe updates the public source status. A reference JD or
        // personal score is NEVER passed to the shared asset writer.
        await v5RecordPublicSourceProbe(env,job,result.sourceStatus).catch(()=>false);
