@@ -6,7 +6,7 @@ import {saveVerifiedJobJd,readJobJdById} from '../functions/_lib/job-jd-archive.
 import {indexVerifiedPublicPosting} from '../functions/_lib/public-job-identity-registry.js';
 import {v5BackfillPublicJdIdentities} from '../functions/_lib/v5-jd-backfill.js';
 const schemas=['0027_job_jd_archive.sql','0028_public_ats_jd_versions.sql','20261201_public_job_identity_registry.sql'];
-const URL='https://zhaopin.meituan.com/web/position/detail?jobUnionId=4885239249';
+const SOURCE_URL='https://zhaopin.meituan.com/web/position/detail?jobUnionId=4885239249';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec('PRAGMA foreign_keys=ON;');
@@ -34,7 +34,7 @@ function source(extra=''){
  const text=['岗位职责','负责连锁门店运营、销售指标分析与团队管理。',
   '推动一线员工培训、客户服务及跨部门协调。'+extra,'任职要求',
   '有门店管理及经营数据分析经验。','能够沟通区域渠道与门店负责人。'];
- return {canonical_url:URL,company:'美团',title:'区域运营督导',location:'济南',
+ return {canonical_url:SOURCE_URL,company:'美团',title:'区域运营督导',location:'济南',
   proof_method:'DIRECT_EMPLOYER_HTML_V1',content_status:'VERIFIED_SECTIONS',
   full_jd:text.join('\n'),sections:text.map((line,i)=>({
    id:'JD-'+String(i+1).padStart(3,'0'),kind:i<3?'responsibilities':'requirements',text:line}))};
