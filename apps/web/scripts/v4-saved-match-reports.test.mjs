@@ -164,7 +164,7 @@ test('completed account-owned reference dossiers reopen the exact Word editor; n
  assert.match(history,/sourceText=\{\/\\.pdf\$\/i\.test\(original.name\)\?pdfSourceText:undefined\}/);
  assert.match(history,/setRequestedOptimizationJobId\(historyJobId\(selected.id,i\)\)/);
  assert.match(history,/initialOptimizationJob=\{selectedOptimizationJob\}/);
- assert.match(panels,/onOptimize&&readableMatchReport\(jdJob\)/);
+ assert.match(panels,/allowArchivedOptimization\?reopenableArchivedReport\(jdJob\):readableMatchReport\(jdJob\)/);
  assert.doesNotMatch(panels,/onOptimize&&isVerifiedMatchReport\(jdJob\)/);
  assert.match(dialog,/const \[optimizationJob,setOptimizationJob\]=useState<MatchedJob\|null>\(\(\)=>initialArchivedJob\)/);
  assert.match(dialog,/reopenableArchivedReport\(initialOptimizationJob\)/);
