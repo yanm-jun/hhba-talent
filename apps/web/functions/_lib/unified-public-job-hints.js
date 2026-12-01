@@ -6,7 +6,7 @@
  * public assets. A cached hint must never replace unrestricted live AI research.
  */
 import {publicAssetHints,publicAssetsEnabled} from './v4-public-job-assets.js';
-import {v5PublicAssetHints,v5PublicAssetsEnabled} from './v5-public-assets.js';
+import {v5PublicAssetHints,v5PublicAssetsEnabled,v5ClosedPublicSourceUrls} from './v5-public-assets.js';
 import {v4PublicJobUrl} from './v4-open-job-evidence.js';
 import {isCommercialRecruitmentBoard} from './match-employer-source.js';
 
@@ -32,8 +32,15 @@ export async function unifiedPublicJobHints(env,profile,roleHint,{now=Date.now()
   v5PublicAssetsEnabled(env)?
    v5PublicAssetHints(env,{role_directions:roles},roleHint,{now}):[]
  ]);
+ // Some V5 read paths also include historical V4 sources as fallbacks.
+ // If the CLOSED tombstone read fails, disable ALL public-cache shortcuts
+ // for this invocation; independent live AI research continues normally.
+ // Otherwise a V4 URL could slip back through the V5 fallback branch.
+ const checked=await v5ClosedPublicSourceUrls(env,recent.map(x=>x?.url||x?.source_url));
+ if(!checked.checked)return [];
+ const publicRecent=recent.filter(x=>!checked.closed.has(x?.url||x?.source_url));
  const found=new Map();
- for(const raw of [...recent,...longLived]){
+ for(const raw of [...publicRecent,...longLived]){
   const url=safePublicUrl(raw?.url||raw?.source_url);
   const company=plain(raw?.company),title=plain(raw?.title),location=plain(raw?.location);
   if(!url||!company||!title||!location||found.has(url))continue;
