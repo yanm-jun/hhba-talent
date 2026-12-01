@@ -1,3 +1,4 @@
+import {XiaoHuiGlobal} from './components/XiaoHuiGlobal';
 import { createRoot } from 'react-dom/client';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {MatchWorkspaceHost,MatchWorkspaceSlot} from './components/MatchWorkspaceHost';
@@ -255,4 +256,4 @@ function AppRoutes({route,user,setUser,logout}:{route:string;user:User|null;setU
  if(route==='/employee/privacy-concerns'||route==='/employee/privacy-concerns/')return <SiteNotFoundPage user={user}/>;
  if(route==='/employee/feedback'||route==='/employee/feedback/')return <SiteNotFoundPage user={user}/>;if(route==='/workspace'&&user)return <WorkspacePage user={user} onLogout={logout}/>;navigate('/');return null;}
 import './styles/icon-system.css';
-createRoot(document.getElementById('root')!).render(<><Suspense fallback={<AppLoadingState/>}><App/></Suspense><AnonymousTrafficTracker/></>);
+createRoot(document.getElementById('root')!).render(<><Suspense fallback={<AppLoadingState/>}><App/></Suspense><AnonymousTrafficTracker/><XiaoHuiGlobal/></>);
