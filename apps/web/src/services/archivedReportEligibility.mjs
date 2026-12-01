@@ -18,8 +18,8 @@ export function reopenableArchivedReport(job){
  const explanation=typeof job.research_detail?.score_explanation==='string'&&
   !!job.research_detail.score_explanation.trim()&&
   Array.isArray(job.research_detail.comparisons)&&job.research_detail.comparisons.length>0;
- if(!Number.isInteger(job.match_score)||job.match_score<0||job.match_score>100||!explanation)return null;
- const reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+ if(!Number.isInteger(job.match_score)||job.match_score<0||job.match_score>100)return null;
+ const reference=explanation&&job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
   job.report_status==='COMPLETE'&&
   typeof job.reference_jd==='string'&&!!job.reference_jd.trim()&&
   typeof job.reference_jd_basis==='string'&&!!job.reference_jd_basis.trim();
