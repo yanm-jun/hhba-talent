@@ -124,10 +124,10 @@ def exercise(browser,label,viewport,initial_linked,has_file=True):
     assert popup.locator('.hhba-match-history-modal-body').evaluate(
         '(el)=>getComputedStyle(el).overflowY')=='auto'
     if not initial_linked:
-        page.get_by_text('本次历史没有保存原始 Word',exact=False).wait_for(timeout=10000)
+        page.get_by_text('本次历史没有保存原始简历',exact=False).wait_for(timeout=10000)
         if not has_file:
             assert page.get_by_role('button',name='优化这个岗位的简历').first.is_disabled()
-            assert page.get_by_role('link',name='去「我的简历」上传原 Word').is_visible()
+            assert page.get_by_role('link',name='去「我的简历」上传原文件').is_visible()
             assert data['match_calls']==0 and not data['ai_calls'] and not errors
             REPORT.append({'scenario':label,'missingOriginalSafeguard':True,'errors':errors})
             ctx.close()
@@ -135,7 +135,7 @@ def exercise(browser,label,viewport,initial_linked,has_file=True):
         page.locator('#hhba-history-original-word').select_option(RESUME_ID)
         page.once('dialog',lambda dialog:dialog.accept())
         page.get_by_role('button',name='关联并继续').click()
-        page.get_by_text('原 Word 已关联',exact=False).wait_for(timeout=12000)
+        page.get_by_text('原始简历已关联',exact=False).wait_for(timeout=12000)
         assert data['link_calls']==1
     buttons=page.get_by_role('button',name='优化这个岗位的简历')
     assert buttons.count()==2
