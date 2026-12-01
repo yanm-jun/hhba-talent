@@ -11,6 +11,17 @@ export type PrivateResume={
  id:string;name:string;type:string;size:number;createdAt:string;
 };
 const API='/api/resumes';
+const localFingerprints=new WeakMap<File,string>();
+async function fileFingerprint(file:File){
+ const cached=localFingerprints.get(file);
+ if(cached)return cached;
+ const bytes=await file.arrayBuffer();
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const value=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ localFingerprints.set(file,value);
+ return value;
+}
+
 const errors:Record<string,string>={
  SESSION_INVALID:'登录已失效，请重新登录。',
  PRIVATE_STORAGE_NOT_ENABLED:'简历服务暂未启用，请稍后再试。',
@@ -43,6 +54,10 @@ async function request(path:string,method:string,body?:File,consent=false,signal
   headers['Content-Type']=body.type||'application/octet-stream';
   headers['X-HHBA-Resume-Name']=encodeURIComponent(body.name);
   if(consent)headers['X-HHBA-Storage-Consent']='private-resume-storage-v1';
+  // Cloudflare Workers keep 128 MiB memory even on paid plans. The server
+  // streams large PDFs directly to R2 and R2 checks this SHA-256 checksum.
+  if(method==='POST'&&/\.pdf$/i.test(body.name)&&body.size>12*1024*1024)
+   headers['X-HHBA-Resume-SHA256']=await fileFingerprint(body);
  }
  const res=await fetch(API+path,{
   method,headers,body:body||undefined,credentials:'same-origin',cache:'no-store',signal,
@@ -70,9 +85,8 @@ export async function checkPrivateResumeDuplicate(file:File,signal?:AbortSignal)
  if(!privateResumeAvailable)throw Error('简历服务暂未启用，请稍后再试。');
  if(!/\.(?:pdf|docx)$/i.test(file.name)||file.size<30||file.size>privateResumeFileLimit(file.name))return null;
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
- const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ const sha256=await fileFingerprint(file);
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
- const sha256=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
  const response=await fetch(API+'/check',{
   method:'POST',
   headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},
