@@ -55,6 +55,13 @@
  font-variant-numeric:tabular-nums;
 }
 .hhba-rf-progress-caption strong{font-size:11px;color:#355d9e;font-weight:680}
+.hhba-rf-progress-caption .hhba-rf-bonus-label{
+ display:inline-flex;align-items:center;gap:5px;
+ border-radius:999px;border:1px solid #d8e7fc;padding:3px 8px;
+ background:#f0f6ff;color:#2f6db5;font-size:10px;font-weight:720;
+ letter-spacing:.01em;
+}
+
 .hhba-rf-progress-track{
  width:100%;height:5px;border-radius:999px;background:#dfe7f5;
  overflow:hidden;box-shadow:inset 0 1px 2px rgba(50,74,123,.06);
