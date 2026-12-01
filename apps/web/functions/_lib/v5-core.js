@@ -31,7 +31,17 @@ export function normalizeJob(raw){
   discovered_at:new Date().toISOString()};
 }
 export const eligibleJob=j=>j&&j.reference_status==='PENDING'&&!j.excluded;
-export function addResearchBatch(state,rawJobs){
+// A complete streamed source object is provisional, not yet an accepted
+// model-search result or a verified employer JD.
+export function addStreamedJob(state,raw){
+ const job=normalizeJob(raw);
+ if(!job||state.candidates.some(x=>x.id===job.id))return null;
+ job.reference_status='STREAM_PENDING';
+ state.candidates.push(job);
+ state.last_event={kind:'CANDIDATES_FOUND',at:Date.now(),added:1};
+ return job;
+}
+export function addResearchBatch(state,rawJobs,{previouslyStreamed=0}={}){
  // Two actual postings at the same employer can share title/city while
  // differing in requisition number, duties, or eligibility. Canonical URL is
  // the identity until a verified employer posting ID becomes available.
@@ -44,7 +54,7 @@ export function addResearchBatch(state,rawJobs){
  }
  state.search_rounds=(state.search_rounds||0)+1;
  state.last_batch={found:list.length,added,rejected,at:Date.now()};
- if(added){state.empty_searches=0;state.stage='REPORT';}
+ if(added+previouslyStreamed>0){state.empty_searches=0;state.stage='REPORT';}
  else{state.empty_searches=(state.empty_searches||0)+1;state.stage='SEARCH';}
  return {added,rejected};
 }
@@ -127,9 +137,13 @@ export const publicSnapshot=state=>({
   total_elapsed_ms:state.completed_at_ms?Math.max(0,state.completed_at_ms-state.created_at):null
  },
  recovery:{recovered_steps:state.recovered_steps||0,recovered_failures:state.recovered_failures||0},
- jobs_reviewed:state.candidates.filter(j=>j.reference_status!=='PENDING').length,
+ jobs_reviewed:state.candidates.filter(j=>['COMPLETE','DECLINED','NEEDS_REVIEW'].includes(j.reference_status)).length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
  reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,v5ReportTarget(state)),
+  // Only public discovery titles in progress, never full CV or provider output.
+  research_candidates:state.candidates.filter(j=>['STREAM_PENDING','PENDING'].includes(j.reference_status))
+   .slice(-5).map(j=>({company:j.company,title:j.title,location:j.location,
+    provisional:j.reference_status==='STREAM_PENDING'})),
  updated_at:state.updated_at,blocked_reason:state.blocked_reason||null
 });
 export const newV5State=(id,resume,role,city)=>({

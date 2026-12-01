@@ -530,3 +530,51 @@ test('all 21 real V5 reports fit in a durable archive; legacy 20-row schema rema
  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM hhba_v5_report_archives').get().n,0);
  sqlite.close();
 });
+
+test('one streamed source is durably checkpointed and visible before final AI response',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.search_profile={career_summary:'具有渠道团队管理及区域督导的真实工作背景',
+  role_directions:['区域督导'],skills:['培训'],industry_experience:['零售']};
+ state.stage='SEARCH';
+ await v5Commit(env,claim,state);
+ env.HHBA_V5_STREAM_ENABLED='1';
+ const candidate={company:'官网测试公司',title:'区域督导',location:'济南',
+  source_url:'https://careers.example.cn/jobs/stream-123',source_snippet:'公开职位描述'};
+ const modelResult={jobs:[candidate],research_summary:'独立企业官网岗位研究'};
+ const fullText=JSON.stringify(modelResult);
+ const complete={status:'completed',output:[{type:'message',content:[{type:'output_text',text:fullText}]}],
+  usage:{input_tokens:22,output_tokens:33}};
+ let streamController;
+ const stream=new ReadableStream({start(controller){
+  streamController=controller;
+  const text='{"jobs":['+JSON.stringify(candidate)+',';
+  controller.enqueue(new TextEncoder().encode('event: response.output_text.delta\n'+
+   'data: '+JSON.stringify({type:'response.output_text.delta',delta:text})+'\n\n'));
+ }});
+ const fetcher=async()=>new Response(stream,{status:200,headers:{'content-type':'text/event-stream'}});
+ const inFlight=v5Execute(env,id,{owner,fetcher});
+ let observed=null;
+ for(let tick=0;tick<70;tick++){
+  const progress=await v5Progress(env,id,owner);
+  if(progress.candidates_found>0){observed=progress;break;}
+  await new Promise(resolve=>setTimeout(resolve,20));
+ }
+ assert.ok(observed,'first full object must appear before model completes');
+ assert.equal(observed.candidates_found,1);
+ assert.equal(observed.jobs_reviewed,0);
+ assert.equal(observed.research_candidates[0].provisional,true);
+ streamController.enqueue(new TextEncoder().encode('event: response.output_text.delta\n'+
+  'data: '+JSON.stringify({type:'response.output_text.delta',delta:'],"research_summary":"'+modelResult.research_summary+'"}'})+'\n\n'));
+ streamController.enqueue(new TextEncoder().encode('event: response.completed\n'+
+  'data: '+JSON.stringify({type:'response.completed',response:complete})+'\n\n'));
+ streamController.close();
+ const finished=await inFlight;
+ assert.equal(finished.status,'CONTINUE');
+ const stored=await v5ReadState(env,id);
+ assert.equal(stored.search_rounds,1);
+ assert.equal(stored.candidates.length,1);
+ assert.equal(stored.candidates[0].reference_status,'PENDING');
+ assert.equal(stored.empty_searches,0);
+ sqlite.close();
+});

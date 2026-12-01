@@ -200,3 +200,14 @@
  .v5-report-focus-title{scroll-margin-top:15px}
  .v5-report-nav{gap:4px}
 }
+
+/* V5 incremental discovery hints; keep them quiet, compact and explicitly unverified. */
+.v5-live-leads{margin:12px 0 18px;padding:14px 16px;border:1px solid var(--v5-line);border-radius:16px;background:var(--v5-paper)}
+.v5-live-leads-title{font-size:12px;font-weight:650;color:var(--v5-ink)}
+.v5-live-leads ul{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:7px}
+.v5-live-leads li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;border-bottom:1px solid var(--v5-line);font-size:12px}
+.v5-live-leads li:last-child{border:0}
+.v5-live-leads li span{overflow-wrap:anywhere;font-weight:550}
+.v5-live-leads li small{font-size:11px;color:var(--v5-muted);white-space:nowrap}
+.v5-live-leads p{font-size:11px;color:var(--v5-muted);line-height:1.6;margin:8px 0 0}
+@media(max-width:650px){.v5-live-leads li{align-items:flex-start;flex-direction:column;gap:3px}.v5-live-leads li small{white-space:normal}}

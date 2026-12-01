@@ -1,6 +1,6 @@
 // HHBA V5 deterministic single-step backend. A durable Workflow invokes this
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
-import {v5ReportTarget,eligibleJob,addResearchBatch,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
+import {v5ReportTarget,eligibleJob,addResearchBatch,addStreamedJob,normalizeJob,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {sessionValid} from './real-auth.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
@@ -225,18 +225,45 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     }
     if(searchDue){
      tasks.push((async()=>{
-      const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher});
+      const provisionalIds=new Set();
+      const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher,
+       onDiscoveryJob:async raw=>{
+        await enqueueWrite(()=>{
+         if(state.status==='COMPLETE')return;
+         const provisional=addStreamedJob(state,raw);
+         if(provisional)provisionalIds.add(provisional.id);
+        });
+       }});
       let discovered=[];
       await enqueueWrite(()=>{
        if(state.status==='COMPLETE')return;
+       // The final completed model response controls which streamed sources
+       // are eligible for actual scoring. An interrupted/mismatched response
+       // must never turn a provisional URL into a verified vacancy.
+       const confirmed=new Set((Array.isArray(output.json.jobs)?output.json.jobs:[])
+        .map(normalizeJob).filter(Boolean).map(j=>j.id));
+       const fromStream=[];
+       for(const candidate of state.candidates){
+        if(candidate.reference_status!=='STREAM_PENDING')continue;
+        if(confirmed.has(candidate.id)){
+         // A retried search may confirm a lead checkpointed before a network
+         // interruption in a previous research step.
+         candidate.reference_status='PENDING';
+         fromStream.push(candidate);
+        }else if(provisionalIds.has(candidate.id)){
+         candidate.reference_status='DECLINED';candidate.excluded=true;
+         candidate.reject_reason='流式线索未被最终模型结果确认';
+        }
+       }
        const before=state.candidates.length;
-       const {added}=addResearchBatch(state,output.json.jobs);
-       discovered=state.candidates.slice(before);
+       const {added}=addResearchBatch(state,output.json.jobs,{previouslyStreamed:fromStream.length});
+       discovered=[...fromStream,...state.candidates.slice(before)];
+       const found=added+fromStream.length;
        state.search_context=typeof output.json.research_summary==='string'?
         output.json.research_summary.slice(0,1600):'';
-       state.last_event={kind:added?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added};
+       state.last_event={kind:found?'CANDIDATES_FOUND':'SEARCH_NO_NEW_JOBS',at:Date.now(),added:found};
        // Backoff only the next search; ready reports continue immediately.
-       state.next_step_after=added?0:Date.now()+Math.min(15*60000,
+       state.next_step_after=found?0:Date.now()+Math.min(15*60000,
         30000*Math.max(1,state.empty_searches||1));
        trackUsage(state,'job-discovery',output);
        state.stage=state.status==='COMPLETE'?'COMPLETE':
