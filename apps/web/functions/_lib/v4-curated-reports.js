@@ -309,6 +309,18 @@ export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,complete
   completedReferenceReport(j?.reference_report)||qualifiedReport(j)).length;
  const deliveryLimit=v4ReportDeliveryLimit(checkpoint);
  if(referenceCount>=deliveryLimit)return null;
+ if(employerDriven){
+  // If a discovered but not yet assessed posting can fill the bonus slot,
+  // let the existing durable work queue schedule it first. Avoid buying
+  // another discovery round merely because the queue hasn't reconciled yet.
+  const slots=v4ReferenceReportSelection(checkpoint);
+  if([...slots].some(url=>{
+   const state=seen.get(url);
+   return !completedReferenceReport(state)&&!completedReferenceReport(state?.reference_report)&&
+    !qualifiedReport(state)&&state?.curated_suitable!==false&&
+    !['DECLINED','UNAVAILABLE'].includes(state?.report_status);
+  }))return null;
+ }
  // One new wave for each distinct set of researched candidates + accepted
  // results. A model call that produces no new evidence must never hot-loop.
  const signature=JSON.stringify([[...allowed].sort(),referenceCount,completedReports]);
