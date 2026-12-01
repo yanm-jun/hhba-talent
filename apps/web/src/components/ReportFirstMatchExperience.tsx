@@ -146,6 +146,8 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
  const selectedIndex=Math.max(0,order.findIndex(j=>j.official_url===selectedUrl));
  const current=order[selectedIndex];
  const target=Number.isSafeInteger(report?.final_target)&&Number(report?.final_target)>0?Number(report?.final_target):20;
+ const bonusDelivered=target===20&&ready.length===21;
+ const bonusComplete=bonusDelivered&&!pending&&!failed;
  const discovered=Math.max(report?.discovered||0,all.length);
  const profileData=report?.profile||profile;
  const sourceCount=report?.search_source_count||0;
@@ -198,9 +200,14 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
    </button>)}
   </div>
   {view==='reports'&&<div className="hhba-rf-body" data-hhba-report-phase={!current?'waiting':'complete'} role="tabpanel" id="hhba-rf-panel-reports" aria-labelledby="hhba-rf-tab-reports" aria-label="研究报告">
-   <div className="hhba-rf-summary" aria-label="当前已完成的研究报告">
-    <div><span>已交付完整报告</span><strong>{String(ready.length).padStart(2,'0')} <small>/ {target}</small></strong></div>
-    <p>{ready.length>0?'每完成一份就立即交付。其他机会仍可继续研究。':pending?'报告形成后，将自动出现在当前页面。':failed?'当前研究中断，已收到的资料仍可查阅。':'当前没有可交付的完整报告。'}</p>
+   <div className={'hhba-rf-summary'+(bonusDelivered?' hhba-rf-summary-bonus':'')} aria-label="当前已完成的研究报告">
+    <div><span>已交付完整报告</span><strong>{String(ready.length).padStart(2,'0')} <small>/ {target}</small></strong>
+     {bonusDelivered&&<span className="hhba-rf-bonus-pill" aria-label="超出承诺多交付一份真实报告">超额加赠 · 1份</span>}</div>
+    <p>{bonusComplete?'原定交付20份，实际完成21份。额外一份已一并保存，可随时查看。':
+      bonusDelivered?'已收获额外1份完整报告，系统正在确认任务收尾与持久化状态。':
+      ready.length>0?'每完成一份就立即交付，已完成成果会及时保存。':
+      pending?'报告形成后，将自动出现在当前页面。':
+      failed?'当前研究中断，已收到的资料仍可查阅。':'当前没有可交付的完整报告。'}</p>
    </div>
    {!current?<div className={'hhba-rf-first-wait'+(firstMaterial?' hhba-rf-has-material':'')} data-hhba-visual-phase={firstMaterial?'material':'research'}>
     <div className="hhba-rf-hero-intro" aria-live="polite">
@@ -230,11 +237,13 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
      <p className="hhba-rf-material-disclaimer">此处不是完整匹配报告或企业发布的官方任职要求。系统将继续生成匹配分析，不把未确认的信息当成事实。</p>
     </article>}
    </div>:<>
-    <div className="hhba-rf-ready-intro" aria-live="polite">
+    <div className={'hhba-rf-ready-intro'+(bonusComplete?' hhba-rf-bonus-complete':'')} aria-live="polite">
      <div className="hhba-rf-ready-icon" aria-hidden="true"><CheckCircle2 size={25}/></div>
      <div><span className="hhba-rf-hero-eyebrow">PERSONALIZED CAREER INTELLIGENCE</span>
-      <h2>你的职业研究报告，已完成。</h2>
-      <p>每一份经过研究的报告，都会在这里陆续出现。</p></div>
+      <h2>{failed?'研究中断，已有报告已保留。':bonusComplete?'你的职业研究，超额完成。':
+       pending?'正在持续交付职业研究报告。':'本轮职业研究已结束。'}</h2>
+      <p>{bonusComplete?'20份标准报告，加赠1份真实独立研究。所有成果已完成并保留。':
+       pending?'每完成一份就即时交付，研究完成后会自动更新状态。':'已完成的研究报告可以随时返回查看。'}</p></div>
     </div>
     <div className="hhba-rf-navigation">
      <span>完整报告 <b>{String(selectedIndex+1).padStart(2,'0')}</b> / {String(order.length).padStart(2,'0')} · 匹配分从高到低</span>

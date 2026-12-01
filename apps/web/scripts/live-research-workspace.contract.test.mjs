@@ -64,9 +64,9 @@ test('original report flow and job optimizer remain available',()=>{
 test('Siri orb displays real report progress and preserves accessibility',()=>{
  assert.match(orb,/targetReports=20/);
  assert.match(orb,/role="progressbar"/);
- assert.match(orb,/aria-valuenow=\{done\}/);
+ assert.match(orb,/aria-valuenow=\{Math\.min\(done,goal\)\}/);
  assert.match(orb,/aria-valuemax=\{goal\}/);
- assert.match(orb,/Math\.min\(goal,Math\.max\(0/);
+ assert.match(orb,/Math\.min\(100,100\*done\/goal\)/);
  assert.match(main,/completedReports=\{ready\.length\} targetReports=\{target\}/);
  assert.match(css,/hhba-rf-progress-track/);
  assert.match(css,/prefers-reduced-motion:reduce/);
@@ -98,4 +98,20 @@ test('twenty different employers have a separate evidence-driven exploration goa
  assert.match(css,/hhba-rf-employer-progress-track/);
  assert.match(main,/completedReports=\{ready\.length\}/,
   'Siri orb continues to show actually completed reports, never the employer count');
+});
+
+test('21 of 20 is earned extra value, not a fake 105-percent progress or premature success',()=>{
+ const reportStyle=read('../src/styles/report-first-experience.css');
+ assert.match(orb,/const bonus=goal===20&&done===21/);
+ assert.match(orb,/已完成 \{done\} \/ \{goal\} 份报告/);
+ assert.match(orb,/额外获得 1 份/);
+ assert.match(orb,/Math\.min\(done,goal\)/);
+ assert.match(main,/const bonusDelivered=target===20&&ready\.length===21/);
+ assert.match(main,/const bonusComplete=bonusDelivered&&!pending&&!failed/);
+ assert.match(main,/超额加赠 · 1份/);
+ assert.match(main,/原定交付20份，实际完成21份/);
+ assert.match(main,/bonusComplete\?'你的职业研究，超额完成/);
+ assert.match(main,/正在持续交付职业研究报告/);
+ assert.match(reportStyle,/hhba-rf-bonus-complete/);
+ assert.match(reportStyle,/prefers-reduced-motion:reduce/);
 });

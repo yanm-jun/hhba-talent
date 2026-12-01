@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {
  EMPLOYER_COVERAGE_GOAL,EMPLOYER_COVERAGE_TARGET,
  v4TaskTargets,v4EmployerCoverage,v4SourceStopReached,
@@ -75,10 +76,18 @@ test('different employers and same-name postings keep independently versioned jo
 
 test('independent report delivery can replenish more employers without changing finished reports or imposing a job-count cap',()=>{
  const cp={...newTask(pool(20,20)),phase:'verification',priorState:{matches:[]}};
+ // Twenty truly completed reports still leave one genuine bonus slot.
+ cp.matches=cp.rows.map(([u,j])=>({
+  official_url:u,research_candidate_url:u,company:j.company,
+  source_type:'站外官方招聘',curated_suitable:true,match_score:85,
+  reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:'岗位具体职责',
+  reference_jd_basis:'职位公开资料',report_status:'COMPLETE',
+  research_detail:{score_explanation:'简历匹配证据',comparisons:[]}
+ }));
  const next=v4PlanReferenceReplenishment(cp,{pendingReports:0,completedReports:20});
  assert.equal(next.phase,'research');
  assert.equal(next.research_goal,EMPLOYER_COVERAGE_GOAL);
- assert.equal(next.employer_search_goal,40);
+ assert.equal(next.employer_search_goal,21,'only one real additional employer is needed for the bonus slot');
  assert.equal(next.source_stop_target,20,'source_stop_target stays a legacy reference-first compatibility field');
  assert.equal(next.rows.length,20);
  assert.equal(v4PlanReferenceReplenishment(next,{pendingReports:0,completedReports:20}),null,
@@ -123,4 +132,32 @@ test('when twenty distinct employers are found, V4 hands off to verification wit
  assert.equal(result.checkpoint.phase,'verification');
  assert.equal(result.checkpoint.rows.length,23);
  assert.equal(result.checkpoint.research_goal,EMPLOYER_COVERAGE_GOAL);
+});
+
+test('standard goal remains 20 while the earned result cap is 21; historical reports stay unchanged',async()=>{
+ const {v4ReportDeliveryLimit,v4PlanReferenceReplenishment}=await import('../functions/_lib/v4-curated-reports.js');
+ const newCheckpoint={...newTask(pool(21,21)),phase:'verification',matches:[],
+  priorState:{matches:[]}};
+ assert.equal(v4TaskTargets(newCheckpoint).finalTarget,20);
+ assert.equal(v4ReportDeliveryLimit(newCheckpoint),21);
+ assert.equal(v4ReportDeliveryLimit({...newCheckpoint,research_goal:undefined}),20);
+ assert.equal(v4ReportDeliveryLimit({phase:'reporting',final_target:50,candidate_target:500}),50);
+ const complete=i=>({
+  official_url:newCheckpoint.rows[i][0],research_candidate_url:newCheckpoint.rows[i][0],
+  source_type:'站外官方招聘',reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:'真实岗位参考职责',
+  reference_jd_basis:'公开招聘线索',curated_suitable:true,match_score:81,
+  report_status:'COMPLETE',research_detail:{score_explanation:'简历和职位对照',comparisons:[]}
+ });
+ newCheckpoint.matches=Array.from({length:21},(_,i)=>complete(i));
+ assert.equal(v4PlanReferenceReplenishment(newCheckpoint,{pendingReports:0,completedReports:21}),null,
+  '21 genuine finished reports terminate reference replenishment');
+ newCheckpoint.matches=newCheckpoint.matches.slice(0,20);
+ assert.equal(v4PlanReferenceReplenishment(newCheckpoint,{pendingReports:0,completedReports:20}),null,
+  'the remaining discovered candidate is admitted before new paid search');
+ const src=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
+ assert.match(src,/slice\(0,deliveryLimit\)/);
+ assert.match(src,/completed\+earlyInFlight\.size>=deliveryLimit/);
+ assert.match(src,/sourceStopReached\(\)/);
+ assert.match(src,/final.length<deliveryLimit/);
+ assert.match(src,/bonus_report_limit:deliveryLimit/);
 });

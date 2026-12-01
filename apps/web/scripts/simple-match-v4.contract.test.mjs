@@ -1441,10 +1441,10 @@ test('new V4 research targets 20 distinct employers while legacy candidate goals
  assert.match(source,/search_source_count:observedSearchSources.size/);
  assert.match(source,/已找到20个具体岗位候选/);
  assert.match(source,/if\(sourceStopReached\(\)\)/);
- assert.match(source,/const needsReview=\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\|\|employerReplenishGoal!==null\)/);
- assert.match(source,/can_continue:allowContinue&&\(!sourceStopReached\(\)\|\|\(employerDriven&&final.length<finalTarget\)\)/);
- assert.match(source,/生成最多'\+finalTarget\+'份详细报告/);
- assert.match(source,/final.length<finalTarget/);
+ assert.match(source,/const needsReview=!deliverySatisfied&&\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\|\|employerReplenishGoal!==null\)/);
+ assert.match(source,/can_continue:allowContinue&&\(!sourceStopReached\(\)\|\|\(employerDriven&&!deliverySatisfied&&final.length<deliveryLimit\)\)/);
+ assert.match(source,/生成最多'\+deliveryLimit\+'份真实独立的详细报告/);
+ assert.match(source,/final.length<deliveryLimit/);
  assert.doesNotMatch(source,/目标为500个去重/);
 });
 
