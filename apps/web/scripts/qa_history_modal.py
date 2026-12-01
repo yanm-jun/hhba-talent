@@ -86,7 +86,7 @@ def scenario(browser,label,size):
     page.wait_for_function("document.querySelectorAll('.hhba-match-history-dialog .hhba-match-history-job').length===17")
     assert optimizer.locator('.hhba-match-history-job').count()==17
     assert optimizer.locator('.hhba-match-history-job-actions button').count()==17
-    optimizer.get_by_text('当前原 Word').wait_for(state='visible',timeout=12000)
+    optimizer.get_by_text('当前原始简历').wait_for(state='visible',timeout=12000)
     assert page.locator('.hhba-match-history-overlay').count()==1
     assert page.evaluate("document.body.style.overflow")=='hidden'
     optimizer.locator('.hhba-match-history-modal-body').evaluate('(el)=>{el.scrollTop=el.scrollHeight}')

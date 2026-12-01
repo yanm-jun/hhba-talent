@@ -13,6 +13,7 @@ on:
       - 'apps/web/src/pages/PersonalCenterPage.tsx'
       - 'apps/web/scripts/private-resumes.security.test.mjs'
       - 'apps/web/scripts/resume-original-handoff.contract.test.mjs'
+      - 'apps/web/src/components/ArchivedPdfSourceReview.tsx'
       - 'apps/web/scripts/test_resume_vault_migration.py'
       - 'apps/web/scripts/demo-account.contract.test.mjs'
       - '.github/workflows/hhba-private-resumes.yml'

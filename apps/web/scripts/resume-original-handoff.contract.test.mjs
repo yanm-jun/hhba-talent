@@ -39,13 +39,17 @@ test('all private Word entrypoints share the new DOCX bound, including renderer'
 test('PDF archived jobs reopen with extracted text; textless pages require user confirmation',()=>{
  const reports=read('../src/components/PrivateResumeMatchReports.tsx');
  const dialog=read('../src/components/CandidateMatchNativeDialog.tsx');
- assert.match(reports,/fetchPrivateResumeForLocalReview\(resume\)/);
- assert.match(reports,/inspectResumeTextLocally\(candidate\)/);
- assert.match(reports,/extracted.needsOcr/);
- assert.match(reports,/原 PDF 完整简历文字/);
+ const pdf=read('../src/components/ArchivedPdfSourceReview.tsx');
+ const history=read('../src/components/CandidateMatchHistory.tsx');
+ assert.match(pdf,/fetchPrivateResumeForLocalReview\(resume\)/);
+ assert.match(reports,/<ArchivedPdfSourceReview/);
+ assert.match(pdf,/inspectResumeTextLocally\(candidate\)/);
+ assert.match(pdf,/extracted.needsOcr/);
+ assert.match(pdf,/原 PDF 完整简历文字/);
  assert.match(reports,/sourceText=\{\/\\.pdf\$\/i.test\(resume.name\)\?pdfSourceText:undefined\}/);
  assert.match(reports,/sourceResume=\{\/\\.docx\$\/i.test\(resume.name\)\?resume:undefined\}/);
  assert.match(dialog,/sourceText=\{sourceText\}/);
+ assert.match(history,/<ArchivedPdfSourceReview/);
  assert.match(read('../src/components/TargetedResumeOptimization.tsx'),/const textDraft=requireVerifiedJd&&!sourceResume&&Boolean\(sourceText\?\.trim\(\)\)/);
 });
 test('D1 metadata migration keeps per-format check rather than a new global cap',()=>{

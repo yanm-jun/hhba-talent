@@ -8,6 +8,7 @@ import type {PrivateResume} from '../services/privateResumes';
 import type {CandidateProfile,JobMatch} from '../services/resumeMatching';
 import {capturePriorMatchAnalysis} from '../services/jobJdArchive';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
+import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 // Load Siri/Word only after a candidate explicitly chooses a job, so the
 // existing search-results dialog retains its original performance and look.
 const TargetedResumeOptimization=lazy(()=>import('./TargetedResumeOptimization')
@@ -28,22 +29,6 @@ function visibleMatchScore(job:{match_score?:number|null;reference_score?:number
   return reference;
  return null;
 }
-// Explicit history handoff may reopen a previously archived official JD.
-// The server revalidates the archive; generated reference JDs never qualify.
-const archivedHistoryJob=(job:MatchedJob)=>job.jd_source_status==='VERIFIED_JD'&&job.reference_jd_kind!=='AI_GENERATED_REFERENCE'&&/^jd_[a-f0-9]{32}$/.test(job.jd_version_id||'')&&/^[a-f0-9]{64}$/.test(job.jd_sha256||'');
-// Older account-owned independent report archives may predate the newer
-// evidence-status presentation token, even though the server only saved
-// completed reports. Reopen those as AI references, NEVER verified official JDs.
-const completedArchivedReference=(job:MatchedJob)=>{
- if(job.reference_jd_kind!=='AI_GENERATED_REFERENCE'||job.report_status!=='COMPLETE'||
-    !job.reference_jd?.trim()||!job.reference_jd_basis?.trim()||
-    !job.research_detail?.score_explanation?.trim()||
-    !Array.isArray(job.research_detail.comparisons)||!job.research_detail.comparisons.length||
-    !Number.isInteger(job.match_score)||!job.company?.trim()||!job.title?.trim()||!job.location?.trim())
-  return false;
- try{const u=new URL(job.official_url);return u.protocol==='https:'&&!u.username&&!u.password}
- catch{return false}
-};
 type ResumeStorageAction={available:boolean;saved:boolean;consent:boolean;saving:boolean;
  notice:string;onConsent:(yes:boolean)=>void;onSave:()=>void};
 export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,initialOptimizedJobId,initialOptimizationJob,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt}:{
@@ -71,11 +56,8 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
   if(hostRoute!==undefined){setConfirmTerminate(false);setMinimized(true);}
  },[hostRoute]);
  const [confirmTerminate,setConfirmTerminate]=useState(false);
- const initialArchivedJob=(initialOptimizationJob?
-   readableMatchReport(initialOptimizationJob)||(
-    archivedHistoryJob(initialOptimizationJob)||completedArchivedReference(initialOptimizationJob)?
-     initialOptimizationJob:null):null)||
-  result.matches.find(job=>job.id===initialOptimizedJobId&&archivedHistoryJob(job))||null;
+ const initialArchivedJob=(initialOptimizationJob?reopenableArchivedReport(initialOptimizationJob):null)||
+  result.matches.map(reopenableArchivedReport).find(job=>job?.id===initialOptimizedJobId)||null;
  const [optimizedJobUrl,setOptimizedJobUrl]=useState<string|null>(()=>initialArchivedJob?.official_url||null);
  const [optimizationDirty,setOptimizationDirty]=useState(false);
  // Retain the exact report clicked by this user. A newer polling snapshot
@@ -102,7 +84,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  const matchListScroll=useRef(0);
  const activeJob=(optimizationJob?.official_url===optimizedJobUrl?optimizationJob:null)||
   verifiedMatchReports(result.matches).find(job=>job.official_url===optimizedJobUrl)||
-  result.matches.find(job=>job.official_url===optimizedJobUrl&&job.id===initialOptimizedJobId&&archivedHistoryJob(job));
+  result.matches.map(reopenableArchivedReport).find(job=>job?.official_url===optimizedJobUrl&&job?.id===initialOptimizedJobId);
  const rawProfile=result.profile||researchReport?.profile;
  const parsedProfile=rawProfile?({...rawProfile,experiences:[]} as CandidateProfile):null;
  function optimizeJob(job:MatchedJob){
