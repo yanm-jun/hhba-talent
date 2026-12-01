@@ -1552,3 +1552,34 @@ test('source-pool only expands after evaluating real suitability, never to pad w
  assert.match(source,/adaptiveSourceTarget!==null/);
  assert.match(source,/source_stop_target:adaptiveSourceTarget/);
 });
+
+test('V4 expands a concentrated 20-candidate pool by one evidence-based employer breadth wave',async()=>{
+ const {v4EmployerCoverage,v4EmployerBreadthRecovery,v4BalancedEmployerCandidates}=await import('../functions/_lib/v4-curated-reports.js');
+ const entries=Array.from({length:20},(_,i)=>[
+  'https://careers.example.cn/jobs/breadth-'+i,
+  {company:'真实测试企业'+Math.floor(i/5),title:'区域督导'+i,location:'济南'}
+ ]);
+ assert.deepEqual(v4EmployerCoverage(entries),{candidates:20,companies:4,largestCompanyJobs:5});
+ const plan=v4EmployerBreadthRecovery(entries,{sourceStopTarget:20,finalTarget:20});
+ assert.equal(plan.nextTarget,27);
+ assert.equal(v4EmployerBreadthRecovery(entries,{sourceStopTarget:20,finalTarget:20,alreadyTried:true}),null);
+ assert.equal(v4EmployerBreadthRecovery(entries.slice(0,19),{sourceStopTarget:20,finalTarget:20}),null);
+ const broader=Array.from({length:20},(_,i)=>[entries[i][0],{...entries[i][1],company:'真实测试企业'+i}]);
+ assert.equal(v4EmployerBreadthRecovery(broader,{sourceStopTarget:20,finalTarget:20}),null);
+ const mixed=[...entries.slice(0,6),...broader.slice(6,10)];
+ const balanced=v4BalancedEmployerCandidates(mixed,[]);
+ assert.equal(new Set(balanced.slice(0,4).map(([,job])=>job.company)).size,4,
+  'real different employers are sampled before a company repeats');
+ const checkpoint={phase:'research',search_mode:'source_pool',source_stop_target:20,
+  final_target:20,round:1,rows:entries,profile:{summary:'区域督导与渠道业务',skills:[],facts:[],target_roles:[]}};
+ const result=await v4Match(async()=>{throw Error('breadth check must checkpoint before paid provider calls');},
+  provider,'负责汽车销售区域督导和门店培训。','区域督导',{
+   curated:true,officialOnly:true,stepMode:true,env:{HHBA_MATCH_V4_READY:'1'},checkpoint});
+ assert.equal(result.status,'CONTINUE');
+ assert.equal(result.checkpoint.phase,'research');
+ assert.equal(result.checkpoint.source_stop_target,27);
+ assert.equal(result.checkpoint.diversityExpanded,true);
+ assert.equal(result.checkpoint.rows.length,20,'all prior paid work is retained');
+ assert.match(result.checkpoint.recoveryHint,/其他雇主|尚未覆盖的企业/);
+ assert.match(result.checkpoint.diagnostics.EMPLOYER_BREADTH_EXPANSION?'expanded':'',/expanded/);
+});
