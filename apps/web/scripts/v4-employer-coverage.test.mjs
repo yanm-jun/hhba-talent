@@ -197,3 +197,14 @@ test('discovery events cannot increase progress by rediscovering tracker aliases
  assert.equal(idx.claim('https://jobs.example.cn/jobs/002'),true);
  assert.equal(idx.claim('https://jobs.example.cn/jobs/002?utm_medium=feed'),false);
 });
+
+test('career opportunity grouped cards use the same employer key as backend coverage',()=>{
+ const a=v4EmployerIdentity({company:'ABC 集团（中国）'});
+ const b=v4EmployerIdentity({company:'ＡＢＣ集团(中国)'});
+ assert.equal(a,b,'fullwidth letters and punctuation should group as one label');
+ assert.notEqual(v4EmployerIdentity({company:'ABC 集团'}),v4EmployerIdentity({company:'ABC 子公司'}),
+  'do not infer parent/subsidiary identity from similar names');
+ const ui=readFileSync(new URL('../src/components/LiveResearchViews.tsx',import.meta.url),'utf8');
+ assert.match(ui,/import \{v4EmployerIdentity\} from '..\/..\/functions\/_lib\/v4-posting-identity\.js'/);
+ assert.match(ui,/const key=v4EmployerIdentity\(\{company:name\}\)/);
+});
