@@ -420,7 +420,7 @@ export async function onRequestGet({request,env}){
   const cached=await bucket.get(key);
   if(cached){
    const bytes=new Uint8Array(await cached.arrayBuffer());
-   if(bytes.length>=500&&bytes.length<=12*1024*1024)
+   if(bytes.length>=500&&bytes.length<=24*1024*1024)
     return replyFile(bytes,'application/pdf','HHBA-resume-original-preview.pdf');
   }
   const original=await loadBytes(bucket,row);
