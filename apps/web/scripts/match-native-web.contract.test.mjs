@@ -54,7 +54,9 @@ test('native results dialog never hides optimizer behind the optional match scor
  assert.match(ui,/function visibleMatchScore\(/);
  const panels=await readFile(new URL('../src/components/MatchResearchPanels.tsx',import.meta.url),'utf8');
  assert.match(panels,/<button type="button" disabled=\{!optimizationAvailable\}/);
- assert.match(ui,/if\(!parsedProfile\|\|!isVerifiedMatchReport\(job\)\)return;/);
+ assert.match(ui,/const selected=readableMatchReport\(job\)/);
+ assert.match(ui,/if\(!parsedProfile\|\|!selected\)return;/);
+ assert.match(ui,/setOptimizationJob\(selected\)/);
  const editor=await readFile(new URL('../src/components/TargetedResumeOptimization.tsx',import.meta.url),'utf8');
  assert.match(editor,/recoverMatchedJdArchive\(job\.official_url,job\.evidence_excerpt,signal\)/);
  assert.doesNotMatch(ui,/!pending&&Number\.isInteger\(job\.match_score\)/);
