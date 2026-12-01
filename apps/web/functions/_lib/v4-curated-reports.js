@@ -4,6 +4,15 @@
 // checkpoints keep their pinned 20/27-candidate stop rule unchanged.
 export const CANDIDATE_TARGET=null,FINAL_TARGET=20,SOURCE_STOP_TARGET=20;
 export const EMPLOYER_COVERAGE_GOAL='EMPLOYER_COVERAGE_V1',EMPLOYER_COVERAGE_TARGET=20;
+export const BONUS_REPORT_TARGET=21;
+// 20 is the advertised standard delivery. New employer-first sessions include
+// one genuine additional report; historical paid checkpoints keep their
+// original pinned quota and are never silently migrated.
+export const v4ReportDeliveryLimit=checkpoint=>{
+ const contract=v4TaskTargets(checkpoint);
+ return contract.employerDriven===true?BONUS_REPORT_TARGET:contract.finalTarget;
+};
+
 export const PREVIOUS_SOURCE_POOL_FINAL_TARGET=30;
 export const PREVIOUS_CANDIDATE_TARGET=300,PREVIOUS_FINAL_TARGET=30;
 export const LEGACY_CANDIDATE_TARGET=500,LEGACY_FINAL_TARGET=50;
@@ -252,6 +261,28 @@ export function completedReferenceReport(job){
 // Only the original authorized checkpoint can start this next discovery wave.
 // This is deliberately a pure planner: D1 queue status is supplied separately,
 // with exact task/generation checks in the owning route.
+// Select at most one bonus-bearing set of authentic postings for the
+// independent reference-report workers. Keep completed work first, then fill
+// unused slots with other candidates. Failed/declined work does not consume a
+// delivery slot. The returned URLs are task-scoped; no private data is shared.
+export function v4ReferenceReportSelection(checkpoint){
+ if(!v4TaskTargets(checkpoint).employerDriven||!Array.isArray(checkpoint?.rows))return null;
+ const total=v4ReportDeliveryLimit(checkpoint);
+ const all=[...(checkpoint.priorState?.matches||[]),...(checkpoint.matches||[])];
+ const byUrl=new Map(all.filter(j=>typeof (j?.research_candidate_url||j?.official_url)==='string')
+  .map(j=>[j.research_candidate_url||j.official_url,j]));
+ const valid=([url,j])=>typeof url==='string'&&concreteCandidate(j)&&
+  !j.excluded_closed&&!j.excluded_board&&!['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(j.availability_status);
+ const completed=[],pending=[];
+ for(const row of checkpoint.rows){
+  if(!valid(row))continue;
+  const [url]=row,score=byUrl.get(url);
+  if(score?.curated_suitable===false||['DECLINED','UNAVAILABLE'].includes(score?.report_status))continue;
+  if(completedReferenceReport(score)||completedReferenceReport(score?.reference_report)||qualifiedReport(score))completed.push(url);
+  else pending.push(url);
+ }
+ return new Set([...completed.slice(0,total),...pending.slice(0,Math.max(0,total-completed.length))]);
+}
 export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,completedReports}={}){
  if(!checkpoint||!['verification','reporting'].includes(checkpoint.phase)||
   checkpoint.search_mode!==SOURCE_POOL_MODE||
@@ -276,12 +307,13 @@ export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,complete
  }
  const referenceCount=[...seen.values()].filter(j=>completedReferenceReport(j)||
   completedReferenceReport(j?.reference_report)||qualifiedReport(j)).length;
- if(referenceCount>=finalTarget)return null;
+ const deliveryLimit=v4ReportDeliveryLimit(checkpoint);
+ if(referenceCount>=deliveryLimit)return null;
  // One new wave for each distinct set of researched candidates + accepted
  // results. A model call that produces no new evidence must never hot-loop.
  const signature=JSON.stringify([[...allowed].sort(),referenceCount,completedReports]);
  if(checkpoint.reference_backfill_signature===signature)return null;
- const deficit=Math.max(1,finalTarget-referenceCount);
+ const deficit=Math.max(1,deliveryLimit-referenceCount);
  // New workflows expand the number of distinct employers to research when
  // completed suitable reports still fall short. Legacy jobs keep their
  // original per-candidate replenishment. No finished report is discarded.
