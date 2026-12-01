@@ -5,11 +5,12 @@ import {createPortal} from 'react-dom';
 import {ArrowRight,BriefcaseBusiness,Clock3,FileText,History,LoaderCircle,Search,Sparkles,Trash2,X} from 'lucide-react';
 import {Link} from '../router';
 import {CandidateMatchNativeDialog} from './CandidateMatchNativeDialog';
+import {ArchivedPdfSourceReview} from './ArchivedPdfSourceReview';
 import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResume,
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
-import {readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
+import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 import '../styles/match-history.css';
 
 const dateLabel=(raw:string)=>{
@@ -69,6 +70,8 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  const [wordNotice,setWordNotice]=useState('');
  const [editingJobId,setEditingJobId]=useState<string|null>(null);
  const [requestedOptimizationJobId,setRequestedOptimizationJobId]=useState<string|null>(null);
+ const [pendingPdfJobId,setPendingPdfJobId]=useState<string|null>(null);
+ const [pdfSourceText,setPdfSourceText]=useState('');
  const [selectedJobUrl,setSelectedJobUrl]=useState<string|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -87,7 +90,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  function closeModal(){
   openVersion.current++;
   setOpeningView(null);setSelected(null);
-  setEditingJobId(null);setRequestedOptimizationJobId(null);setOriginal(null);setWordNotice('');setBusy(false);
+  setEditingJobId(null);setRequestedOptimizationJobId(null);setPendingPdfJobId(null);setPdfSourceText('');setOriginal(null);setWordNotice('');setBusy(false);
  }
  function handleModalKey(event:KeyboardEvent<HTMLDivElement>){
   // The existing Word editor is a separately stacked top-level dialog.
@@ -122,7 +125,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
   if(selected?.id!==id)setSelectedJobUrl(null);
   if(!selected)setOpeningView(nextView);
   setBusy(true);setError('');setNotice('');setWordNotice('');setEditingJobId(null);
-  setOriginal(null);setChosenWordId('');setWordFiles([]);
+  setOriginal(null);setChosenWordId('');setWordFiles([]);setPendingPdfJobId(null);setPdfSourceText('');
   try{
    // Switching modes reuses the saved historical snapshot; no new job search.
    const detail=selected?.id===id?selected:await getMatchHistory(id);
@@ -130,14 +133,14 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
    setSelected(detail);setView(nextView);setOpeningView(null);
    if(nextView==='optimize'){
     try{
-     const originals=(await listPrivateResumes()).filter(item=>/\.docx$/i.test(item.name));
+     const originals=(await listPrivateResumes()).filter(item=>/\.(?:docx|pdf)$/i.test(item.name));
      if(request!==openVersion.current)return;
      setWordFiles(originals);
      const linked=originals.find(item=>item.id===detail.resume_id)||null;
      setOriginal(linked);
      if(!linked)setWordNotice(detail.resume_id?
-      '这份历史记录关联的原 Word 已不存在，或原文件不是 DOCX。请重新上传并手动关联正确的 Word。':
-      '本次历史没有保存原始 Word。请从已保存的文件中选择当时的原件；如果没有，请先上传。');
+      '这份历史记录关联的原始简历已不存在。请重新上传并手动关联本次匹配使用的 DOCX 或 PDF。':
+      '本次历史没有保存原始简历。请从已保存的 DOCX/PDF 中选择当时的原件；如果没有，请先上传。');
     }catch(e){
      if(request===openVersion.current)
       setWordNotice(e instanceof Error?e.message:'私有简历暂时无法读取，请稍后再试。');
@@ -155,7 +158,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
   if(!selected||busy||!chosenWordId)return;
   const chosen=wordFiles.find(file=>file.id===chosenWordId);
   if(!chosen)return;
-  if(!window.confirm('请确认这就是当时用于匹配的原始 Word 简历。关联后会用于这些历史岗位的定向优化，历史匹配分不会重新计算。'))return;
+  if(!window.confirm('请确认这是当时用于匹配的原始简历。关联后仅用于对应的历史岗位优化，不会重新计算历史匹配分；PDF 将生成新排版的 Word。'))return;
   setBusy(true);setError('');setWordNotice('');
   try{
    await linkMatchHistoryResume(selected.id,chosen.id);
@@ -163,7 +166,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
    if(checked.resume_id!==chosen.id)throw Error('原文件关联未通过账户校验，请重试。');
    setSelected(checked);setOriginal(chosen);
    setItems(rows=>rows.map(item=>item.id===checked.id?{...item,resume_id:chosen.id,resume_label:chosen.name}:item));
-   setWordNotice('原 Word 已关联。请选择下方一个岗位继续优化；不会重新搜索或修改历史分数。');
+   setWordNotice('原始简历已关联。请选择下方一个岗位继续优化；不会重新搜索或修改历史分数。');
   }catch(e){setWordNotice(e instanceof Error?e.message:'关联原 Word 失败，请重试。')}
   finally{setBusy(false)}
  }
@@ -186,12 +189,14 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
   if(view!=='optimize'||!selected||!original||busy||!requestedOptimizationJobId)return;
   const requested=[...historyJobs,...historyLeads].find(job=>job.id===requestedOptimizationJobId);
   if(!requested)return;
-  if(!readableMatchReport(requested)&&!(requested.jd_source_status==='VERIFIED_JD'&&requested.jd_version_id&&requested.jd_sha256)){
+  if(!reopenableArchivedReport(requested)){
    setRequestedOptimizationJobId(null);return;
   }
-  setEditingJobId(requested.id);
+  if(/\.pdf$/i.test(original.name)){
+   setPdfSourceText('');setPendingPdfJobId(requested.id);
+  }else setEditingJobId(requested.id);
   setRequestedOptimizationJobId(null);
- },[view,selected?.id,original?.id,busy,requestedOptimizationJobId]);
+ },[view,selected?.id,original?.id,original?.name,busy,requestedOptimizationJobId]);
  return <section className="hhba-account-panel hhba-match-history" aria-label="AI 匹配历史">
   <div className="hhba-account-section-heading">
    <div><h2><History size={21}/> AI 匹配历史</h2>
@@ -226,25 +231,28 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
        <div className="hhba-match-history-modal-body">
        {selected?<div className="hhba-match-history-detail">
      {view==='optimize'&&<div className="hhba-match-history-optimizer-state">
-      {original?<p><FileText size={16}/> 当前原 Word：<strong>{original.name}</strong></p>:
+      {original?<p><FileText size={16}/> 当前原始简历：<strong>{original.name}</strong></p>:
        <div className="hhba-match-history-attach">
-        <p role="status">{wordNotice||'需要先关联本次匹配所用的原始 Word，才能保留原格式进行优化。'}</p>
+        <p role="status">{wordNotice||'需要先关联本次匹配所用的原始简历。DOCX 保留原格式，PDF 生成新排版 Word。'}</p>
         {wordFiles.length>0&&<div className="hhba-match-history-attach-controls">
-         <label htmlFor="hhba-history-original-word">选择本次匹配的原 Word</label>
+         <label htmlFor="hhba-history-original-word">选择本次匹配的原始简历</label>
          <select id="hhba-history-original-word" value={chosenWordId} disabled={busy}
           onChange={event=>setChosenWordId(event.target.value)}>
-          <option value="">请选择已保存的 DOCX</option>
+          <option value="">请选择已保存的 DOCX 或 PDF</option>
           {wordFiles.map(file=><option key={file.id} value={file.id}>{file.name}</option>)}
          </select>
          <button type="button" disabled={busy||!chosenWordId} onClick={()=>void attachOriginal()}>
           {busy?'正在关联…':'关联并继续'}</button>
         </div>}
-        <Link to="/candidate/account/resume">去「我的简历」上传原 Word <ArrowRight size={14}/></Link>
+        <Link to="/candidate/account/resume">去「我的简历」上传原文件 <ArrowRight size={14}/></Link>
        </div>}
       {original&&wordNotice&&<small role="status">{wordNotice}</small>}
-      <small>已完成的 AI 参考 JD 报告也可用于定向优化，须注明非企业官方任职要求；未完成、已排除的岗位不能直接优化。原始 Word 由你确认关联，岗位是否仍在招以官方页面为准。</small>
+      <small>已完成的 AI 参考 JD 报告也可用于定向优化，须注明非企业官方任职要求；未完成、已排除的岗位不能直接优化。原始文件由你确认关联；PDF 优化会重新排版，岗位是否仍在招以官方页面为准。</small>
      </div>}
-     {selected.research_report&&<MatchResearchPanels key={selected.id} report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=readableMatchReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
+     {pendingPdfJobId&&original&&<ArchivedPdfSourceReview resume={original} jobKey={pendingPdfJobId}
+      onReady={text=>{setPdfSourceText(text);setEditingJobId(pendingPdfJobId);setPendingPdfJobId(null);}}
+      onCancel={()=>setPendingPdfJobId(null)}/>}
+     {selected.research_report&&<MatchResearchPanels key={selected.id} report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=reopenableArchivedReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
      {selected.new_job_count>0&&<p className="hhba-match-history-new">{'相较之前已保存的记录，本次新发现 '+selected.new_job_count+' 个未推荐过的岗位。'}</p>}
      {(selected.research_report?[]:selected.matches).map((job,i)=>{
       const href=safeJobUrl(job.official_url);
@@ -261,7 +269,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
        <RecruitmentSourceLinks job={job}/>
        <div className="hhba-match-history-job-actions">
         {href&&<a href={href} target="_blank" rel="noopener noreferrer">查看原招聘页面（仍需确认在招） <ArrowRight size={14}/></a>}
-        {view==='optimize'&&<button type="button" disabled={busy||!readableMatchReport(historyJobs[i])&&!(job.jd_source_status==='VERIFIED_JD'&&!!job.jd_version_id&&!!job.jd_sha256)}
+        {view==='optimize'&&<button type="button" disabled={busy||!reopenableArchivedReport(historyJobs[i])}
          title={!original?'请先关联原 Word；系统会保留当前选择，完成关联后进入优化':job.reference_jd_kind==='AI_GENERATED_REFERENCE'?'依据已完成的 AI 参考 JD 优化，非企业官方要求':'针对已完成的岗位资料优化原 Word'}
          onClick={()=>{setSelectedJobUrl(job.official_url);setRequestedOptimizationJobId(historyJobId(selected.id,i))}}>
           <Sparkles size={15}/> 优化这个岗位的简历
@@ -306,7 +314,9 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
     result={{profile:historyProfile,matches:historyJobs}}
     researchReport={selected.research_report} researchJobs={historyLeads}
     initialOptimizationJob={selectedOptimizationJob}
-    sourceResume={original} accountScope={selected.id}
+    sourceResume={/\.docx$/i.test(original.name)?original:undefined}
+     sourceText={/\.pdf$/i.test(original.name)?pdfSourceText:undefined}
+     accountScope={selected.id}
     onClose={()=>setEditingJobId(null)}/>}
  </section>;
 }
