@@ -18,6 +18,7 @@ import '../styles/consumer-v5.css';
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
  reference_jd:string;reference_disclaimer:string;resume_quote:string;match_score:number;
+ reference_jd_kind?:'VERIFIED_OFFICIAL_JD'|'AI_GENERATED_REFERENCE';jd_version_id?:string;jd_sha256?:string;jd_verified_at?:string;
  evidence_coverage_percent?:number;score_method?:string;
  reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
@@ -286,6 +287,10 @@ export function V5TestPage({user}:{user:User|null}){
    const docs=items.filter(x=>/\.docx$/i.test(x.name));
    setWordResumes(docs);
    setSelectedWordId(old=>docs.some(x=>x.id===old)?old:docs[0]?.id||'');
+   // Existing links from the private resume vault keep their selected source.
+   const requested=new URLSearchParams(window.location.search).get('resume');
+   const fromVault=requested&&items.find(item=>item.id===requested);
+   if(fromVault)void chooseSavedResume(fromVault);
   }).catch(()=>{if(!closed)setWordResumes([]);});
   return()=>{closed=true;};
  },[loggedIn]);
@@ -397,7 +402,7 @@ export function V5TestPage({user}:{user:User|null}){
    {!loggedIn?<section className="v5-panel v5-upload-panel">
     <h2 className="v5-field-heading">先登录求职者账号</h2>
     <p className="v5-field-help">研究任务、已保存报告和简历文件仅对当前账号开放。</p>
-    <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
+    <a className="v5-primary" href="/candidate/login?next=%2Fcandidate%2Fmatch">前往登录 <ArrowRight size={16}/></a>
    </section>:<div className="v5-workspace">
     {!testsReady?<section className="v5-service-banner" role="status">
      <LockKeyhole size={19} aria-hidden="true"/>
@@ -408,6 +413,7 @@ export function V5TestPage({user}:{user:User|null}){
       <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
        <RefreshCw size={14}/> 重新检测服务状态
       </button>
+      {!readinessChecking?<a className="v5-secondary" href="/candidate/match-legacy">旧版匹配应急入口</a>:null}
      </div>
     </section>:null}
     {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
@@ -452,7 +458,7 @@ export function V5TestPage({user}:{user:User|null}){
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
         onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
-       {resume.length>MAX_V5_RESUME_LENGTH?<p className="v5-error" role="alert">已识别 {resume.length.toLocaleString('zh-CN')} 字，超过当前 20,000 字完整分析容量。系统不会静默舍弃后半段内容，请先核对或精简。</p>:null}
+       {resume.length>MAX_V5_RESUME_LENGTH?<p className="v5-error" role="alert">已识别 {resume.length.toLocaleString('zh-CN')} 字，超过当前 120,000 字完整分析容量。系统不会静默舍弃后半段内容，请先核对或精简。</p>:null}
       </details>
       <header className="v5-section-title">
        <h2>2. 选择工作方向</h2>
@@ -664,7 +670,9 @@ export function V5TestPage({user}:{user:User|null}){
        <span className="v5-chip is-gap">尚需补足 {report.comparisons?.filter(item=>item.status==='GAP').length||0} 项</span>
       </div>
       <div className="v5-source-caveat"><ShieldCheck size={17} style={{flex:'none',marginTop:1}}/>
-       <span>岗位要求来自明确标注的 AI 参考 JD，尚未核实为企业官方要求。分数是简历证据参考分，不是录用概率。</span>
+       <span>{report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'&&report.jd_version_id?
+        '本报告使用独立核验的企业官方 JD 存档'+(report.jd_verified_at?'（核验于 '+report.jd_verified_at.slice(0,10)+'）':'')+'；企业当前是否仍在招聘请以官网为准。分数不是录用概率。':
+        '岗位要求来自明确标注的 AI 参考 JD，尚未核实为企业官方要求。分数是简历证据参考分，不是录用概率。'}</span>
       </div>
       <div className="v5-actionbar">
        <button className="v5-primary" type="button" aria-expanded={openPanel==='research'}
@@ -705,7 +713,7 @@ export function V5TestPage({user}:{user:User|null}){
         {item.resume_evidence?<small>简历依据：{item.resume_evidence}</small>:null}
        </div>)}
       </div>
-      <div className="v5-detail-section"><h3>AI 参考岗位职责</h3>
+      <div className="v5-detail-section"><h3>{report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'?'企业官方 JD（已独立核验）':'AI 参考岗位职责'}</h3>
        <p>{report.reference_jd}</p>
       </div>
       <div className="v5-detail-section"><h3>简历调整建议</h3>
@@ -715,7 +723,7 @@ export function V5TestPage({user}:{user:User|null}){
      {openPanel==='optimize'?<section className="v5-optimization" aria-label="针对岗位优化简历">
       <div className="v5-optimization-head">
        <div><h3>针对这个岗位，优化你的原 Word</h3>
-        <p>以你本人已保存的 DOCX 为基础，逐项审核建议并导出独立 Word / PDF 版本。参考 JD 不作为企业真实招聘要求。</p>
+        <p>以你本人已保存的 DOCX 为基础，逐项审核建议并导出独立 Word / PDF 版本。{report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'?'本次依据已存档的官方 JD；岗位时效请以企业官网为准。':'AI 参考 JD 不作为企业真实招聘要求。'}</p>
        </div>
        <button className="v5-secondary" type="button" onClick={()=>{if(canLeaveWord())setOpenPanel(null);}}>关闭工作区</button>
       </div>
@@ -729,7 +737,9 @@ export function V5TestPage({user}:{user:User|null}){
       {targetJob&&targetProfile&&selectedWord?
        <Suspense fallback={<p role="status" className="v5-editor-loading">正在安全加载原 Word 优化工作区…</p>}>
         <TargetedResumeOptimization key={selectedWord.id+':'+report.source_url} profile={targetProfile}
-         job={targetJob} sourceResume={selectedWord} requireVerifiedJd={false} skipOfficialVerification={true}
+         job={targetJob} sourceResume={selectedWord}
+         requireVerifiedJd={Boolean(report.jd_version_id&&report.jd_sha256)}
+         skipOfficialVerification={!(report.jd_version_id&&report.jd_sha256)}
          onDraftDirtyChange={setWordDirty}/>
        </Suspense>:null}
      </section>:null}

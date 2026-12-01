@@ -2,7 +2,7 @@ import {createContext,Suspense,useContext,useLayoutEffect,useRef,useState,type R
 import {createPortal} from 'react-dom';
 
 const WorkspaceContainer=createContext<HTMLDivElement|null>(null);
-export const isMatchWorkspaceRoute=(route:string)=>route==='/candidate/match'||route==='/candidate/account/match';
+export const isMatchWorkspaceRoute=(route:string)=>route==='/candidate/match-legacy'||route==='/candidate/account/match-legacy';
 
 // The portal container identity never changes during an authenticated session.
 // Moving its DOM node does not unmount its React tree or cancel the request.

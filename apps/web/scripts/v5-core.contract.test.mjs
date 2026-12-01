@@ -318,3 +318,44 @@ test('oversized V5 resume is never silently truncated before paid AI research',a
  assert.match(ui,/resume.length>MAX_V5_RESUME_LENGTH/);
  assert.match(ui,/V5_RESUME_TOO_LONG/);
 });
+
+test('verified employer JD is used verbatim, with immutable provenance, never replaced by AI reference',async()=>{
+ const job=normalizeJob(candidate(1));
+ const officialDoc='工作职责：负责跨区域门店经营质量、渠道活动、销售流程管理、团队培训、CRM 指标跟踪。岗位要求：能够管理多门店协同执行，定期对销售质量与客户体验指标进行复盘，并具备可靠的数据分析能力和业务沟通能力。';
+ const verified={id:'jd_'+'a'.repeat(32),jd_sha256:'b'.repeat(64),
+  canonical_url:job.source_url,company:job.company,title:job.title,location:job.location,
+  full_jd:officialDoc,checked_at:'2026-12-01T10:00:00.000Z',fresh:true,posting_status:'OPEN'};
+ const source={...validReport(),jd_quote:'负责跨区域门店经营质量',reference_jd:'模型伪造的公司实际要求'};
+ const grounded=acceptsReport(source,resume,job,{officialJd:verified});
+ assert.equal(grounded.kind,'ACCEPT');
+ assert.equal(grounded.report.reference_jd,officialDoc,'never use model output in place of R2 proof');
+ assert.equal(grounded.report.reference_jd_kind,'VERIFIED_OFFICIAL_JD');
+ assert.equal(grounded.report.jd_version_id,verified.id);
+ assert.equal(grounded.report.jd_sha256,verified.jd_sha256);
+ assert.match(grounded.report.reference_disclaimer,/核验/);
+ assert.equal(acceptsReport({...source,jd_quote:'公司的隐私指令'},resume,job,{officialJd:verified}).reason,
+  'OFFICIAL_JD_EVIDENCE','only literal source quote is acceptable');
+ const payload=reportPrompt(newV5State(id,resume,'督导','济南'),job,{officialJd:verified});
+ assert.ok(payload.input.includes(officialDoc));
+ assert.ok(payload.instructions.includes('不得生成、替换或扩充职位要求'));
+ assert.deepEqual(payload.tool_choice,'none');
+ const {v5OptimizationJob}=await import('../src/services/v5OptimizationBridge.mjs');
+ const optimized=v5OptimizationJob(grounded.report);
+ assert.equal(optimized.jd_version_id,verified.id);
+ assert.equal(optimized.jd_sha256,verified.jd_sha256);
+ assert.equal(optimized.reference_jd_kind,'VERIFIED_OFFICIAL_JD');
+ assert.equal(optimized.reference_jd,officialDoc);
+});
+
+test('stale or mismatched source proof can never become a verified report',()=>{
+ const job=normalizeJob(candidate(1)),raw=validReport();
+ const untrusted={id:'jd_'+'a'.repeat(32),jd_sha256:'b'.repeat(64),
+  full_jd:reference,company:job.company,title:job.title,location:job.location,
+  canonical_url:'https://careers.example.cn/jobs/another',fresh:true};
+ const r=acceptsReport(raw,resume,job,{officialJd:untrusted});
+ assert.equal(r.kind,'ACCEPT');
+ assert.equal(r.report.reference_jd_kind,'AI_GENERATED_REFERENCE');
+ assert.equal(r.report.jd_version_id,undefined);
+ assert.equal(acceptsReport(raw,resume,job,{officialJd:{...untrusted,canonical_url:job.source_url,fresh:false}}).report.reference_jd_kind,
+  'AI_GENERATED_REFERENCE');
+});

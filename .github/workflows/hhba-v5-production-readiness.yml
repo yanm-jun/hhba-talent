@@ -9,6 +9,12 @@ on:
   push:
     branches: [main]
     paths:
+      - 'apps/web/functions/_lib/v5-*.js'
+      - 'apps/web/functions/api/match-v5/**'
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/main.tsx'
+      - 'services/match-background/runner-v5.mjs'
+      - 'services/match-background/worker.mjs'
       - 'apps/web/scripts/v5-production-readiness.mjs'
       - '.github/workflows/hhba-v5-production-readiness.yml'
 permissions:

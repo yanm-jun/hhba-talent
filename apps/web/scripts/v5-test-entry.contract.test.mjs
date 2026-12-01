@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page=readFileSync(new URL('../src/pages/V5TestPage.tsx',import.meta.url),'utf8');
 const app=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
-test('V5 user pilot has separate authenticated route and does not silently replace V4 matching',()=>{
+test('V5 is the main authenticated match route while old V4 remains available separately',()=>{
  assert.match(app,/route==='\/candidate\/v5-test'/);
  assert.match(app,/V5TestPage user=\{user\}/);
  assert.match(app,/route==='\/candidate\/match'/);
