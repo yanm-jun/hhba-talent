@@ -118,7 +118,7 @@ export async function wordSourceBytes(id:string,revision:number,jobId?:string,si
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
   throw Error('Word 文件格式不正确，请重试。');
  const bytes=new Uint8Array(await response.arrayBuffer());
- if(bytes.length<100||bytes.length>3*1024*1024||
+ if(bytes.length<100||bytes.length>12*1024*1024||
   bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4)
   throw Error('原 Word 文件不完整。');
  return bytes;
