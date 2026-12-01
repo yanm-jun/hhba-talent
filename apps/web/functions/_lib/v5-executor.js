@@ -79,15 +79,22 @@ async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
   return {jobId:job.id,sourceStatus,excluded:true};
- // Read only the exact, still-fresh, independently verified employer JD.
- // Public D1/R2 may be unavailable: never block a useful clearly labelled AI reference report.
+ // Prefer a source-backed official JD BEFORE spending tokens on scoring.
+ // Independent public verification uses an allowlisted direct/ATS locator,
+ // with its own short deadline; it receives URL only, never the applicant CV.
+ // An unsupported/blocked source remains an explicitly AI-reference job.
  let officialJd=null;
  try{
-  const cached=await readFreshJobJdByUrl(env,job.source_url);
-  if(cached?.fresh===true&&cached.canonical_url===job.source_url&&
-   cached.posting_status!=='CLOSED'&&cached.id&&cached.jd_sha256&&
-   typeof cached.full_jd==='string'&&cached.full_jd.length>=80)officialJd=cached;
- }catch{/* cache failures cannot stop private matching */}
+  officialJd=await readFreshJobJdByUrl(env,job.source_url);
+  if(!officialJd){
+   const checked=await v5CollectVerifiedJobJd(env,{source_url:job.source_url},{fetcher});
+   if(checked.status==='VERIFIED_JD_ARCHIVED')
+    officialJd=await readFreshJobJdByUrl(env,job.source_url);
+  }
+  if(officialJd?.fresh!==true||officialJd.canonical_url!==job.source_url||
+    officialJd.posting_status==='CLOSED'||!officialJd.id||!officialJd.jd_sha256||
+    typeof officialJd.full_jd!=='string'||officialJd.full_jd.length<80)officialJd=null;
+ }catch{officialJd=null;} // Source failures cannot stop private matching.
  const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus},{officialJd}),
   'reference-report',{fetcher});
  const assessment=acceptsReport(output.json,state.resume,job,{officialJd});
