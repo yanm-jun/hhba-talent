@@ -223,7 +223,7 @@ def premium_completed_reports(browser,viewport):
     page.evaluate('window.qaShowPremiumReports()')
     pane=page.get_by_test_id('qa-premium-reports')
     pane.get_by_role('tab',name='研究报告').click()
-    expect(pane.get_by_text('你的职业研究报告，已完成。')).to_be_visible(timeout=15000)
+    expect(pane.get_by_text('本轮职业研究已结束。')).to_be_visible(timeout=15000)
     expect(pane.locator('.hhba-rf-report')).to_have_count(1)
     expect(pane.get_by_text('首份区域管理报告')).to_be_visible()
     pane.get_by_role('button',name='下一份报告').click()
