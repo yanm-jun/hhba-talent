@@ -6,7 +6,7 @@ import {ArrowRight,BriefcaseBusiness,Clock3,FileText,History,LoaderCircle,Search
 import {Link} from '../router';
 import {CandidateMatchNativeDialog} from './CandidateMatchNativeDialog';
 import {ArchivedPdfSourceReview} from './ArchivedPdfSourceReview';
-import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResume,
+import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResume,rememberMatchHistoryView,
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
@@ -130,6 +130,12 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
    // Switching modes reuses the saved historical snapshot; no new job search.
    const detail=selected?.id===id?selected:await getMatchHistory(id);
    if(request!==openVersion.current)return;
+   const allJobs=[...detail.matches,...(detail.research_leads||[])];
+   if(selected?.id!==id||!selectedJobUrl){
+    const viewed=detail.last_viewed_index;
+    if(Number.isSafeInteger(viewed)&&viewed!==null&&viewed!==undefined&&
+       viewed>=0&&viewed<allJobs.length)setSelectedJobUrl(allJobs[viewed].official_url);
+   }
    setSelected(detail);setView(nextView);setOpeningView(null);
    if(nextView==='optimize'){
     try{
@@ -252,7 +258,14 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
      {pendingPdfJobId&&original&&<ArchivedPdfSourceReview resume={original} jobKey={pendingPdfJobId}
       onReady={text=>{setPdfSourceText(text);setEditingJobId(pendingPdfJobId);setPendingPdfJobId(null);}}
       onCancel={()=>setPendingPdfJobId(null)}/>}
-     {selected.research_report&&<MatchResearchPanels key={selected.id} allowArchivedOptimization report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=reopenableArchivedReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
+     {selected.research_report&&<MatchResearchPanels key={selected.id} allowArchivedOptimization report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={url=>{
+      setSelectedJobUrl(url);
+      const index=[...historyJobs,...historyLeads].findIndex(job=>job.official_url===url);
+      if(index>=0)void rememberMatchHistoryView(selected.id,index).catch(()=>{});
+     }} onOptimize={job=>{const complete=reopenableArchivedReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);
+      const index=[...historyJobs,...historyLeads].findIndex(item=>item.id===job.id);
+      if(index>=0)void rememberMatchHistoryView(selected.id,index).catch(()=>{});
+      setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
      {selected.new_job_count>0&&<p className="hhba-match-history-new">{'相较之前已保存的记录，本次新发现 '+selected.new_job_count+' 个未推荐过的岗位。'}</p>}
      {(selected.research_report?[]:selected.matches).map((job,i)=>{
       const href=safeJobUrl(job.official_url);
@@ -271,7 +284,11 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
         {href&&<a href={href} target="_blank" rel="noopener noreferrer">查看原招聘页面（仍需确认在招） <ArrowRight size={14}/></a>}
         {view==='optimize'&&<button type="button" disabled={busy||!reopenableArchivedReport(historyJobs[i])}
          title={!original?'请先关联原 Word；系统会保留当前选择，完成关联后进入优化':job.reference_jd_kind==='AI_GENERATED_REFERENCE'?'依据已完成的 AI 参考 JD 优化，非企业官方要求':'针对已完成的岗位资料优化原 Word'}
-         onClick={()=>{setSelectedJobUrl(job.official_url);setRequestedOptimizationJobId(historyJobId(selected.id,i))}}>
+         onClick={()=>{
+          setSelectedJobUrl(job.official_url);
+          void rememberMatchHistoryView(selected.id,i).catch(()=>{});
+          setRequestedOptimizationJobId(historyJobId(selected.id,i));
+         }}>
           <Sparkles size={15}/> 优化这个岗位的简历
          </button>}
        </div>
