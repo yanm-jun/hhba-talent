@@ -7,7 +7,7 @@ import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Re
 import {getSessionTask,researchTaskKey} from '../../_lib/v4-session-match-task.js';
 import {readMatchTask} from '../../_lib/v4-match-checkpoint-storage.js';
 import {completedV4JobDeltas} from '../../_lib/v4-independent-job-delivery.js';
-import {v4TaskTargets,v4ReportDeliveryLimit} from '../../_lib/v4-curated-reports.js';
+import {v4ArchiveReportDeliveryLimit} from '../../_lib/v4-curated-reports.js';
 const KIND='HHBA_ACCOUNT_MATCH_HISTORY_V1';
 const send=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
@@ -104,8 +104,7 @@ export async function onRequest({request,env}){
     const saved=await archiveAcceptedV4Report(db,{phone:session.phone,taskKey,
      generation:currentTask.generation,resumeId:currentTask.resume_id,
      roleHint:currentTask.role,job,
-      deliveryLimit:v4TaskTargets(checkpoint).employerDriven?
-       v4ReportDeliveryLimit(checkpoint):null});
+      deliveryLimit:v4ArchiveReportDeliveryLimit(checkpoint)});
     if(saved.saved)synced++;
    }
    return send({ok:true,kind:KIND,synced,
