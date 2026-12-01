@@ -92,6 +92,12 @@ def live_match_health(*, allow_transient_outage: bool) -> None:
     raise subprocess.CalledProcessError(result.returncode, cmd)
 
 
+def should_run_live_health(branch: str, strict: bool) -> bool:
+    # Normal production builds should depend on deterministic code contracts,
+    # not paid model availability, network latency or relay secrets.
+    return strict or branch != "main"
+
+
 def match_contracts() -> None:
     # Cloudflare's log API truncates large builds. Keep every test and its
     # exit status, but summarize synthetic per-request usage noise.
@@ -129,7 +135,13 @@ def main() -> None:
     # Results appear in build logs with only coarse status/error codes.
     if (os.environ.get('CF_PAGES_BRANCH') == 'main' and os.environ.get('HHBA_MATCH_V4_READY') == '1') or os.environ.get('CF_PAGES_BRANCH') in ('feat/simple-resume-match-v4-20261124', 'fix/v4-open-job-discovery-20261124', 'fix/v4-direct-ai-recommend-20261124', 'fix/v4-autonomous-pipeline-20261124', 'perf/v4-work-conserving-batches-20261125'):
         match_contracts()
-        live_match_health(allow_transient_outage=os.environ.get('CF_PAGES_BRANCH') == 'main' and os.environ.get('HHBA_STRICT_AI_RELEASE_GATE') != '1')
+        branch = os.environ.get('CF_PAGES_BRANCH', '')
+        strict = os.environ.get('HHBA_STRICT_AI_RELEASE_GATE') == '1'
+        if should_run_live_health(branch, strict):
+            live_match_health(allow_transient_outage=False)
+        else:
+            print("HHBA_RELEASE_AI_HEALTH=DEFERRED_TO_RUNTIME_ACCEPTANCE; "
+                  "synthetic contract gate passed; real provider not invoked during build", flush=True)
 
     # Dedicated joint acceptance uses the real OpenAI provider and a synthetic resume.
     # Never run the paid 500-to-50 benchmark on ordinary production builds.
