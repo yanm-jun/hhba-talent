@@ -437,6 +437,41 @@ export function V5TestPage({user}:{user:User|null}){
      </div>
     </section>:null}
     {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
+    {taskId?<section className="v5-intelligence-stage" aria-label="HHBA 职业研究工作区">
+     <HHBASiriReferenceOrb taskId={taskId} completedReports={count}
+      phase={siriPhase} active={isActive&&connection!=='retrying'}/>
+     <div className="v5-intelligence-caption">
+      <span>HHBA · AI CAREER INTELLIGENCE</span>
+      <h2>{stage}</h2>
+      <p>真实完成报告 {count} / 20 {count===21?'· 多交付一份完整报告':''}</p>
+      <div className="v5-intelligence-meter" role="progressbar" aria-label="报告交付进度"
+       aria-valuemin={0} aria-valuemax={20} aria-valuenow={Math.min(20,count)}>
+       <span style={{width:Math.min(100,count*5)+'%'}}/>
+      </div>
+     </div>
+     <nav className="v5-research-tabs" role="tablist" aria-label="职业研究阶段">
+      {([{id:'portrait',label:'职业画像'},{id:'explore',label:'机会探索'},
+       {id:'reports',label:'研究报告'}] as const).map(item=>
+       <button key={item.id} type="button" role="tab"
+        aria-selected={v5View===item.id}
+        className={v5View===item.id?'is-selected':''}
+        onClick={()=>{if(!canLeaveWord())return;manuallySelectedView.current=true;setV5View(item.id);}}>
+        {item.label}{item.id==='reports'&&count>0?<span>{count}</span>:null}
+       </button>)}
+     </nav>
+    </section>:null}
+    {taskId&&v5View==='portrait'?<section className="v5-panel v5-portrait-panel" aria-label="职业画像">
+     <h2>职业画像 · 依据你的真实简历</h2>
+     {task?.career_profile?<div className="v5-portrait-content">
+      <p>{task.career_profile.career_summary||'职业画像正在完善。'}</p>
+      <h3>可迁移的专业技能</h3>
+      <div className="v5-portrait-pills">{(task.career_profile.skills||[]).map((x,i)=><span key={i}>{x}</span>)}</div>
+      <h3>重点职业方向</h3>
+      <div className="v5-portrait-pills">{(task.career_profile.role_directions||[]).map((x,i)=><span key={i}>{x}</span>)}</div>
+      <h3>已识别的行业经历</h3>
+      <p>{(task.career_profile.industry_experience||[]).join(' · ')||'未形成可核实的行业总结'}</p>
+     </div>:<p role="status">正在依据完整简历提取职业画像；仅展示已保存的分析结果。</p>}
+    </section>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
       <header className="v5-upload-heading">
@@ -519,7 +554,7 @@ export function V5TestPage({user}:{user:User|null}){
       </div>
       <p className="v5-aside-footnote">AI 参考岗位要求均会注明，实际招聘条件请以来源网页为准。</p>
      </aside>
-    </div>:<section className="v5-panel v5-task-summary v5-classic-research" aria-label="当前研究进度">
+    </div>:v5View==='explore'?<section className="v5-panel v5-task-summary v5-classic-research" aria-label="当前研究进度">
      <header className="v5-classic-research-heading">
       <span className="v5-classic-research-symbol"><BriefcaseBusiness size={21} aria-hidden="true"/></span>
       <div className="v5-classic-research-heading-copy">
@@ -593,10 +628,11 @@ export function V5TestPage({user}:{user:User|null}){
       </li>)}</ul>
       <p>仅为来源线索，不代表已核实企业招聘要求；完整报告完成后才纳入正式结果。</p>
      </div>:null}
-     {activityLog.length>1?<details className="v5-activity-history v5-classic-research-journal">
-      <summary>查看本次打开期间的研究动态（{activityLog.length} 条）</summary>
-      <ol>{activityLog.map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
-       <time>{new Date(event.at).toLocaleTimeString('zh-CN')}</time> · {v5EventText(event)}
+     {journal.length>0?<details className="v5-activity-history v5-classic-research-journal" open>
+      <summary>已保存的真实研究动态（{journal.length} 条，重新打开仍可查看）</summary>
+      <ol>{journal.slice().reverse().map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
+       <time>{new Date(event.at).toLocaleString('zh-CN')}</time> · {v5EventText(event)}
+       {'company' in event&&event.company?<small> · {event.company} · {'title' in event?event.title:''}</small>:null}
       </li>)}</ol>
      </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
@@ -643,7 +679,7 @@ export function V5TestPage({user}:{user:User|null}){
       </button>)}
      </div>
     </details>:null}
-    {rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
+    {v5View==='reports'&&rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
      <label>快速找岗位
       <input aria-label="按岗位、企业或城市筛选" value={reportFilter} disabled={wordDirty&&openPanel==='optimize'}
        onChange={event=>{setReportFilter(event.target.value);setSelectedReportId(null);}} placeholder="岗位 / 企业 / 城市"/>
@@ -658,13 +694,13 @@ export function V5TestPage({user}:{user:User|null}){
      </label>
      <span className="v5-filter-count">{reports.length} / {rawReports.length} 份报告</span>
     </div>:null}
-    {newReportCount>0&&report?<div className="v5-new-report" role="status">
+    {newReportCount>0&&report&&v5View==='reports'?<div className="v5-new-report" role="status">
      <CheckCircle2 size={17}/> 有 {newReportCount} 份新报告已保存，当前阅读位置不会改变。
      <button type="button" className="v5-secondary" onClick={()=>{
       setNewReportCount(0);reportHeadingRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
      }}>继续查看</button>
     </div>:null}
-    {report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
+    {v5View==='reports'&&report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
      <div className="v5-report-summary" role="region" tabIndex={0}
       aria-label="岗位卡片，支持左右方向键和左右滑动"
       onTouchStart={event=>{
@@ -767,7 +803,7 @@ export function V5TestPage({user}:{user:User|null}){
          onDraftDirtyChange={setWordDirty}/>
        </Suspense>:null}
      </section>:null}
-    </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
+    </article>:taskId&&v5View==='reports'?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
      <FileText size={25}/>
      <h3>{rawReports.length>0?'没有符合当前条件的岗位':task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
      <p>{rawReports.length>0?'已完成的报告仍然保存着，调整搜索内容即可查看。':task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':
