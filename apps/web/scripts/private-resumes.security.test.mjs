@@ -148,10 +148,26 @@ test('explicit storage consent, same-origin and actual file format are required'
  assert.equal((await invoke(f,'',PHONE_A,'POST',PDF,{filename:'../../secret.pdf'})).response.status,400);
  assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(48,5))).response.status,400);
  assert.equal((await invoke(f,'',PHONE_A,'POST',PDF,{mime:docxMime})).response.status,415);
- assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(3*1024*1024+1,5))).response.status,413);
+ assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(12*1024*1024+1,5),{filename:'oversized.docx',mime:docxMime})).response.status,413);
  assert.equal(f.objects.size,0);
  assert.equal(f.resumes.size,0);
 });
+test('PDF larger than the old 3 MB vault ceiling now saves with authenticated attachment access',async()=>{
+ const f=fixture();
+ const large=Buffer.concat([
+  Buffer.from('%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n'),
+  Buffer.alloc(3*1024*1024,32),
+  Buffer.from('\\n%%EOF\\n')
+ ]);
+ const saved=await invoke(f,'',PHONE_A,'POST',large);
+ assert.equal(saved.response.status,201);
+ assert.equal(saved.payload.item.size,large.length);
+ const downloaded=await invoke(f,'/'+saved.payload.item.id+'/download',PHONE_A);
+ assert.equal(downloaded.response.status,200);
+ assert.equal(Number(downloaded.response.headers.get('Content-Length')),large.length);
+ assert.equal((await invoke(f,'/'+saved.payload.item.id+'/download',PHONE_B)).response.status,404);
+});
+
 test('valid document container passes; macros and zip bombs are rejected',()=>{
  const docx=createDocx();
  assert.deepEqual(validateResumeBytes(new Uint8Array(docx),'sample.docx'),{
@@ -297,7 +313,7 @@ test('duplicate preflight rejects malformed fingerprints and cross-site requests
   {sha256:'abc',size:PDF.length},
   {sha256:'a'.repeat(64),size:0},
   {sha256:'a'.repeat(64),size:'75'},
-  {sha256:'a'.repeat(64),size:3*1024*1024+1},
+  {sha256:'a'.repeat(64),size:64*1024*1024+1},
  ];
  for(const body of bad){
   const response=await invoke(f,'/check',PHONE_A,'POST',Buffer.from(JSON.stringify(body)),{mime:'application/json'});
