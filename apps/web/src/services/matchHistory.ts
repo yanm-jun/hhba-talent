@@ -76,7 +76,7 @@ export async function linkMatchHistoryResume(historyId:string,resumeId:string):P
 export type SavedV4ReportSummary={
  id:string;run_id:string;resume_id:string|null;role_hint:string;
  created_at:string;updated_at:string;company:string;title:string;
- location:string;match_score:number;reference_only:boolean;
+ location:string;match_score:number;reference_only:boolean;last_viewed?:boolean;
 };
 export type SavedV4ReportDetail={
  id:string;resume_id:string|null;created_at:string;updated_at:string;job:HistoryMatchedJob;
@@ -85,6 +85,12 @@ export async function listSavedV4Reports():Promise<SavedV4ReportSummary[]>{
  const result=await request('/saved-reports');
  if(!Array.isArray(result.items))throw Error('岗位报告列表尚未准备好。');
  return result.items as SavedV4ReportSummary[];
+}
+export async function rememberSavedV4ReportView(id:string):Promise<void>{
+ if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))
+  throw Error('岗位报告标识无效。');
+ const result=await request('/saved-reports/view','POST',{report_id:id});
+ if(result.remembered!==true)throw Error('浏览位置暂时无法保存。');
 }
 export async function getSavedV4Report(id:string):Promise<SavedV4ReportDetail>{
  if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))throw Error('报告标识无效。');
