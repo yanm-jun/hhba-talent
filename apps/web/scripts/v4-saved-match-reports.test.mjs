@@ -144,8 +144,11 @@ test('completed account-owned reference dossiers reopen the exact Word editor; n
  assert.match(archived,/data-hhba-archived-optimize="true"/);
  assert.match(archived,/completeArchivedJob\(archivedJob\(job,report.id\)\)/);
  assert.match(archived,/onClick=\{\(\)=>onOptimize\(report\)\}/);
- assert.match(archived,/canOptimize=\{\/\\.docx\$\/i\.test\(resume\.name\)\}/);
- assert.match(archived,/sourceResume=\{resume\}/);
+ assert.match(archived,/canOptimize=\{\/\\.\(\?:pdf\|docx\)\$\/i\.test\(resume\.name\)\}/);
+ assert.match(archived,/sourceResume=\{\/\\.docx\$\/i\.test\(resume\.name\)\?resume:undefined\}/);
+ assert.match(archived,/sourceText=\{\/\\.pdf\$\/i\.test\(resume\.name\)\?pdfSourceText:undefined\}/);
+ assert.match(archived,/inspectResumeTextLocally\(candidate\)/);
+ assert.match(archived,/extracted\.needsOcr/);
  assert.match(archived,/initialOptimizationJob=\{archivedJob\(editing.job,editing.id\)\}/);
  assert.match(archived,/accountScope=\{editing.id.slice\(0,64\)\}/);
  assert.match(archived,/reference_jd_basis/);
