@@ -110,3 +110,29 @@ test('backfill older verified V4 URLs as unverified V5 hints without overriding 
  assert.equal(hints.some(x=>x.url===reference.source_url),false);
  db.close();
 });
+
+test('recent V4 official source cannot revive a V5-closed posting in shared V4 discovery',async()=>{
+ const {db,env}=setup(),now=Date.now(),job=lead('closed-v4-recent');
+ db.prepare("INSERT INTO hhba_v4_public_job_assets(url,company,title,location,kind,jd_version_id,checked_at) VALUES(?,?,?,?,?,?,?)")
+  .run(job.source_url,job.company,job.title,job.location,'OFFICIAL','jd_'+ 'c'.repeat(32),new Date(now).toISOString());
+ assert.ok((await unifiedPublicJobHints(env,profile,'区域督导',{now})).some(x=>x.url===job.source_url),
+  'the V4 source exists prior to closure');
+ await v5RecordPublicSourceProbe(env,job,'SOURCE_CLOSED',{now});
+ const hidden=await unifiedPublicJobHints(env,profile,'区域督导',{now});
+ assert.ok(!hidden.some(x=>x.url===job.source_url),'V5 CLOSED overrides a recently verified V4 cache');
+ assert.equal(hidden.some(x=>x.source_status==='VERIFIED_JD'),false);
+ db.close();
+});
+test('a failing tombstone lookup drops only unverified V4 shortcuts instead of aborting live discovery',async()=>{
+ const {db,env}=setup(),job=lead('on-v4-but-db-error');
+ db.prepare("INSERT INTO hhba_v4_public_job_assets(url,company,title,location,kind,jd_version_id,checked_at) VALUES(?,?,?,?,?,?,?)")
+  .run(job.source_url,job.company,job.title,job.location,'OFFICIAL','jd_'+ 'e'.repeat(32),new Date().toISOString());
+ const original=env.HHBA_JOB_JD_DB;
+ env.HHBA_JOB_JD_DB={...original,prepare:sql=>{
+  if(sql.includes("source_status='CLOSED' AND url IN"))throw Error('TOMBSTONE_READ_FAILED');
+  return original.prepare(sql);
+ }};
+ const hints=await unifiedPublicJobHints(env,profile,'区域督导');
+ assert.ok(!hints.some(x=>x.url===job.source_url));
+ db.close();
+});
