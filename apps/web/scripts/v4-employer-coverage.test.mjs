@@ -76,10 +76,18 @@ test('different employers and same-name postings keep independently versioned jo
 
 test('independent report delivery can replenish more employers without changing finished reports or imposing a job-count cap',()=>{
  const cp={...newTask(pool(20,20)),phase:'verification',priorState:{matches:[]}};
+ // Twenty truly completed reports still leave one genuine bonus slot.
+ cp.matches=cp.rows.map(([u,j])=>({
+  official_url:u,research_candidate_url:u,company:j.company,
+  source_type:'站外官方招聘',curated_suitable:true,match_score:85,
+  reference_jd_kind:'AI_GENERATED_REFERENCE',reference_jd:'岗位具体职责',
+  reference_jd_basis:'职位公开资料',report_status:'COMPLETE',
+  research_detail:{score_explanation:'简历匹配证据',comparisons:[]}
+ }));
  const next=v4PlanReferenceReplenishment(cp,{pendingReports:0,completedReports:20});
  assert.equal(next.phase,'research');
  assert.equal(next.research_goal,EMPLOYER_COVERAGE_GOAL);
- assert.equal(next.employer_search_goal,40);
+ assert.equal(next.employer_search_goal,21,'only one real additional employer is needed for the bonus slot');
  assert.equal(next.source_stop_target,20,'source_stop_target stays a legacy reference-first compatibility field');
  assert.equal(next.rows.length,20);
  assert.equal(v4PlanReferenceReplenishment(next,{pendingReports:0,completedReports:20}),null,
