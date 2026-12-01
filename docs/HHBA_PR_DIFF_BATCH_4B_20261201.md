@@ -196,7 +196,7 @@ https://github.com/yanm-jun/hhba-talent/pull/83 · 21 个变更文件
 - added: `docs/APPLY_ASSISTANT_AI_BILLING.md` (+32/-0)
 
 ## #82 — HOLD_PRODUCT：静态企业数据库不等于最新招聘 JD
-https://github.com/yanm-jun/hhba-talent/pull/82 · 200 个变更文件
+https://github.com/yanm-jun/hhba-talent/pull/82 · 289 个变更文件（完整分页）
 
 - added: `.github/workflows/hhba-all-company-chips-ci.yml` (+40/-0)
 - added: `.github/workflows/hhba-anker-2027-ci.yml` (+40/-0)
@@ -405,3 +405,95 @@ https://github.com/yanm-jun/hhba-talent/pull/80 · 3 个变更文件
 - added: `apps/web/public/images/hhba-brand-manifesto.webp` (+0/-0)
 - modified: `apps/web/scripts/join-us.contract.test.mjs` (+1/-1)
 - added: `docs/join-manifesto-scroll-preview-20261025.md` (+7/-0)
+
+## PR #82 — 第 3 页补充（89 个文件；总数 289）
+
+- modified: `apps/web/src/pages/CandidateJobsPage.tsx`
+- modified: `apps/web/src/pages/CandidateMatchPage.tsx`
+- added: `apps/web/src/pages/CiticsSecuritiesCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/CompanyProfilePage.tsx`
+- added: `apps/web/src/pages/CsairCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/DemoAuthPage.tsx`
+- added: `apps/web/src/pages/DomesticAutumnPage.tsx`
+- modified: `apps/web/src/pages/DomesticCompanyPage.tsx`
+- modified: `apps/web/src/pages/EmployerGrowthHubPage.tsx`
+- modified: `apps/web/src/pages/EmployerPublicJobsPage.tsx`
+- added: `apps/web/src/pages/GuangfaSecuritiesCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/HomePage.tsx`
+- added: `apps/web/src/pages/HuaanSecuritiesCompactProfilePage.tsx`
+- added: `apps/web/src/pages/HuayuVisionCompactProfilePage.tsx`
+- added: `apps/web/src/pages/HypergryphCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/IndexedCompanyPage.tsx`
+- added: `apps/web/src/pages/JoinUsPage.tsx`
+- added: `apps/web/src/pages/KpmgCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/MajorCompaniesPage.tsx`
+- modified: `apps/web/src/pages/MyEmployerApplicationsPage.tsx`
+- added: `apps/web/src/pages/NeteaseGamesCompactProfilePage.tsx`
+- added: `apps/web/src/pages/OfficialRecruitmentContinuePage.tsx`
+- added: `apps/web/src/pages/PfizerCompactProfilePage.tsx`
+- added: `apps/web/src/pages/PhoneAuthPage.tsx`
+- modified: `apps/web/src/pages/ResumeMatchPage.tsx`
+- added: `apps/web/src/pages/SchneiderCompactProfilePage.tsx`
+- added: `apps/web/src/pages/SfExpressCompactProfilePage.tsx`
+- added: `apps/web/src/pages/TalentCityDirectory.tsx`
+- added: `apps/web/src/pages/TalentJinanGuidePreview.tsx`
+- added: `apps/web/src/pages/TalentJinanPolicyPreview.tsx`
+- added: `apps/web/src/pages/TalentMatchingPage.tsx`
+- added: `apps/web/src/pages/TalentServicePage.tsx`
+- added: `apps/web/src/pages/TalentServiceRoutes.tsx`
+- added: `apps/web/src/pages/UnifiedV2CompanyPage.tsx`
+- added: `apps/web/src/pages/VisionPage.tsx`
+- added: `apps/web/src/pages/talentJinanPolicyPreview.css`
+- modified: `apps/web/src/router.tsx`
+- modified: `apps/web/src/services/api.ts`
+- modified: `apps/web/src/services/companyDirectory.ts`
+- added: `apps/web/src/services/domesticRebuildJobs.ts`
+- modified: `apps/web/src/services/featuredOfficialJobs.ts`
+- modified: `apps/web/src/services/liveRecruitment.ts`
+- added: `apps/web/src/services/majorJobMatching.ts`
+- added: `apps/web/src/services/realAuth.ts`
+- added: `apps/web/src/services/recruitmentOutbound.ts`
+- modified: `apps/web/src/styles/company-profiles.css`
+- modified: `apps/web/src/styles/company-visual-story.css`
+- added: `apps/web/src/styles/domestic-autumn-market.css`
+- modified: `apps/web/src/styles/domestic-company-search.css`
+- added: `apps/web/src/styles/employer-v2-search.css`
+- added: `apps/web/src/styles/experience-navigation.css`
+- added: `apps/web/src/styles/hhba-brand.css`
+- added: `apps/web/src/styles/home-open-letter.css`
+- added: `apps/web/src/styles/home-people-banner.css`
+- added: `apps/web/src/styles/join-vision.css`
+- added: `apps/web/src/styles/kpmg-compact-profile.css`
+- added: `apps/web/src/styles/major-company-flow.css`
+- added: `apps/web/src/styles/recruitment-outbound.css`
+- added: `apps/web/src/styles/recruitment-responsibility.css`
+- added: `apps/web/src/styles/role-auth.css`
+- added: `apps/web/src/styles/schneider-compact-profile.css`
+- added: `apps/web/src/styles/talent-carousel.css`
+- added: `apps/web/src/styles/talent-city-directory.css`
+- added: `apps/web/src/styles/talent-home-v4-final.css`
+- added: `apps/web/src/styles/talent-housing.css`
+- added: `apps/web/src/styles/talent-jinan-guide-preview.css`
+- added: `apps/web/src/styles/talent-matching.css`
+- added: `apps/web/src/styles/talent-policy-search.css`
+- added: `apps/web/src/styles/talent-portal.css`
+- added: `apps/web/src/styles/talent-service.css`
+- added: `apps/web/src/styles/talent-subpages.css`
+- added: `apps/web/src/styles/talent-v4.css`
+- added: `apps/web/src/styles/unified-v2-company.css`
+- added: `docs/HHBA_156_COMPANIES_IMAGE_TASK.md`
+- added: `docs/HHBA_156_DOMESTIC_PHOTO_QA_20261029.md`
+- added: `docs/HHBA_156_EMPLOYER_CONTENT_COVERAGE_20261029.md`
+- added: `docs/HHBA_DOMESTIC_REBUILD_STANDARD_20261029.md`
+- added: `docs/HHBA_RECRUITMENT_RESPONSIBILITY_PHASE1.md`
+- added: `docs/TALENT_HOUSING_MUNICIPALITIES_20261030.md`
+- added: `docs/TALENT_JINAN_APPLICATION_GUIDE_V31_20261030.md`
+- added: `docs/TALENT_JINAN_POLICY_LAYOUT_V3_SAMPLE_20261030.md`
+- added: `docs/TALENT_MATCHING_V4_20261030.md`
+- added: `docs/TALENT_MUNICIPAL_POLICIES_20261030.md`
+- added: `docs/TALENT_NATIONAL_SEARCH_V45.md`
+- added: `docs/TALENT_POLICY_DATA_GOVERNANCE.md`
+- added: `docs/TALENT_SHANDONG_V46_20261030.md`
+- added: `docs/TALENT_SHANDONG_V47_20261030.md`
+- added: `infra/migrations/20261026_recruitment_responsibility.sql`
+- modified: `ops/legacy-marketplace/admin-ui/unified-workbench.js`
