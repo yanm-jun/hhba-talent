@@ -1,9 +1,9 @@
-// New tasks stop expanding discovery after 20 distinct concrete job
-// candidates. Search snippets are evidence, not job vacancies, so 20 search
-// results must never be mistaken for 20 deliverable positions. Existing jobs
-// continue through JD verification, evidence scoring, and final report delivery.
-// This is an explicit user-requested stability limit, not a model reasoning cap.
+// New tasks research job opportunities across at least twenty different
+// employers, while delivering at most twenty evidence-grounded reports. Public
+// source URLs are leads, not verified vacancies. Legacy paid source-pool
+// checkpoints keep their pinned 20/27-candidate stop rule unchanged.
 export const CANDIDATE_TARGET=null,FINAL_TARGET=20,SOURCE_STOP_TARGET=20;
+export const EMPLOYER_COVERAGE_GOAL='EMPLOYER_COVERAGE_V1',EMPLOYER_COVERAGE_TARGET=20;
 export const PREVIOUS_SOURCE_POOL_FINAL_TARGET=30;
 export const PREVIOUS_CANDIDATE_TARGET=300,PREVIOUS_FINAL_TARGET=30;
 export const LEGACY_CANDIDATE_TARGET=500,LEGACY_FINAL_TARGET=50;
@@ -12,6 +12,16 @@ export const SOURCE_POOL_MODE='source_pool';
 // never silently change a paid 30-report / 50-report task during a deployment.
 export function v4TaskTargets(checkpoint=null){
  if(checkpoint?.search_mode===SOURCE_POOL_MODE){
+  // Only checkpoints explicitly created under the new search contract use
+  // employer-count stopping. A missing marker means legacy source-pool.
+  if(checkpoint.research_goal===EMPLOYER_COVERAGE_GOAL&&checkpoint.final_target===FINAL_TARGET){
+   const searchGoal=Number.isSafeInteger(checkpoint.employer_search_goal)&&
+    checkpoint.employer_search_goal>=EMPLOYER_COVERAGE_TARGET?
+    checkpoint.employer_search_goal:EMPLOYER_COVERAGE_TARGET;
+   return {candidateTarget:null,finalTarget:FINAL_TARGET,sourceDriven:true,
+    sourceStopTarget:SOURCE_STOP_TARGET,employerDriven:true,
+    employerTarget:EMPLOYER_COVERAGE_TARGET,employerSearchGoal:searchGoal};
+  }
   const former=checkpoint.final_target===PREVIOUS_SOURCE_POOL_FINAL_TARGET&&checkpoint.source_stop_target!==SOURCE_STOP_TARGET;
   // The first discovery wave aims for 20 concrete roles. If some were
   // rejected, an explicitly persisted larger wave target lets the same task
@@ -26,7 +36,9 @@ export function v4TaskTargets(checkpoint=null){
   typeof checkpoint.phase==='string'||Number.isSafeInteger(checkpoint.round)||
   Array.isArray(checkpoint.rows)||checkpoint?.candidate_target===LEGACY_CANDIDATE_TARGET))
   return {candidateTarget:LEGACY_CANDIDATE_TARGET,finalTarget:LEGACY_FINAL_TARGET,sourceDriven:false,sourceStopTarget:null};
- return {candidateTarget:null,finalTarget:FINAL_TARGET,sourceDriven:true,sourceStopTarget:SOURCE_STOP_TARGET};
+ return {candidateTarget:null,finalTarget:FINAL_TARGET,sourceDriven:true,
+  sourceStopTarget:SOURCE_STOP_TARGET,employerDriven:true,
+  employerTarget:EMPLOYER_COVERAGE_TARGET,employerSearchGoal:EMPLOYER_COVERAGE_TARGET};
 }
 // Do not mistake twenty researched vacancies for twenty suitable matches.
 // A new wave is requested only after the previous candidate wave has been
@@ -39,9 +51,15 @@ export function v4AdaptiveSourceTarget({sourceDriven=false,sourceStopTarget=null
   !Number.isSafeInteger(finalTarget)||finalTarget<=0)return null;
  return candidateCount+Math.max(1,finalTarget-Math.max(0,referenceCount));
 }
-export function v4SourceStopReached({sourceDriven=false,sourceStopTarget=null,sourceCount=0,candidateCount=0}={}){
- return sourceDriven&&Number.isSafeInteger(sourceStopTarget)&&sourceStopTarget>0&&
-   candidateCount>=sourceStopTarget;
+export function v4SourceStopReached({sourceDriven=false,sourceStopTarget=null,
+ sourceCount=0,candidateCount=0,employerDriven=false,employerCount=0,
+ employerSearchGoal=EMPLOYER_COVERAGE_TARGET}={}){
+ if(!sourceDriven)return false;
+ if(employerDriven)return Number.isSafeInteger(employerCount)&&
+  Number.isSafeInteger(employerSearchGoal)&&employerSearchGoal>0&&
+  employerCount>=employerSearchGoal;
+ return Number.isSafeInteger(sourceStopTarget)&&sourceStopTarget>0&&
+  candidateCount>=sourceStopTarget;
 }
 const str=v=>typeof v==='string'?v.trim():'';
 const norm=v=>str(v).replace(/\s+/g,' ').trim();
@@ -49,7 +67,7 @@ const canonical=v=>norm(v).normalize('NFKC').toLowerCase();
 // Prefer genuinely different employers within a single candidate wave, not
 // twenty roles from the first company to return. All entries remain in the
 // model result; this only determines which unverified leads enter first.
-const employerKey=job=>canonical(job?.company).replace(/[\\s·.()（）-]/g,'');
+const employerKey=job=>canonical(job?.company).replace(/[\s·.()（）-]/g,'');
 export function v4EmployerCoverage(rows=[]){
  const jobs=rows.map(x=>Array.isArray(x)?x[1]:x).filter(j=>
   concreteCandidate(j)&&!j.excluded_closed&&!j.excluded_board&&j.availability_status!=='CLOSED_LISTED');
@@ -240,7 +258,8 @@ export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,complete
   !Array.isArray(checkpoint.rows)||!checkpoint.rows.length||
   !Number.isSafeInteger(pendingReports)||pendingReports!==0||
   !Number.isSafeInteger(completedReports)||completedReports<=0)return null;
- const {sourceDriven,sourceStopTarget,finalTarget}=v4TaskTargets(checkpoint);
+ const {sourceDriven,sourceStopTarget,finalTarget,employerDriven,
+  employerSearchGoal}=v4TaskTargets(checkpoint);
  if(!sourceDriven||finalTarget!==FINAL_TARGET||
   !Number.isSafeInteger(sourceStopTarget)||sourceStopTarget<SOURCE_STOP_TARGET)return null;
  const pairs=checkpoint.rows.filter(([u,j])=>typeof u==='string'&&concreteCandidate(j)&&
@@ -262,8 +281,15 @@ export function v4PlanReferenceReplenishment(checkpoint,{pendingReports,complete
  // results. A model call that produces no new evidence must never hot-loop.
  const signature=JSON.stringify([[...allowed].sort(),referenceCount,completedReports]);
  if(checkpoint.reference_backfill_signature===signature)return null;
- const nextTarget=Math.max(sourceStopTarget,pairs.length+Math.max(1,finalTarget-referenceCount));
+ const deficit=Math.max(1,finalTarget-referenceCount);
+ // New workflows expand the number of distinct employers to research when
+ // completed suitable reports still fall short. Legacy jobs keep their
+ // original per-candidate replenishment. No finished report is discarded.
+ const nextTarget=employerDriven?sourceStopTarget:Math.max(sourceStopTarget,pairs.length+deficit);
+ const nextEmployerGoal=employerDriven?Math.max(employerSearchGoal,
+  v4EmployerCoverage(pairs).companies+deficit):null;
  return {...checkpoint,phase:'research',source_stop_target:nextTarget,
+  ...(employerDriven?{employer_search_goal:nextEmployerGoal}:{}),
   reference_backfill_signature:signature,
   priorState:{...(checkpoint.priorState||{}),matches:[...seen.values()]},
   // Preserve old candidates, already completed job evidence and originals.
