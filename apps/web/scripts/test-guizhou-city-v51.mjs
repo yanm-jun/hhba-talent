@@ -27,7 +27,14 @@ for(const p of GUIZHOU_POLICY_RECORDS){
  assert.ok(guide?.city===p.city&&guide?.steps.length>=4&&guide.faq.length>=6);
  assert.ok(Object.keys(guide.branches).length>=3);
  assert.equal(guide.sources[0][1],p.sourceUrl);
- assert.equal(guide.qualityLevel,p.temporal==='policy'?'B':'C');
+ // Current-policy records with expired announcement deadlines must be marked
+ // historical, even when their general policy category is still "policy".
+ // A 2026-10-31 fixture must not freeze a safety label for later dates.
+ const today=new Date().toISOString().slice(0,10);
+ const expired=p.temporal!=='policy'||Boolean(p.deadline&&p.deadline<today);
+ assert.equal(guide.qualityLevel,expired?'C':'B');
+ if(expired)assert.match(guide.limit,/历史批次|已截止/);
+
  assert.ok(guizhouGuideUrl('policy',p.id).includes(p.id));
 }
 for(const h of GUIZHOU_HOUSING_RECORDS){
