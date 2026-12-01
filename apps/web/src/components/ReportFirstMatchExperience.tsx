@@ -129,7 +129,20 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
    return next.length===previous.length&&next.every((x,i)=>x===previous[i])?previous:next;
   });
  },[ready]);
- const order=[...arrival.map(url=>ready.find(j=>j.official_url===url)).filter((j):j is MatchedJob=>!!j),...ready.filter(j=>!arrival.includes(j.official_url))];
+ // Sort the delivered reports by the actual match score, never by arrival.
+ // Stable arrival order breaks ties, while selectedUrl anchors the open card.
+ const arrivalIndex=new Map(arrival.map((url,index)=>[url,index]));
+ const order=[...ready].sort((a,b)=>{
+  const first=safeScore(a),second=safeScore(b);
+  if(first===null&&second!==null)return 1;
+  if(first!==null&&second===null)return -1;
+  if(first!==null&&second!==null&&first!==second)return second-first;
+  return (arrivalIndex.get(a.official_url)??Number.MAX_SAFE_INTEGER)-
+   (arrivalIndex.get(b.official_url)??Number.MAX_SAFE_INTEGER);
+ });
+ useEffect(()=>{
+  if(!selectedUrl&&order[0]?.official_url)setSelectedUrl(order[0].official_url);
+ },[selectedUrl,order[0]?.official_url]);
  const selectedIndex=Math.max(0,order.findIndex(j=>j.official_url===selectedUrl));
  const current=order[selectedIndex];
  const target=Number.isSafeInteger(report?.final_target)&&Number(report?.final_target)>0?Number(report?.final_target):20;
@@ -178,7 +191,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
     <span>{activityLabel}</span>
    </div>
   </div>
-  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage} taskId={researchTaskId||'match-session'} completedReports={ready.length}/>
+  <ResearchGlassOrb pending={pending} failed={failed} stale={staleHeartbeat} stage={progressStage} message={progressMessage} taskId={researchTaskId||'match-session'} completedReports={ready.length} targetReports={target}/>
   <div className="hhba-rf-tabs" role="tablist" aria-label="职业研究工作区">
    {([{id:'profile',label:'职业画像',icon:UserRound},{id:'explore',label:'机会探索',icon:Globe2},{id:'reports',label:'研究报告',icon:FileCheck2}] as const).map(item=><button key={item.id} id={'hhba-rf-tab-'+item.id} type="button" role="tab" aria-controls={'hhba-rf-panel-'+item.id} aria-selected={view===item.id} className={view===item.id?'hhba-rf-tab-active':''} onClick={()=>setView(item.id)}>
     <item.icon size={16} aria-hidden="true"/>{item.label}{item.id==='reports'&&ready.length>0&&<span className="hhba-rf-tab-count">{ready.length}</span>}
@@ -224,7 +237,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
       <p>每一份经过研究的报告，都会在这里陆续出现。</p></div>
     </div>
     <div className="hhba-rf-navigation">
-     <span>完整报告 <b>{String(selectedIndex+1).padStart(2,'0')}</b> / {String(order.length).padStart(2,'0')}</span>
+     <span>完整报告 <b>{String(selectedIndex+1).padStart(2,'0')}</b> / {String(order.length).padStart(2,'0')} · 匹配分从高到低</span>
      <div><button className="hhba-rf-prev" type="button" aria-label="上一份报告" disabled={selectedIndex===0} onClick={()=>choose(selectedIndex-1)}><ArrowLeft size={17}/></button>
       <button className="hhba-rf-next" type="button" aria-label="下一份报告" disabled={selectedIndex>=order.length-1} onClick={()=>choose(selectedIndex+1)}><ArrowRight size={17}/></button></div>
     </div>
@@ -277,7 +290,7 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
     </ol>}
    </div>
   </details>}
-  {view==='explore'&&<OpportunityResearchView profile={profileData} report={report} jobs={all} ready={ready} pending={pending} progressMessage={progressMessage} activity={activity} onOpenReport={url=>{setSelectedUrl(url);setView('reports')}}/>}
+  {view==='explore'&&<OpportunityResearchView profile={profileData} report={report} jobs={all} ready={order} pending={pending} progressMessage={progressMessage} activity={activity} onOpenReport={url=>{setSelectedUrl(url);setView('reports')}}/>}
   {view==='profile'&&<CareerProfileView profile={profileData} pending={pending}/>}
 
  </div>;

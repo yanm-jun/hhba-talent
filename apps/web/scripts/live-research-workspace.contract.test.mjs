@@ -60,3 +60,27 @@ test('original report flow and job optimizer remain available',()=>{
  for(const x of ['hhba-rf-report','data-hhba-swipe-report','hhba-rf-navigation','onOptimize(current)','discoveryApplyDestination(current)','reference_jd_kind','hhba-rf-research-receipt'])assert.ok(main.includes(x),x);
  assert.ok(main.includes("view==='reports'"));
 });
+
+test('Siri orb displays real report progress and preserves accessibility',()=>{
+ assert.match(orb,/targetReports=20/);
+ assert.match(orb,/role="progressbar"/);
+ assert.match(orb,/aria-valuenow=\{done\}/);
+ assert.match(orb,/aria-valuemax=\{goal\}/);
+ assert.match(orb,/Math\.min\(goal,Math\.max\(0/);
+ assert.match(main,/completedReports=\{ready\.length\} targetReports=\{target\}/);
+ assert.match(css,/hhba-rf-progress-track/);
+ assert.match(css,/prefers-reduced-motion:reduce/);
+});
+test('reports are ordered by descending grounded score and open card is anchored by URL',()=>{
+ assert.match(main,/const order=\[\.\.\.ready\]\.sort/);
+ assert.match(main,/second-first/);
+ assert.match(main,/arrivalIndex\.get/);
+ assert.match(main,/if\(!selectedUrl&&order\[0\]\?\.official_url\)setSelectedUrl/);
+ assert.match(main,/setSelectedUrl\(order\[0\]\.official_url\)/);
+ assert.match(main,/匹配分从高到低/);
+ assert.match(main,/ready=\{order\}/);
+ assert.match(views,/已建档岗位/);
+ assert.match(views,/已研究企业/);
+ assert.match(views,/已接收检索来源/);
+ assert.match(views,/检索来源是实际收到的网页引用/);
+});

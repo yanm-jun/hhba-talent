@@ -8,7 +8,7 @@ import {v4PublicJobUrl,v4ReadEmployerJob,v4EmployerAuthorization,createEmployerP
 import {directOfficialJobEvidence} from './official-job-evidence.js';
 import {sha256Hex} from './real-auth.js';
 import {recruitmentSourceKind,isCommercialRecruitmentBoard,commercialBoardDomains} from './match-employer-source.js';
-import {v4TaskTargets,v4SourceStopReached,v4AdaptiveSourceTarget,v4PlanReferenceReplenishment,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
+import {v4TaskTargets,v4SourceStopReached,v4AdaptiveSourceTarget,v4PlanReferenceReplenishment,v4EmployerBreadthRecovery,v4EmployerCoverage,v4BalancedEmployerCandidates,curatedUrl,candidateSummary,candidateKey,concreteCandidate,validateCuratedReport,reportCoverageErrors,referenceSourceErrors,referenceMaterialErrors,reviewedReferenceMaterial,eligibleCuratedScore,qualifiedReport,v4ReportFirstTask,completedReferenceReport,validateGlobalOrder,applyGlobalOrder,mergeGlobalRankProgress,carryGlobalRankProgress} from './v4-curated-reports.js';
 import {findMainlandCity} from './mainland-job-location.js';
 import {v4AcceptResearchDigest,V4_DIGEST_GUIDE,v4ResearchMemoryPage,v4ContextState,v4ContextFeedback,v4RotatingMemoryPage,v4NotesMemoryPage,v4MemoryRecordPage,v4NextStallRead,v4RunResearchAction,V4_RESEARCH_TOOL_GUIDE,v4RequestedActions,v4RunResearchActions,v4StageResearchCall,v4RememberPublicResult,v4EvidenceIndex,v4KnownPublicResearchUrls,v4ResearchEvidenceProgress,v4MayContinueBrowserRead,v4DiscoveryHttp524Recovery,v4RecoverOfficialCandidatesFromSources} from './v4-research-tools.js';
 import {jdArchiveConfigured,saveVerifiedJobJd,saveV4PublicJobJd} from './job-jd-archive.js';
@@ -1027,6 +1027,19 @@ export async function v4Match(fetcher,provider,resume,roleHint,
  const rejectedBoards=new Set(checkpoint?.rejectedBoards||[]),rounds=checkpoint?.rounds||[];
  const observedSearchSources=new Set(checkpoint?.observedSearchSources||[]);
  const sourceStopReached=()=>curated&&v4SourceStopReached({sourceDriven,sourceStopTarget,sourceCount:observedSearchSources.size,candidateCount:concreteCount()});
+ const employerBreadthPlan=()=>curated&&sourceDriven&&fullResearch?
+  v4EmployerBreadthRecovery([...rows],{
+   sourceStopTarget,finalTarget,alreadyTried:checkpoint?.diversityExpanded===true
+  }):null;
+ const expandForNewEmployers=()=>{
+  const plan=employerBreadthPlan();if(!plan)return null;
+  note('EMPLOYER_BREADTH_EXPANSION');
+  onActivity('searching','已发现 '+plan.candidates+' 个具体候选，来自 '+plan.companies+' 家不同企业；正在补充探索其他雇主的官方岗位。');
+  return continuation('research',{
+   source_stop_target:plan.nextTarget,diversityExpanded:true,
+   recoveryHint:'目前已有 '+plan.candidates+' 个真实候选，但企业覆盖仅 '+plan.companies+' 家。请优先独立搜索尚未覆盖的企业官方招聘渠道、相近职业方向和其他地区，在不降低证据标准的前提下扩展不同雇主；原有岗位和报告全部保留。不要重复已研究企业，不得臆造招聘信息。'
+  });
+ };
  const canAdmitSource=url=>sourceDriven||!sourceStopTarget||observedSearchSources.has(url)||observedSearchSources.size<sourceStopTarget;
  const canAdmitLead=url=>sourceDriven||!sourceStopTarget||sourceLeads.has(url)||rows.has(url)||sourceLeads.size<sourceStopTarget;
  const report=()=>({profile,rounds:[...rounds],excluded_count:rejectedBoards.size,discovered:rows.size,search_source_count:observedSearchSources.size,...(curated?{search_mode:sourceDriven?'source_pool':'candidate_target',...(sourceDriven?{}:{candidate_target:candidateTarget}),final_target:finalTarget,concrete_count:concreteCount(),completion_reason:completionReason,unresolved_source_count:[...sourceLeads].filter(u=>!rows.has(u)&&!reviewedSources.has(u)&&!rejectedBoards.has(u)&&!excluded.has(u)).length,diagnostics:{...diag}}: {})});
@@ -1064,7 +1077,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
  let completionReason=checkpoint?.completionReason||'';
  const note=code=>{diag[code]=(diag[code]||0)+1;};
  const publishResearch=()=>onResearch(report());
- const continuation=(phase,extra={})=>({status:'CONTINUE',checkpoint:{phase,search_mode:sourceDriven?'source_pool':'candidate_target',candidate_target:candidateTarget,final_target:finalTarget,source_stop_target:sourceStopTarget,verificationReads:reusableReads(rows),rows:[...rows],toolUrls:[...toolUrls],profile,round,researchError,recoveryHint,lastSignature,stalledStrategy,providerRecovery,rejectedBoards:[...rejectedBoards],observedSearchSources:[...observedSearchSources],rounds,diagnostics:diag,stalledSearches:[...stalledSearches],reviewedStalls:[...reviewedStalls],stalledExpansion:[...stalledExpansion],completionReason,processedEarlier:[...processedEarlier],processedEvidence:[...processedEvidence],explicitRechecks:[...explicitRechecks],recheckedEvidence:[...recheckedEvidence],actionSeen:[...actionSeen],stallSourceReads:[...stallSourceReads],researchToolResult,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot(),researchContextBudget,researchContext,memoryCursors,liveDeliveryTurn:checkpoint?.liveDeliveryTurn,discoveryWidth,discoveryElapsed,searchResumePaged,searchResumeOffset,sourceLeads:[...sourceLeads],submittedSources:[...submittedSources],sourceFallbackCursor,reviewedSources:[...reviewedSources],publicEvidence,priorState,verificationDeferred:checkpoint?.verificationDeferred||[],pipelineActive:!!checkpoint?.pipelineActive,pipelineVerificationWidth:checkpoint?.pipelineVerificationWidth,pipelineVerificationCost:checkpoint?.pipelineVerificationCost,managedVerification:checkpoint?.managedVerification,managedReport:checkpoint?.managedReport,reference_backfill_signature:checkpoint?.reference_backfill_signature||null,backfillSignature,reviewedOutcomes:[...reviewedOutcomes],scoreRecoveryKeys:checkpoint?.scoreRecoveryKeys||[],scoreRecoveryModes:checkpoint?.scoreRecoveryModes||[],globalOrder:checkpoint?.globalOrder||null,globalRankState:checkpoint?.globalRankState||null,globalRankError:checkpoint?.globalRankError||null,...extra}});
+ const continuation=(phase,extra={})=>({status:'CONTINUE',checkpoint:{phase,search_mode:sourceDriven?'source_pool':'candidate_target',candidate_target:candidateTarget,final_target:finalTarget,source_stop_target:sourceStopTarget,diversityExpanded:checkpoint?.diversityExpanded===true,verificationReads:reusableReads(rows),rows:[...rows],toolUrls:[...toolUrls],profile,round,researchError,recoveryHint,lastSignature,stalledStrategy,providerRecovery,rejectedBoards:[...rejectedBoards],observedSearchSources:[...observedSearchSources],rounds,diagnostics:diag,stalledSearches:[...stalledSearches],reviewedStalls:[...reviewedStalls],stalledExpansion:[...stalledExpansion],completionReason,processedEarlier:[...processedEarlier],processedEvidence:[...processedEvidence],explicitRechecks:[...explicitRechecks],recheckedEvidence:[...recheckedEvidence],actionSeen:[...actionSeen],stallSourceReads:[...stallSourceReads],researchToolResult,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot(),researchContextBudget,researchContext,memoryCursors,liveDeliveryTurn:checkpoint?.liveDeliveryTurn,discoveryWidth,discoveryElapsed,searchResumePaged,searchResumeOffset,sourceLeads:[...sourceLeads],submittedSources:[...submittedSources],sourceFallbackCursor,reviewedSources:[...reviewedSources],publicEvidence,priorState,verificationDeferred:checkpoint?.verificationDeferred||[],pipelineActive:!!checkpoint?.pipelineActive,pipelineVerificationWidth:checkpoint?.pipelineVerificationWidth,pipelineVerificationCost:checkpoint?.pipelineVerificationCost,managedVerification:checkpoint?.managedVerification,managedReport:checkpoint?.managedReport,reference_backfill_signature:checkpoint?.reference_backfill_signature||null,backfillSignature,reviewedOutcomes:[...reviewedOutcomes],scoreRecoveryKeys:checkpoint?.scoreRecoveryKeys||[],scoreRecoveryModes:checkpoint?.scoreRecoveryModes||[],globalOrder:checkpoint?.globalOrder||null,globalRankState:checkpoint?.globalRankState||null,globalRankError:checkpoint?.globalRankError||null,...extra}});
  onRecoveryState(()=>checkpoint?{...checkpoint,publicEvidence,researchNotes,researchDigest,candidateResearchMemory:jobMemory.snapshot()}:null);
  const generateCompleteReport=async(job,reportFetcher,{early=false,onDone=()=>{},onFailure=()=>{}}={})=>{
    onActivity('writing',early?'已核验岗位正在生成完整匹配报告，最终排名仍待全量研究。':'正在按全局排名生成完整深度报告。');
@@ -1304,7 +1317,8 @@ export async function v4Match(fetcher,provider,resume,roleHint,
  if(!curated||!researchComplete)onProgress('searching');
  while(!researchComplete){
   if(sourceStopReached()){
-   researchComplete=true;researchError=null;completionReason='本次已达到20条联网检索来源或20个具体候选，停止新增搜索并处理已有成果。';
+   const broader=expandForNewEmployers();if(broader)return broader;
+   researchComplete=true;researchError=null;completionReason='本次已完成具体岗位候选与企业覆盖复核，停止新增搜索并处理已有成果。';
    note('AI_SOURCE_STOP_TARGET_REACHED');break;
   }
   // One research round per request, not a limit on total research rounds.
@@ -1472,12 +1486,12 @@ export async function v4Match(fetcher,provider,resume,roleHint,
      +'education,education_evidence,experience_years,experience_evidence}，'
      +(curated?'jobs:[{company,title,location,url,salary,score,fit_summary,requirements,source_kind,site_name,employer_proof_url,employer_proof_urls}]。':'jobs:[{company,title,location,url,salary,score,reason,matched,gaps,resume_quote,jd_quote,source_kind,site_name,employer_proof_url,evidence_sources:[{url}]}]。')
      +'resume_quote 必须逐字来自简历，岗位有真实来源才填写。'+(curated?V4_RESEARCH_TOOL_GUIDE+' '+V4_DIGEST_GUIDE:'')
-     +'如果已有来源不够好，请自行继续搜索新行业和新企业；不要只重复以前找到的网址。'+(catalogHints.length?' public_catalog_hints 是过去独立读取的公开岗位线索，不代表仍在招、不限制搜索范围；自行选择合适线索，使用联网工具核验并继续发现其他岗位。不得直接把缓存当成本轮核验或评分。':'')
+     +'如果已有来源不够好，请自行继续搜索新行业和新企业；不要只重复以前找到的网址。已经发现的岗位如果高度集中在少数雇主，请主动横向扩展新的真实企业官网、授权 ATS、职业别名、地区和相近行业，避免把同一家企业的多个相似岗位作为唯一覆盖面。不同企业岗位必须真实存在，不为多样性牺牲职位匹配质量。'+(catalogHints.length?' public_catalog_hints 是过去独立读取的公开岗位线索，不代表仍在招、不限制搜索范围；自行选择合适线索，使用联网工具核验并继续发现其他岗位。不得直接把缓存当成本轮核验或评分。':'')
      +'若输入存在未分类的公开来源，先研究它们是否包含真实具体岗位或可继续发现岗位的官方入口；仅实际查阅后返回 reviewed_sources:[{url,status（job_found/no_job/official_entry/unresolved）,reason}]，未读的不要标记；只将具体岗位放入 jobs，不把入口或列表当成岗位。若发现旧岗位新增官方证明或JD信息，更新同一网址的候选。'+ '本轮只报告真实搜索所得，返回具体 HTTPS 链接。查询仅使用公开职业方向和岗位关键词，勿向搜索引擎发送个人简历原文、姓名或联系方式。',
     input:JSON.stringify({resume_text:activeResumePage?resume.slice(activeResumePage.offset,activeResumePage.offset+activeResumePage.page_length):resume,preferred_job_or_city:roleHint,...(activeResumePage?{resume_page:{...activeResumePage,all_pages_sent:searchResumeOffset>=resume.length}}:{}),
      country:'中国大陆',previously_discovered_jobs:curated?candidatePage.items: [...rows.entries()].map(([url,j])=>({...j,url})),
      ...(curated?(sourceDriven?{search_mode:'source_pool',search_source_count:observedSearchSources.size,source_stop_target:sourceStopTarget,final_target:finalTarget}:{candidate_target:candidateTarget,remaining_candidates:Math.max(0,candidateTarget-concreteCount())}):{}),
-     prior_profile:profile,...(catalogHints.length?{public_catalog_hints:catalogHints}:{}),...(curated?{unclassified_public_sources:pendingSources,research_memory:{candidates:{total:candidatePage.total,cursor:candidatePage.cursor,next_cursor:candidatePage.next_cursor},sources:{total:sourceLeads.size,pending:allPendingSources.length,pending_next_cursor:sourcePage.next_cursor},unresolved:{total:reviewPage.total,cursor:reviewPage.cursor,next_cursor:reviewPage.next_cursor}},research_tool_result:hydrateToolResult(researchToolResult),research_evidence:evidencePage,previous_search_rounds:historyPage,previous_research_notes:researchDigest?{...notesPage,items:[]}:notesPage,research_digest:researchDigest||undefined,context_page_budget:researchContextBudget,review_context:priorState?{verified_reports:priorState.matches.filter(qualifiedReport).length,unresolved:reviewPage.items}:null}:{}),excluded_previously_recommended_urls:[...excluded],research_round:round,recovery_hint:recoveryHint,excluded_commercial_domains:[...commercialBoardDomains,...new Set([...rejectedBoards].map(u=>new URL(u).hostname))]}),
+     prior_profile:profile,...(sourceDriven?{employer_coverage:v4EmployerCoverage([...rows])}:{}),...(catalogHints.length?{public_catalog_hints:catalogHints}:{}),...(curated?{unclassified_public_sources:pendingSources,research_memory:{candidates:{total:candidatePage.total,cursor:candidatePage.cursor,next_cursor:candidatePage.next_cursor},sources:{total:sourceLeads.size,pending:allPendingSources.length,pending_next_cursor:sourcePage.next_cursor},unresolved:{total:reviewPage.total,cursor:reviewPage.cursor,next_cursor:reviewPage.next_cursor}},research_tool_result:hydrateToolResult(researchToolResult),research_evidence:evidencePage,previous_search_rounds:historyPage,previous_research_notes:researchDigest?{...notesPage,items:[]}:notesPage,research_digest:researchDigest||undefined,context_page_budget:researchContextBudget,review_context:priorState?{verified_reports:priorState.matches.filter(qualifiedReport).length,unresolved:reviewPage.items}:null}:{}),excluded_previously_recommended_urls:[...excluded],research_round:round,recovery_hint:recoveryHint,excluded_commercial_domains:[...commercialBoardDomains,...new Set([...rejectedBoards].map(u=>new URL(u).hostname))]}),
     tools:[{type:'web_search'}],tool_choice:curated&&(researchToolResult||toolUrls.size||publicEvidence.length)?'auto':'required',
     include:['web_search_call.action.sources']
    };
@@ -1487,7 +1501,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    const candidateEvents=lane=>(curated&&provider.stream===true||typeof onDiscoveryCandidate==='function')?
     createV4DiscoveryCandidateEvents({round,lane,signal,onCandidate:acceptStreamed,
      allow:j=>acceptedLiveUrl(j.url)}):undefined;
-   const canParallel=parallelResearch&&curated&&!sourceStopTarget&&!activeResumePage&&!researchToolResult&&(fullResearch||sourceDriven||concreteCount()<candidateTarget)&&(!priorState||checkpoint?.pipelineActive&&!backfillSignature);
+   const canParallel=parallelResearch&&curated&&(!sourceStopTarget||checkpoint?.diversityExpanded===true)&&!activeResumePage&&!researchToolResult&&(fullResearch||sourceDriven||concreteCount()<candidateTarget)&&(!priorState||checkpoint?.pipelineActive&&!backfillSignature);
    if(canParallel){
     const width=admittedDiscoveryWidth(discoveryWidth,resourceBudget,{maxConnections:checkpoint?.pipelineActive?5:6,inFlight:0,reserve:6});
     onActivity('searching','主研究 Agent 与 '+(width-1)+' 个辅助 Agent 正在并行搜索企业官方岗位。');
@@ -1690,7 +1704,8 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    }
    for(const u of [...v4Sources(response),...(Array.isArray(data.source_leads)?data.source_leads:[])].map(v4PublicJobUrl).filter(Boolean))if(!isCommercialRecruitmentBoard(u)&&canAdmitLead(curatedUrl(u)))sourceLeads.add(curatedUrl(u));
   }
-  const fromModel=candidates(data,response);
+  const fromModel=sourceDriven&&sourceStopTarget?
+   v4BalancedEmployerCandidates(candidates(data,response),[...rows.values()]):candidates(data,response);
   const beforeCount=rows.size;
   if(curated)onRecoveryState(()=>continuation('research').checkpoint);
   for(const [rawUrl,job] of fromModel){
@@ -1759,8 +1774,9 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    return true;
   };
   if(sourceStopReached()){
+   const broader=expandForNewEmployers();if(broader)return broader;
    researchComplete=true;researchError=null;
-   completionReason='已找到20个信息具体的岗位候选，停止扩搜并继续逐一提供匹配参考报告；来源条数不等于岗位数。';
+   completionReason='已完成具体岗位候选研究及企业覆盖复核，继续逐一提供匹配参考报告；来源条数不等于岗位数。';
    note('AI_SOURCE_STOP_TARGET_REACHED');
    onActivity('searching','已找到20个具体岗位候选；停止新增检索，已发现岗位继续进行经历匹配与核验。');
    continue;

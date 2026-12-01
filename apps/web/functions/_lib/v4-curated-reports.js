@@ -46,6 +46,59 @@ export function v4SourceStopReached({sourceDriven=false,sourceStopTarget=null,so
 const str=v=>typeof v==='string'?v.trim():'';
 const norm=v=>str(v).replace(/\s+/g,' ').trim();
 const canonical=v=>norm(v).normalize('NFKC').toLowerCase();
+// Prefer genuinely different employers within a single candidate wave, not
+// twenty roles from the first company to return. All entries remain in the
+// model result; this only determines which unverified leads enter first.
+const employerKey=job=>canonical(job?.company).replace(/[\\s·.()（）-]/g,'');
+export function v4EmployerCoverage(rows=[]){
+ const jobs=rows.map(x=>Array.isArray(x)?x[1]:x).filter(j=>
+  concreteCandidate(j)&&!j.excluded_closed&&!j.excluded_board&&j.availability_status!=='CLOSED_LISTED');
+ const companyCounts=new Map();
+ for(const job of jobs){
+  const key=employerKey(job);if(!key)continue;
+  companyCounts.set(key,(companyCounts.get(key)||0)+1);
+ }
+ return {candidates:jobs.length,companies:companyCounts.size,
+  largestCompanyJobs:Math.max(0,...companyCounts.values())};
+}
+export function v4BalancedEmployerCandidates(entries=[],existing=[]){
+ const counts=new Map();
+ for(const raw of existing){const job=Array.isArray(raw)?raw[1]:raw,key=employerKey(job);
+  if(key)counts.set(key,(counts.get(key)||0)+1);
+ }
+ const groups=new Map();
+ for(const row of entries){const key=employerKey(Array.isArray(row)?row[1]:row)||'__unknown__';
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(row);
+ }
+ const ordered=[];
+ while(groups.size){
+  let nextKey=null,nextCount=Infinity;
+  for(const [key,group] of groups){
+   if(!group.length){groups.delete(key);continue;}
+   const n=counts.get(key)||0;
+   if(n<nextCount){nextKey=key;nextCount=n;}
+  }
+  if(nextKey===null)break;
+  const group=groups.get(nextKey);
+  ordered.push(group.shift());
+  counts.set(nextKey,(counts.get(nextKey)||0)+1);
+  if(!group.length)groups.delete(nextKey);
+ }
+ return ordered;
+}
+// One best-effort breadth recovery, not a fixed quota for distinct employers.
+// It is specifically for an excessively concentrated first 20-candidate wave.
+// After trying a new search direction, normal evidence/suitability rules decide
+// completion; failure to find new companies must never produce fake employers.
+export function v4EmployerBreadthRecovery(rows,{sourceStopTarget=20,finalTarget=20,alreadyTried=false}={}){
+ if(alreadyTried||!Number.isSafeInteger(sourceStopTarget)||sourceStopTarget<FINAL_TARGET||
+  !Number.isSafeInteger(finalTarget)||finalTarget!==FINAL_TARGET)return null;
+ const coverage=v4EmployerCoverage(rows);
+ if(coverage.candidates<sourceStopTarget||coverage.companies>=Math.ceil(finalTarget/2))return null;
+ return {...coverage,nextTarget:sourceStopTarget+Math.max(4,Math.ceil(finalTarget/3))};
+}
+
 export function curatedUrl(raw){
  try{const u=new URL(raw);for(const k of [...u.searchParams.keys()])if(/^(utm_.+|gclid|fbclid|msclkid|spm|referrer)$/i.test(k))u.searchParams.delete(k);u.searchParams.sort();return u.href;}catch{return raw;}
 }

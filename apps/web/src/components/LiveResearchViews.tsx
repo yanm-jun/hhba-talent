@@ -123,9 +123,11 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
   </div>
   <div className="hhba-rf-research-metrics" aria-label="真实研究成果统计">
    <div><span>已接收检索来源</span><strong>{sourceCount}</strong></div>
-   <div><span>可查看企业</span><strong>{companies.length}</strong></div>
+   <div><span>已建档岗位</span><strong>{jobs.length}</strong></div>
+   <div><span>已研究企业</span><strong>{companies.length}</strong></div>
    <div><span>已交付报告</span><strong>{ready.length}</strong></div>
   </div>
+  <p className="hhba-rf-coverage-hint">已建档岗位涉及 {companies.length} 家不同企业；检索来源是实际收到的网页引用，并不等同于企业或具体在招岗位。新增报告将按匹配分从高到低展示。</p>
   <div className="hhba-rf-current-activity" role="status">
    <span className={pending?'hhba-rf-live-indicator':'hhba-rf-idle-indicator'} aria-hidden="true"/>
    <div><strong>{pending?'当前真实研究动态':'最近研究状态'}</strong><p>{progressMessage}</p>
