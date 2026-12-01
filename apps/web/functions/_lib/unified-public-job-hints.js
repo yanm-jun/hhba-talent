@@ -32,12 +32,13 @@ export async function unifiedPublicJobHints(env,profile,roleHint,{now=Date.now()
   v5PublicAssetsEnabled(env)?
    v5PublicAssetHints(env,{role_directions:roles},roleHint,{now}):[]
  ]);
- // A source confirmed CLOSED in V5 must not return through a 24-hour V4
- // index that has not yet been invalidated. If tombstone lookup fails, omit
- // the shortcut V4 hints, never the live AI search or independently filtered V5.
+ // Some V5 read paths also include historical V4 sources as fallbacks.
+ // If the CLOSED tombstone read fails, disable ALL public-cache shortcuts
+ // for this invocation; independent live AI research continues normally.
+ // Otherwise a V4 URL could slip back through the V5 fallback branch.
  const checked=await v5ClosedPublicSourceUrls(env,recent.map(x=>x?.url||x?.source_url));
- const publicRecent=checked.checked?recent.filter(x=>
-  !checked.closed.has(x?.url||x?.source_url)):[];
+ if(!checked.checked)return [];
+ const publicRecent=recent.filter(x=>!checked.closed.has(x?.url||x?.source_url));
  const found=new Map();
  for(const raw of [...publicRecent,...longLived]){
   const url=safePublicUrl(raw?.url||raw?.source_url);
