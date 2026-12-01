@@ -149,19 +149,36 @@ export async function v5ClosedPublicSourceUrls(env,urls){
 // V5 observations are only suggestions. Both sources must be probed AGAIN
 // before the current user gets a report. Stale entries stay as hints; nothing
 // is relabeled as a current confirmed vacancy merely because it was cached.
+// Broaden title lookup for multilingual role variants while ALWAYS probing
+// each reused source afresh. This is a D1 shortlist, not an AI search cap.
+export function v5PublicRoleTerms(profile,role){
+ const roles=[role,...(Array.isArray(profile?.role_directions)?profile.role_directions:[])];
+ const keywords=['运营','督导','销售','经理','管理','培训','数据','设计','财务','会计','工程师',
+  '渠道','供应链','技术','营销','客服','行政','产品','市场','农业','农场','厨师','物流','安全'];
+ const terms=new Set();
+ for(const raw of roles){
+  const title=text(raw).slice(0,100);
+  if(title.length<2)continue;
+  terms.add(title);
+  for(const word of title.split(/[\s,，、/／|·]+/u)){
+   if(word.length>=2)terms.add(word.slice(0,60));
+  }
+  for(const key of keywords)if(title.includes(key))terms.add(key);
+ }
+ return [...terms].slice(0,24);
+}
 export async function v5PublicAssetHints(env,profile,role,{now=Date.now()}={}){
  if(!v5PublicAssetsEnabled(env))return [];
- const roles=[role,...(Array.isArray(profile?.role_directions)?profile.role_directions:[])];
- const terms=[...new Set(roles.map(text).filter(x=>x.length>=2).map(x=>x.slice(0,80)))].slice(0,8);
+ const terms=v5PublicRoleTerms(profile,role);
  if(!terms.length)return [];
  const db=env.HHBA_JOB_JD_DB;
  const where=terms.map(()=>'instr(lower(title),lower(?))>0').join(' OR ');
  const [v4,v5]=await Promise.all([
   queryRows(db,`SELECT url,company,title,location,checked_at FROM hhba_v4_public_job_assets
-    WHERE kind='OFFICIAL' AND (${where}) ORDER BY checked_at DESC LIMIT 80`,terms),
+    WHERE kind='OFFICIAL' AND (${where}) ORDER BY checked_at DESC LIMIT 180`,terms),
   queryRows(db,`SELECT url,company,title,location,source_status,checked_at,last_seen_at
     FROM hhba_v5_public_source_hints WHERE (${where})
-    ORDER BY COALESCE(checked_at,last_seen_at) DESC LIMIT 100`,terms)
+    ORDER BY COALESCE(checked_at,last_seen_at) DESC LIMIT 180`,terms)
  ]);
  // A CLOSED tombstone can be older than the newest 100 observations and
  // therefore absent from the shortlist. Check EVERY V4 fallback URL directly
