@@ -3,11 +3,12 @@ import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck,Sparkles,ArrowRight} f
 import {Link} from '../router';
 import {getSavedV4Report,linkSavedV4Reports,
  type SavedV4ReportDetail,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
-import {fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
+import type {PrivateResume} from '../services/privateResumes';
 import type {HistoryMatchedJob} from '../services/matchHistory';
-import {inspectResumeTextLocally,redactResumeTextLocally,type MatchedJob,type MatchProfile} from '../services/resumeMatch';
+import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
 import {CandidateMatchNativeDialog} from './CandidateMatchNativeDialog';
-import {readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
+import {ArchivedPdfSourceReview} from './ArchivedPdfSourceReview';
+import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 
 // The archive is account-owned and server-generated. It contains the original
 // posting identity and may have only an explicitly AI-generated reference JD.
@@ -26,24 +27,8 @@ function archivedJob(job:HistoryMatchedJob,id:string):MatchedJob{
   not_evidenced:job.not_evidenced||[],needs_verification:[],
   requirements_basis:job.requirements_basis||job.score_basis||''};
 }
-function completeArchivedJob(job:MatchedJob){
- if(readableMatchReport(job))return true;
- const reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
-  job.report_status==='COMPLETE'&&job.curated_suitable!==false&&
-  !!job.reference_jd?.trim()&&!!job.reference_jd_basis?.trim();
- const official=job.jd_source_status==='VERIFIED_JD'&&
-  /^jd_[a-f0-9]{32}$/.test(job.jd_version_id||'')&&
-  /^[a-f0-9]{64}$/.test(job.jd_sha256||'');
- const evidence=Number.isInteger(job.match_score)&&
-  !!job.research_detail?.score_explanation?.trim()&&
-  Array.isArray(job.research_detail.comparisons)&&job.research_detail.comparisons.length>0;
- try{
-  const uri=new URL(job.official_url);
-  return (reference||official)&&!!evidence&&
-   uri.protocol==='https:'&&!uri.username&&!uri.password&&
-   !!job.company?.trim()&&!!job.title?.trim()&&!!job.location?.trim();
- }catch{return false}
-}
+const completeArchivedJob=(job:MatchedJob)=>!!reopenableArchivedReport(job);
+
 function ReadableReport({report,onOptimize,canOptimize,resumeFormat}:{report:SavedV4ReportDetail;
  onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean;resumeFormat?:'pdf'|'docx'}){
  const job=report.job,detail=job.research_detail,reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE';
@@ -119,27 +104,11 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
 }){
  const [editing,setEditing]=useState<SavedV4ReportDetail|null>(null);
  const [pdfPending,setPdfPending]=useState<SavedV4ReportDetail|null>(null);
- const [pdfBusy,setPdfBusy]=useState(false);
- const [pdfNotice,setPdfNotice]=useState('');
- const [pdfManualText,setPdfManualText]=useState('');
  const [pdfSourceText,setPdfSourceText]=useState('');
- async function optimizeArchived(report:SavedV4ReportDetail){
+ function optimizeArchived(report:SavedV4ReportDetail){
   if(/\.docx$/i.test(resume.name)){setEditing(report);return;}
   if(!/\.pdf$/i.test(resume.name))return;
-  setPdfPending(report);setPdfBusy(true);setPdfNotice('');setPdfManualText('');setPdfSourceText('');
-  try{
-   const bytes=await fetchPrivateResumeForLocalReview(resume);
-   const candidate=new File([bytes],resume.name,{type:resume.type});
-   const extracted=await inspectResumeTextLocally(candidate);
-   setPdfManualText(extracted.text);
-   if(extracted.text.replace(/\s/g,'').length<30||extracted.needsOcr){
-    setPdfNotice('原 PDF 存在无法确认的文字或图片页面。请对照原文件补全下方内容，避免遗漏真实经历；无需重新匹配岗位。');
-    return;
-   }
-   setPdfSourceText(extracted.text);setEditing(report);setPdfPending(null);
-  }catch{
-   setPdfNotice('暂时无法完整读取原 PDF。你可以在下方粘贴原文继续优化，无须重新匹配岗位。');
-  }finally{setPdfBusy(false);}
+  setPdfSourceText('');setPdfPending(report);
  }
  const runs=new Map<string,SavedV4ReportSummary[]>();
  for(const report of reports){const saved=runs.get(report.run_id)||[];saved.push(report);runs.set(report.run_id,saved);}
@@ -163,19 +132,10 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
    </div>}
    <p className="hhba-private-match-footnote">报告属于你的账户；已保存的内容不会因关闭浏览器或重新登录丢失。不同匹配任务分别保留，原始简历不被覆盖。</p>
   </div>
-  {pdfPending&&!editing&&<section className="hhba-saved-report-pdf-source" aria-label="核对 PDF 原文">
-    <h4>确认原 PDF 文字</h4>
-    {pdfBusy?<p role="status">正在从私有原 PDF 提取文字…</p>:<>
-     <p role="status">{pdfNotice||'请核对文字完整性后继续。'}</p>
-     <textarea aria-label="原 PDF 完整简历文字" rows={8} value={pdfManualText}
-      onChange={event=>setPdfManualText(event.target.value)} placeholder="请粘贴原 PDF 中的完整简历文字"/>
-     <button type="button" disabled={pdfManualText.replace(/\s/g,'').length<30} onClick={()=>{
-      setPdfSourceText(redactResumeTextLocally(pdfManualText));setEditing(pdfPending);setPdfPending(null);
-     }}>使用核对后的文字继续优化</button>
-     <button type="button" onClick={()=>{setPdfPending(null);setPdfManualText('');setPdfNotice('');}}>取消</button>
-    </>}
-   </section>}
-  {editing&&
+  {pdfPending&&!editing&&<ArchivedPdfSourceReview resume={resume} jobKey={pdfPending.id}
+    onReady={text=>{setPdfSourceText(text);setEditing(pdfPending);setPdfPending(null);}}
+    onCancel={()=>setPdfPending(null)}/>}
+   {editing&&
    <CandidateMatchNativeDialog key={editing.id}
     result={{matches:[archivedJob(editing.job,editing.id)],profile:archiveProfile}}
     initialOptimizationJob={archivedJob(editing.job,editing.id)}
