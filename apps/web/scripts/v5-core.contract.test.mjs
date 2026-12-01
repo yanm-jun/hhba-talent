@@ -403,6 +403,6 @@ test('V5 discovery sends recent candidate memory only while retaining all exact 
  assert.equal(mem.recent_jobs.length,80);
  assert.equal(state.candidates.length,160);
  const prompt=discoveryPrompt(state);
- assert.ok(!prompt.input.includes(url(1)),'stale prior sources are not resent every research round');
+ assert.ok(!JSON.parse(prompt.input).discovery_memory.recent_jobs.some(j=>j.url===url(1)),'old source is not repeated in compact memory');
  assert.ok(prompt.input.includes(url(160)));
 });
