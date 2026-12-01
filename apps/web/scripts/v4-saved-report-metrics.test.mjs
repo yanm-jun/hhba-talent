@@ -11,7 +11,8 @@ function fixture(){
  sql.prepare('INSERT INTO hhba_auth_users(phone) VALUES(?)').run('15500000000');
  sql.exec(schema);
  const authDb={prepare:query=>({bind:(...args)=>({
-  first:async()=>sql.prepare(query).get(...args)
+  first:async()=>sql.prepare(query).get(...args),
+  all:async()=>({results:sql.prepare(query).all(...args)})
  })})};
  const save=(run,seq,{date='2026-12-01',rank=1,linked=false}={})=>{
   const id=run.repeat(64),hash=seq.toString(16).padStart(64,'0');
