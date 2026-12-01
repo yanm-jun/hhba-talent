@@ -131,7 +131,8 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   const queued=await db.prepare(
    "SELECT COUNT(*) AS pending, SUM(CASE WHEN lease_until_ms<=? THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN state='LEASED' AND lease_until_ms>? THEN 1 ELSE 0 END) AS active FROM hhba_v4_job_work_queue WHERE task_key=? AND generation=? AND lane=? AND state IN ('PENDING','LEASED')"
   ).bind(now,now,taskKey,generation,lane).first();
-  if(Number(queued?.pending)>0)return {status:'RETRY',
+  if(Number(queued?.pending)>0)return {status:'WAIT',
+   // A busy D1 lease / cooled-down queue is normal waiting, not AI failure.
    error:Number(queued?.due)>0&&Number(queued?.active)<2?'AI_JOB_CLAIM_UNAVAILABLE':'AI_JOB_LEASE_WAIT'};
   return {status:'EMPTY'};
  }

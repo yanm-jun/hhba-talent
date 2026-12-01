@@ -2,17 +2,20 @@
 // Never persist task/user IDs, employer names, links, resume text or model
 // responses here. These are job-invocation counts, NOT unique jobs.
 const lanes=new Set(['verification','reporting']);
-const outcomes=new Set(['DONE','CACHED','CONTINUE','RETRY','STALE','FAILED']);
+const outcomes=new Set(['DONE','CACHED','CONTINUE','WAIT','RETRY','STALE','FAILED']);
+const leaseWaitCodes=new Set(['AI_JOB_CLAIM_UNAVAILABLE','AI_JOB_LEASE_WAIT']);
 const safeError=v=>typeof v==='string'&&(/^(?:AI_[A-Z0-9_]{4,72}|MATCH_REPORT_ARCHIVE_PENDING)$/.test(v))?v:'-';
 const safeMillis=v=>Number.isFinite(v)&&v>=0?Math.min(86400000,Math.floor(v)):0;
 const count=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
 export function v4JobMetricSample({started,finished=Date.now(),lane,status,error,evidence={},cached=false}={}){
  if(!lanes.has(lane)||!outcomes.has(status))return null;
- const outcome=status==='DONE'&&cached?'CACHED':status;
+ // The deployed D1 CHECK allows CONTINUE but not WAIT. Encode WAIT using
+ // CONTINUE plus a safe lease code, with no risky production migration.
+ const outcome=status==='DONE'&&cached?'CACHED':status==='WAIT'?'CONTINUE':status;
  const confirmed=outcome==='DONE';
  const duration=safeMillis(finished-started);
  return {day:new Date(finished).toISOString().slice(0,10),lane,outcome,
-  error_code:['RETRY','FAILED'].includes(outcome)?safeError(error):'-',
+  error_code:['RETRY','FAILED'].includes(outcome)||status==='WAIT'?safeError(error):'-',
   executions:1,elapsed_ms_total:duration,elapsed_ms_max:duration,
   verified_jds:confirmed&&evidence.verified_jd===true?1:0,
   scored_jobs:confirmed&&evidence.scored===true?1:0,
@@ -38,8 +41,11 @@ export async function readV4JobOps(db,since,until){
    const all=sum(arr,'executions'),time=sum(arr,'elapsed_ms_total');
    return {attempts:all,done:sum(arr.filter(r=>r.outcome==='DONE'),'executions'),
     cached:sum(arr.filter(r=>r.outcome==='CACHED'),'executions'),
-    continued:sum(arr.filter(r=>r.outcome==='CONTINUE'),'executions'),
-    retries:sum(arr.filter(r=>r.outcome==='RETRY'),'executions'),
+    continued:sum(arr.filter(r=>r.outcome==='CONTINUE'&&!leaseWaitCodes.has(r.error_code)),'executions'),
+    waiting:sum(arr.filter(r=>r.outcome==='CONTINUE'&&leaseWaitCodes.has(r.error_code)),'executions'),
+    historicalLeaseRetries:sum(arr.filter(r=>r.outcome==='RETRY'&&leaseWaitCodes.has(r.error_code)),'executions'),
+    contentionWaits:sum(arr.filter(r=>leaseWaitCodes.has(r.error_code)&&['CONTINUE','RETRY'].includes(r.outcome)),'executions'),
+    retries:sum(arr.filter(r=>r.outcome==='RETRY'&&!leaseWaitCodes.has(r.error_code)),'executions'),
     archiveSaveRetries:sum(arr.filter(r=>r.outcome==='RETRY'&&r.error_code==='MATCH_REPORT_ARCHIVE_PENDING'),'executions'),
     stale:sum(arr.filter(r=>r.outcome==='STALE'),'executions'),
     failed:sum(arr.filter(r=>r.outcome==='FAILED'),'executions'),
@@ -47,7 +53,7 @@ export async function readV4JobOps(db,since,until){
     averageMs:all?Math.round(time/all):null,maxMs:Math.max(0,...arr.map(r=>count(r.elapsed_ms_max)))};
   };
   const stages=[...new Set(rows.map(x=>x.lane))].map(lane=>({lane,...calc(rows.filter(x=>x.lane===lane))}));
-  const errors=rows.filter(x=>['RETRY','FAILED'].includes(x.outcome)).map(x=>({lane:x.lane,code:x.error_code,count:count(x.executions)})).sort((a,b)=>b.count-a.count).slice(0,20);
+  const errors=rows.filter(x=>['RETRY','FAILED'].includes(x.outcome)&&!leaseWaitCodes.has(x.error_code)).map(x=>({lane:x.lane,code:x.error_code,count:count(x.executions)})).sort((a,b)=>b.count-a.count).slice(0,20);
   return {quality:'collected',scope:'INDEPENDENT_JOB_INVOCATIONS_AGGREGATED_ONLY',summary:calc(rows),stages,errors};
  }catch{return {quality:'unavailable'};}
 }

@@ -76,8 +76,8 @@ export async function requestPhase(fetcher,ticket,{diagnostic=false,recovery,lan
 // encrypted continuation and revision-fenced D1 lease. The Workflow carries
 // only an opaque ticket; no CV, job URL or model response leaves Pages.
 const jdControl=(value)=>{
- const status=['DONE','CONTINUE','EMPTY','RETRY','STALE','DISABLED','FINISHED'].includes(value?.status)?value.status:'DEFERRED';
- return {status,...(status==='RETRY'||status==='DEFERRED'?{error:safeCode(value?.error,'AI_BACKGROUND_RESPONSE_INVALID')}: {})};
+ const status=['DONE','CONTINUE','EMPTY','WAIT','RETRY','STALE','DISABLED','FINISHED'].includes(value?.status)?value.status:'DEFERRED';
+ return {status,...(['WAIT','RETRY','DEFERRED'].includes(status)?{error:safeCode(value?.error,'AI_BACKGROUND_RESPONSE_INVALID')}: {})};
 };
 // A JD may take minutes of real employer research and model reasoning.
 // Consume heartbeat frames without buffering private data or waiting for
@@ -165,11 +165,13 @@ export async function requestIndependentJobPhase(fetcher,ticket,lane){
 // discovery call cannot block JD verification and neither side steals a lease.
 export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps=400}={}){
  if(!['verification','reporting'].includes(lane))return {status:'FAILED',error:'AI_BACKGROUND_REQUEST_INVALID'};
+ // Probe one slot while contended; regain two sibling calls after work advances.
+ let contentionProbe=false;
  for(let phase=0;phase<maxSteps;phase++){
   let state;
   try{
    state=await step.do('independent-'+lane+'-'+phase,{retries:{limit:5,delay:'15 seconds',backoff:'exponential'},timeout:'30 minutes'},async()=>{
-    const responses=await Promise.allSettled([requestIndependentJobPhase(fetcher,ticket,lane),requestIndependentJobPhase(fetcher,ticket,lane)]);
+    const responses=await Promise.allSettled(Array.from({length:contentionProbe?1:2},()=>requestIndependentJobPhase(fetcher,ticket,lane)));
     const values=responses.map(x=>x.status==='fulfilled'?x.value:{status:'DEFERRED'});
     const stopping=values.find(x=>x.status==='STOP'||x.status==='FAILED');
     if(stopping)return stopping;
@@ -183,6 +185,7 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
      console.warn('HHBA_V4_INDEPENDENT_JOB_RETRY',JSON.stringify({lane,error:code}));
      return {status:'RETRY',error:code};
     }
+    if(values.some(x=>x.status==='WAIT'))return {status:'WAIT',error:values.find(x=>x.status==='WAIT')?.error||'AI_JOB_LEASE_WAIT'};
     return {status:'IDLE'};
    });
   }catch(e){
@@ -191,6 +194,7 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
    state={status:'RETRY'};
   }
   if(state?.status==='COMPLETE'||state?.status==='STOP'||state?.status==='FAILED')return state;
+  contentionProbe=state?.status==='WAIT';
   if(state?.status==='CONTINUE')continue;
   if(state?.status==='IDLE'&&typeof step.waitForEvent==='function'){
    // No eligible/leased/pending job exists. Discovery signals wake_<lane>
@@ -206,6 +210,7 @@ export async function driveIndependentJobLane(step,ticket,fetcher,{lane,maxSteps
   // A renewed lease or retry window can become ready without a queue wake.
   const cooldown=state?.error==='AI_PROVIDER_RATE_LIMITED'?'120 seconds':
    state?.error==='AI_EDGE_RESOURCE_EXHAUSTED'?'90 seconds':
+   state?.status==='WAIT'?'45 seconds':
    state?.status==='RETRY'?'45 seconds':'30 seconds';
   await step.sleep('independent-'+lane+'-idle-'+phase,cooldown);
  }

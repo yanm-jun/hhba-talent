@@ -486,11 +486,12 @@ function renderV4JobOperations(){
  if(!valid)return;
  const add=(name,value)=>{const item=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');a.textContent=name;b.textContent=value;item.append(a,b);root.append(item);};
  const t=data.summary;
- add('独立任务执行','完成 '+fmt.format(t.done)+' · 继续 '+fmt.format(t.continued)+' · 冷却重试 '+fmt.format(t.retries)+' · 缓存命中 '+fmt.format(t.cached));
+ add('独立任务执行','完成 '+fmt.format(t.done)+' · 继续 '+fmt.format(t.continued)+' · 真实重试 '+fmt.format(t.retries)+' · 缓存命中 '+fmt.format(t.cached));
+ add('执行权等待（非 AI 故障）','正常等待 '+fmt.format(t.waiting||0)+' · 历史误记重试 '+fmt.format(t.historicalLeaseRetries||0)+' · 合计 '+fmt.format(t.contentionWaits||0));
  add('确认成果','已验证官网 JD '+fmt.format(t.verifiedJds)+' · 完成评分 '+fmt.format(t.scoredJobs)+' · AI参考报告 '+fmt.format(t.referenceReports||0)+' · 正式完整报告 '+fmt.format(t.completedReports));
  add('状态异常','失效 '+fmt.format(t.stale)+' · 执行失败 '+fmt.format(t.failed)+' · 单次平均 '+(t.averageMs===null?'—':(t.averageMs/1000).toFixed(1)+' 秒'));
  add('因 D1 归档未确认而冷却重试',fmt.format(t.archiveSaveRetries||0)+' 次独立执行（非独立任务数）');
- for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 重试 '+fmt.format(x.retries)+' · 继续 '+fmt.format(x.continued));
+ for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 真实重试 '+fmt.format(x.retries)+' · 执行权等待 '+fmt.format(x.contentionWaits||0)+' · 继续 '+fmt.format(x.continued));
  for(const x of data.errors||[])add((x.lane==='verification'?'JD 核验':'报告生成')+' · '+x.code,fmt.format(x.count)+' 次');
 }
 function renderV4MinuteOps(){

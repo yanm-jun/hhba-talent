@@ -95,3 +95,18 @@ test('independent report write failures keep the real archival retry code visibl
  assert.equal(summary.errors[0].count,1);
  db.close();
 });
+
+test('lease contention becomes normal WAIT; legacy RETRY observations remain separate from provider errors',async()=>{
+ const {db,cloud}=fixture(),started=Date.parse('2026-12-01T12:00:00Z');
+ const wait=v4JobMetricSample({started,finished:started+1200,lane:'verification',status:'WAIT',error:'AI_JOB_CLAIM_UNAVAILABLE'});
+ assert.equal(wait.outcome,'CONTINUE'); assert.equal(wait.error_code,'AI_JOB_CLAIM_UNAVAILABLE');
+ assert.equal(await recordV4JobOps(cloud,wait),true);
+ assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+1300,lane:'reporting',status:'RETRY',error:'AI_JOB_LEASE_WAIT'})),true);
+ assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+4000,lane:'reporting',status:'RETRY',error:'AI_PROVIDER_UPSTREAM_ERROR'})),true);
+ const result=await readV4JobOps(cloud,'2026-12-01','2026-12-01');
+ assert.equal(result.summary.waiting,1); assert.equal(result.summary.historicalLeaseRetries,1);
+ assert.equal(result.summary.contentionWaits,2); assert.equal(result.summary.retries,1);
+ assert.equal(result.summary.continued,0);
+ assert.deepEqual(result.errors,[{lane:'reporting',code:'AI_PROVIDER_UPSTREAM_ERROR',count:1}]);
+ db.close();
+});
