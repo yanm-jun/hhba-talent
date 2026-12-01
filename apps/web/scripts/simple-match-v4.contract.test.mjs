@@ -1135,7 +1135,8 @@ test('the report separates verified JD from all candidate records even when form
  assert.match(panels,/尚未进入正式推荐/);
  assert.doesNotMatch(panels,/all\.filter\(j=>!confirmed\(j\)\)\.map/);
  assert.match(panels,/reportScore\(jdJob\)\?\?'—'/);
- assert.match(panels,/onOptimize\(jdJob\)/);
+ assert.match(panels,/readableMatchReport\(jdJob\)/);
+ assert.match(panels,/if\(complete\)onOptimize\(complete\)/);
  assert.match(dialog,/<ReportFirstMatchExperience/);
  assert.doesNotMatch(dialog,/result\.matches\.map\(\(job,i\)/);
  assert.match(dialog,/onOptimize=\{optimizeJob\}/);
