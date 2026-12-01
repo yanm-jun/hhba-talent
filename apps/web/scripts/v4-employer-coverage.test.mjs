@@ -100,7 +100,7 @@ test('real V4 matching does not stop at twenty same-company candidates, and reta
  const twins=[job('independent-1','企业第五','区域督导'),
   {...job('independent-2','企业第五','区域督导'),requirements:'此岗位专门负责门店培训制度'},
   job('independent-3','企业第六','区域督导')];
- let calls=0;
+ let calls=0,publicHints=[];
  const fetcher=async(url,opts)=>{
   calls++;
   const payload=JSON.parse(opts.body);
@@ -110,7 +110,7 @@ test('real V4 matching does not stop at twenty same-company candidates, and reta
  };
  const result=await v4Match(fetcher,provider,cv,'区域督导',{
   curated:true,officialOnly:true,stepMode:true,
-  env:{HHBA_MATCH_V4_READY:'1'},checkpoint:newTask(old)});
+  env:{HHBA_MATCH_V4_READY:'1',__v4SchedulePublicHints:jobs=>publicHints.push(...jobs)},checkpoint:newTask(old)});
  assert.equal(calls,1,'20 candidates from only four employers MUST NOT stop discovery');
  assert.equal(result.status,'CONTINUE');
  assert.equal(result.checkpoint.research_goal,EMPLOYER_COVERAGE_GOAL);
@@ -119,6 +119,11 @@ test('real V4 matching does not stop at twenty same-company candidates, and reta
  assert.equal(found.get(twins[0].url).requirements,twins[0].requirements);
  assert.equal(found.get(twins[1].url).requirements,twins[1].requirements);
  assert.equal(v4EmployerCoverage(result.checkpoint.rows).companies,6);
+ assert.equal(publicHints.length,3,'every actually cited new public job hint is scheduled once');
+ assert.ok(publicHints.every(x=>Object.keys(x).sort().join(',')==='company,location,source_url,title'));
+ assert.ok(publicHints.some(x=>x.source_url===twins[0].url));
+ assert.ok(publicHints.some(x=>x.source_url===twins[1].url));
+ assert.notEqual(publicHints[0].source_url,publicHints[1].source_url,'same title does not erase independent requisitions');
  const report=result.checkpoint;
  assert.equal(report.source_stop_target,20,'report-first compatibility preserved');
 });
