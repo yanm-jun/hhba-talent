@@ -473,6 +473,30 @@ test('new employer-first sessions admit at most twenty-one actual reference repo
  assert.equal(local.prepare("SELECT COUNT(*) AS n FROM hhba_v4_job_work_queue WHERE lane='reporting'").get().n,21);
  local.close();
 });
+test('report-first queue prioritizes higher scored independent requisitions without delaying completed reports',async()=>{
+ const {v4ReferenceReportSelection}=await import('../functions/_lib/v4-curated-reports.js');
+ const urls=Array.from({length:25},(_,i)=>url+'/scored-priority-'+i);
+ const rows=urls.map((link,i)=>[link,{company:'企业甲',title:'区域督导',location:'济南',
+  requirements:'实际任职要求版本'+i,preliminary_score:i===23?96:i===22?91:31}]);
+ const completed={official_url:urls[24],research_candidate_url:urls[24],
+  company:'企业甲',title:'区域督导',location:'济南',
+  curated_suitable:true,match_score:60,reference_jd_kind:'AI_GENERATED_REFERENCE',
+  reference_jd:'岗位职责参考',reference_jd_basis:'非官方公开线索',
+  report_status:'COMPLETE',research_detail:{score_explanation:'真实简历经验对照',comparisons:[]}};
+ const cp={phase:'research',search_mode:'source_pool',research_goal:'EMPLOYER_COVERAGE_V1',
+  employer_search_goal:20,source_stop_target:20,final_target:20,rows,
+  matches:[completed],processedEarlier:[],processedEvidence:[]};
+ const selection=v4ReferenceReportSelection(cp);
+ assert.equal(selection.size,21);
+ assert.ok(selection.has(urls[24]),'an already complete report retains its reserved slot');
+ assert.ok(selection.has(urls[23]),'score 96 appears even though late in discovery order');
+ assert.ok(selection.has(urls[22]),'score 91 appears despite 21 earlier low-priority leads');
+ assert.equal(selection.has(urls[20]),false,'low-priority extra lead cannot displace stronger research');
+ assert.equal([...selection][0],urls[24],'completed work is available before pending work');
+ assert.equal([...selection][1],urls[23],'pending work receives largest grounded priority first');
+ const again=v4ReferenceReportSelection(cp);
+ assert.deepEqual([...again],[...selection],'selection is deterministic across reloads');
+});
 test('declined reports free their slot, and true completed reference reports occupy exactly one each',async()=>{
  const {v4ReferenceReportSelection}=await import('../functions/_lib/v4-curated-reports.js');
  const urls=Array.from({length:26},(_,i)=>url+'/replacement-'+String(i));
