@@ -4,6 +4,9 @@ import {recordV5ProviderAttempt} from './v5-provider-metrics.js';
 import {V5DiscoveryCursor} from './v5-stream-jobs.js';
 const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
 const DEFAULT_MODEL='gpt-6.2-sol';
+// Request-level hang guard, NOT a cap on search rounds, model reasoning or
+// the number of jobs. Step-level Workflow recovery retains encrypted state.
+const V5_PROVIDER_REQUEST_TIMEOUT_MS=25*60*1000;
 export const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
 export function v5Provider(env){
  let base;try{
@@ -80,9 +83,11 @@ async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=n
  try{
   response=await fetcher(p.base+'/responses',{method:'POST',redirect:'manual',headers:{
    'authorization':'Bearer '+p.key,'content-type':'application/json','accept':streaming?'text/event-stream':'application/json'},
-   body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:streaming})
+   body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:streaming}),
+   signal:AbortSignal.timeout(V5_PROVIDER_REQUEST_TIMEOUT_MS)
   });
- }catch{throw failure('AI_V5_UPSTREAM_NETWORK');}
+ }catch(e){throw failure(e?.name==='TimeoutError'||e?.name==='AbortError'?
+  'AI_V5_PROVIDER_TIMEOUT':'AI_V5_UPSTREAM_NETWORK');}
  if(response.status>=300&&response.status<400)throw failure('AI_V5_UPSTREAM_REDIRECT',502);
  if(!response.ok){
   if([401,403].includes(response.status))throw failure('AI_V5_PROVIDER_AUTH',503);
