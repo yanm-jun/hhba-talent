@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {unifiedPublicJobHints} from '../functions/_lib/unified-public-job-hints.js';
-import {v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe} from '../functions/_lib/v5-public-assets.js';
+import {v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from '../functions/_lib/v5-public-assets.js';
 
 const v4Sql=readFileSync(new URL('../d1/0090_v4_public_job_assets.sql',import.meta.url),'utf8');
 const v5Sql=readFileSync(new URL('../d1/20261201_v5_public_source_hints.sql',import.meta.url),'utf8');
@@ -57,5 +57,27 @@ test('private URLs, job boards, applicants and unknown sources never enter unifi
  const hints=await unifiedPublicJobHints(env,profile,'区域督导');
  assert.equal(hints.length,1);
  assert.doesNotMatch(JSON.stringify(hints),/token=|secret|linkedin|resume_text|private_score/);
+ db.close();
+});
+
+test('V4 hint presentation counts only shared V5 public source use, with no applicant data',async()=>{
+ const {db,env}=setup(),j=lead('reusable-'+Date.now());
+ await v5SaveDiscoveredPublicHints(env,[j]);
+ const hints=await unifiedPublicJobHints(env,profile,'区域督导');
+ const v5=hints.filter(x=>x.material_kind==='PUBLIC_SOURCE_HINT');
+ assert.ok(v5.length);
+ const touched=await v5CountPublicHintReuse(env,v5.map(x=>({source_url:x.url,evidence_origin:'PUBLIC_SOURCE_HINT'})));
+ assert.equal(touched,1);
+ assert.equal(db.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints WHERE url=?')
+  .get(j.source_url).reuse_count,1);
+ assert.equal(await v5CountPublicHintReuse(env,[{source_url:j.source_url,evidence_origin:'PERSONAL_MATCH_REPORT'}]),0);
+ assert.equal(db.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints WHERE url=?')
+  .get(j.source_url).reuse_count,1);
+ const route=readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
+ const search=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
+ assert.match(route,/__v4TrackPublicHintViews=jobs=>/);
+ assert.match(route,/waitUntil\(v5CountPublicHintReuse\(env,publicHints\)/);
+ assert.match(search,/env.__v4TrackPublicHintViews\(catalogHints\)/);
+ assert.doesNotMatch(JSON.stringify(v5),/resume_text|match_score|phone|user_id/);
  db.close();
 });
