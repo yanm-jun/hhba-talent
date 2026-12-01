@@ -1,7 +1,7 @@
 // HHBA V5 independent persistence: D1 contains only anonymous metadata and
 // a single atomic task lease. All CVs, evidence and reports remain AES-GCM
 // encrypted in a completely separate private R2 namespace.
-import {validId} from './v5-core.js';
+import {validId,v5RememberJournal} from './v5-core.js';
 const enc=new TextEncoder(),dec=new TextDecoder(),PREFIX='v5-secure-tasks/';
 export const V5_TTL=23*3600*1000;
 export const v5Error=(code,status=503)=>Object.assign(new Error(code),{code,status});
@@ -162,6 +162,7 @@ export async function v5Checkpoint(env,claim,state,{now=Date.now()}={}){
  if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
   row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
  state.updated_at=now;
+ v5RememberJournal(state);
  const key=await v5WriteState(env,state);
  try{
   const result=await env.HHBA_PNVS_AUTH_DB.prepare(
@@ -182,6 +183,7 @@ export async function v5Commit(env,claim,state,{now=Date.now()}={}){
  if(row?.lease_owner!==claim.lease||row.state!=='RUNNING'||row.lease_until_ms<=now||
   row.revision!==claim.revision)throw v5Error('V5_LEASE_LOST',409);
  state.updated_at=now;
+ v5RememberJournal(state);
  const key=await v5WriteState(env,state);
  const finish=state.status==='COMPLETE'?'COMPLETE':'RUNNING';
  try{
