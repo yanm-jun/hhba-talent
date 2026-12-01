@@ -273,3 +273,27 @@
  .hhba-rf-orb,.hhba-rf-orb-glow,.hhba-rf-live-pulse,.hhba-rf-material-preview,.hhba-rf-ready-intro,.hhba-rf-report{animation:none!important}
  .hhba-rf-tabs button,.hhba-rf-accordion summary svg,.hhba-rf-research-receipt summary svg{transition:none!important}
 }
+
+/* A real 21st report is a quiet added-value moment, never a fabricated count. */
+.hhba-rf-summary-bonus strong{color:#315d9c}
+.hhba-rf-summary .hhba-rf-bonus-pill{
+ display:inline-flex;align-items:center;justify-content:center;
+ padding:4px 9px;border:1px solid #d8e5f9;border-radius:999px;
+ background:#eef5ff;color:#285fa7;font-size:10px;font-weight:700;
+ letter-spacing:.01em;white-space:nowrap
+}
+.hhba-rf-bonus-complete{
+ border-color:#d8e6fb!important;
+ background:linear-gradient(112deg,#fff 29%,#eef5ff 100%)!important;
+ animation:hhba-rf-bonus-arrive .65s ease-out both
+}
+.hhba-rf-bonus-complete .hhba-rf-ready-icon{
+ box-shadow:0 0 0 6px rgba(80,141,224,.07);
+}
+@keyframes hhba-rf-bonus-arrive{
+ from{opacity:.78;transform:translateY(5px)}
+ to{opacity:1;transform:translateY(0)}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-rf-bonus-complete{animation:none!important}
+}
