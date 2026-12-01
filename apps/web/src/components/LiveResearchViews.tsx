@@ -105,6 +105,10 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
  const directions=Array.isArray(profile?.target_roles)?profile.target_roles.filter(v=>plain(v)):[];
  const rounds=Array.isArray(report?.rounds)?report.rounds.filter(r=>Number.isFinite(r?.round)&&r.round>=0):[];
  const verified=jobs.filter(verifiedJd);
+ const aiReferences=jobs.filter(job=>!verifiedJd(job)&&job.reference_jd_kind==='AI_GENERATED_REFERENCE').length;
+ const verifying=jobs.filter(job=>!verifiedJd(job)&&job.reference_jd_kind!=='AI_GENERATED_REFERENCE'&&
+  (job.evidence_status==='RESEARCH_PENDING'||job.report_status==='RETRY_PENDING')).length;
+ const awaitingVerification=Math.max(0,jobs.length-verified.length-aiReferences-verifying);
  const sourceCount=Number.isFinite(report?.search_source_count)&&Number(report?.search_source_count)>0?Number(report?.search_source_count):0;
  const discovered=Math.max(Number.isFinite(report?.discovered)?Number(report?.discovered):0,jobs.length);
  const employerGoal=report?.research_goal==='EMPLOYER_COVERAGE_V1'&&
@@ -117,7 +121,7 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
  const stages=[
   {id:'profile',name:'职业方向提取',detail:'简历分析得到的实际研究方向',count:directions.length},
   {id:'sources',name:'招聘来源与企业研究',detail:'真实接收的来源数量、已识别的企业和岗位',count:employerCount},
-  {id:'jd',name:'岗位 JD 核验',detail:'逐个查看岗位资料、官方核验和未确认事项',count:jobs.length},
+  {id:'jd',name:'岗位 JD 核验',detail:'已确认官方 JD 的真实数量；其他仍标注待核验或 AI 参考',count:verified.length},
   {id:'reports',name:'匹配报告交付',detail:'查看已经完成的独立岗位报告',count:ready.length}
  ] as const;
  const openStage=(id:string)=>setOpenedStage(prev=>prev===id?null:id);
@@ -171,7 +175,7 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
        {selectedCompany===company.key&&<div className="hhba-rf-company-jobs">{company.jobs.map((job,i)=><details key={job.official_url||job.id||i} className="hhba-rf-job-item"><summary><span>{jobTitle(job)}</span><small>{stageLabel(job,hasReport(job),pending)}</small><ChevronDown size={15}/></summary><JobEvidence job={job} ready={hasReport(job)} pending={pending} onOpenReport={onOpenReport}/></details>)}</div>}
       </div>)}</div>:<p className="hhba-rf-research-copy">目前只有累计来源数字，后台尚未提供可展开的具体企业与岗位资料。</p>}
      </>}
-     {stage.id==='jd'&&(jobs.length?<div className="hhba-rf-job-list"><p className="hhba-rf-honest-note">{verified.length} 个岗位已有 JD 核验标记；其他岗位显示已经收到的材料和待确认信息。</p>{jobs.map((job,i)=><details key={job.official_url||job.id||i} className="hhba-rf-job-item"><summary><span>{jobTitle(job)} · {plain(job.company)||'企业待确认'}</span><small>{stageLabel(job,hasReport(job),pending)}</small><ChevronDown size={15}/></summary><JobEvidence job={job} ready={hasReport(job)} pending={pending} onOpenReport={onOpenReport}/></details>)}</div>:<p className="hhba-rf-research-copy">尚未收到可以展开的岗位资料，系统不会自行编造 JD 内容。</p>)}
+     {stage.id==='jd'&&(jobs.length?<div className="hhba-rf-job-list"><p className="hhba-rf-honest-note">已确认 {verified.length} · 核验中 {verifying} · 待核验 {awaitingVerification} · AI 参考 {aiReferences}。AI 参考不等于官方 JD；不同状态不重复计数。</p>{jobs.map((job,i)=><details key={job.official_url||job.id||i} className="hhba-rf-job-item"><summary><span>{jobTitle(job)} · {plain(job.company)||'企业待确认'}</span><small>{stageLabel(job,hasReport(job),pending)}</small><ChevronDown size={15}/></summary><JobEvidence job={job} ready={hasReport(job)} pending={pending} onOpenReport={onOpenReport}/></details>)}</div>:<p className="hhba-rf-research-copy">尚未收到可以展开的岗位资料，系统不会自行编造 JD 内容。</p>)}
      {stage.id==='reports'&&(ready.length?<div className="hhba-rf-completed-reports">{ready.map(job=><button key={job.official_url} type="button" onClick={()=>onOpenReport(job.official_url)}><FileCheck2 size={16}/><span>{jobTitle(job)} · {plain(job.company)}</span><ArrowUpRight size={15}/></button>)}</div>:<p className="hhba-rf-research-copy">当前还没有完整匹配报告。后续每产生一份，就会自动加入「研究报告」页面。</p>)}
     </div>}
    </section>)}
