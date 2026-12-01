@@ -9,6 +9,7 @@ import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResu
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
+import {readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import '../styles/match-history.css';
 
 const dateLabel=(raw:string)=>{
@@ -67,6 +68,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  const [chosenWordId,setChosenWordId]=useState('');
  const [wordNotice,setWordNotice]=useState('');
  const [editingJobId,setEditingJobId]=useState<string|null>(null);
+ const [requestedOptimizationJobId,setRequestedOptimizationJobId]=useState<string|null>(null);
  const [selectedJobUrl,setSelectedJobUrl]=useState<string|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -85,7 +87,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  function closeModal(){
   openVersion.current++;
   setOpeningView(null);setSelected(null);
-  setEditingJobId(null);setOriginal(null);setWordNotice('');setBusy(false);
+  setEditingJobId(null);setRequestedOptimizationJobId(null);setOriginal(null);setWordNotice('');setBusy(false);
  }
  function handleModalKey(event:KeyboardEvent<HTMLDivElement>){
   // The existing Word editor is a separately stacked top-level dialog.
@@ -179,6 +181,17 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  }
  const historyJobs=selected?.matches.map((job,index)=>toOptimizerJob(job,selected.id,index))||[];
  const historyLeads=selected?.research_leads?.map((job,index)=>toOptimizerJob(job,selected.id,selected.matches.length+index))||[];
+ const selectedOptimizationJob=[...historyJobs,...historyLeads].find(job=>job.id===editingJobId);
+ useEffect(()=>{
+  if(view!=='optimize'||!selected||!original||busy||!requestedOptimizationJobId)return;
+  const requested=[...historyJobs,...historyLeads].find(job=>job.id===requestedOptimizationJobId);
+  if(!requested)return;
+  if(!readableMatchReport(requested)&&!(requested.jd_source_status==='VERIFIED_JD'&&requested.jd_version_id&&requested.jd_sha256)){
+   setRequestedOptimizationJobId(null);return;
+  }
+  setEditingJobId(requested.id);
+  setRequestedOptimizationJobId(null);
+ },[view,selected?.id,original?.id,busy,requestedOptimizationJobId]);
  return <section className="hhba-account-panel hhba-match-history" aria-label="AI 匹配历史">
   <div className="hhba-account-section-heading">
    <div><h2><History size={21}/> AI 匹配历史</h2>
@@ -229,9 +242,9 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
         <Link to="/candidate/account/resume">去「我的简历」上传原 Word <ArrowRight size={14}/></Link>
        </div>}
       {original&&wordNotice&&<small role="status">{wordNotice}</small>}
-      <small>已核验 JD 的历史岗位会复用对应原文版本；其他岗位仅保留当时的搜索摘要。岗位是否仍在招聘以企业官网为准，分数不代表录用概率。</small>
+      <small>已完成的 AI 参考 JD 报告也可用于定向优化，须注明非企业官方任职要求；未完成、已排除的岗位不能直接优化。原始 Word 由你确认关联，岗位是否仍在招以官方页面为准。</small>
      </div>}
-     {selected.research_report&&<MatchResearchPanels key={selected.id} report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{setSelectedJobUrl(job.official_url);if(view==='details')void open(selected.id,'optimize');else setEditingJobId(job.id)}} optimizationAvailable={!busy&&(view==='details'||!!original)}/>}
+     {selected.research_report&&<MatchResearchPanels key={selected.id} report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=readableMatchReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
      {selected.new_job_count>0&&<p className="hhba-match-history-new">{'相较之前已保存的记录，本次新发现 '+selected.new_job_count+' 个未推荐过的岗位。'}</p>}
      {(selected.research_report?[]:selected.matches).map((job,i)=>{
       const href=safeJobUrl(job.official_url);
@@ -248,9 +261,9 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
        <RecruitmentSourceLinks job={job}/>
        <div className="hhba-match-history-job-actions">
         {href&&<a href={href} target="_blank" rel="noopener noreferrer">查看原招聘页面（仍需确认在招） <ArrowRight size={14}/></a>}
-        {view==='optimize'&&<button type="button" disabled={!original||busy||!job.jd_version_id||!job.jd_sha256}
-         title={!job.jd_version_id||!job.jd_sha256?'请重新匹配并核验这个岗位的完整 JD':!original?'请先关联原 Word':'使用本次匹配的岗位 JD 优化原 Word'}
-         onClick={()=>setEditingJobId(historyJobId(selected.id,i))}>
+        {view==='optimize'&&<button type="button" disabled={busy||!readableMatchReport(historyJobs[i])&&!(job.jd_source_status==='VERIFIED_JD'&&!!job.jd_version_id&&!!job.jd_sha256)}
+         title={!original?'请先关联原 Word；系统会保留当前选择，完成关联后进入优化':job.reference_jd_kind==='AI_GENERATED_REFERENCE'?'依据已完成的 AI 参考 JD 优化，非企业官方要求':'针对已完成的岗位资料优化原 Word'}
+         onClick={()=>{setSelectedJobUrl(job.official_url);setRequestedOptimizationJobId(historyJobId(selected.id,i))}}>
           <Sparkles size={15}/> 优化这个岗位的简历
          </button>}
        </div>
@@ -288,11 +301,11 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
     </div>
    </>}
   <p className="hhba-match-history-footer"><BriefcaseBusiness size={15}/> 所有记录仅对当前登录账户开放。职位可能下线，历史评分不代表录用概率。未启用自动推送。</p>
-  {active&&selected&&original&&editingJobId&&
+  {active&&selected&&original&&editingJobId&&selectedOptimizationJob&&
    <CandidateMatchNativeDialog key={selected.id+':'+editingJobId}
     result={{profile:historyProfile,matches:historyJobs}}
     researchReport={selected.research_report} researchJobs={historyLeads}
-    initialOptimizedJobId={editingJobId}
+    initialOptimizationJob={selectedOptimizationJob}
     sourceResume={original} accountScope={selected.id}
     onClose={()=>setEditingJobId(null)}/>}
  </section>;
