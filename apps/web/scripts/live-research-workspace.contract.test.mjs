@@ -80,7 +80,7 @@ test('reports are ordered by descending grounded score and open card is anchored
  assert.match(main,/匹配分从高到低/);
  assert.match(main,/ready=\{order\}/);
  assert.match(views,/已建档岗位/);
- assert.match(views,/已研究企业/);
+ assert.match(views,/已发现企业/);
  assert.match(views,/已接收检索来源/);
  assert.match(views,/检索来源是实际收到的网页引用/);
 });
