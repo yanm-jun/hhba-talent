@@ -4,7 +4,7 @@
 import {sha256Hex} from './real-auth.js';
 import {candidateRevision} from './v4-research-pipeline.js';
 import {preserveJobEvidence} from './v4-jd-research.js';
-import {eligibleCuratedScore,qualifiedReport,completedReferenceReport,v4ReportFirstTask} from './v4-curated-reports.js';
+import {eligibleCuratedScore,qualifiedReport,completedReferenceReport,v4ReportFirstTask,v4TaskTargets,v4ReportDeliveryLimit} from './v4-curated-reports.js';
 import {claimV4JobWork,renewV4JobWork,finishV4JobWork,v4JobWorkQueueEnabled,reportWorkRevision,referenceWorkRevision,formalReportJobKey} from './v4-job-work-queue.js';
 import {readMatchTask,saveMatchTask,readMatchProgress} from './v4-match-checkpoint-storage.js';
 import {loadBackgroundMatch} from './v4-background-match.js';
@@ -244,7 +244,8 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   if(lane==='reporting'&&done&&acceptedV4Report(result)){
    try{await archiveAcceptedV4Report(env.HHBA_PNVS_AUTH_DB,{
     phone:session.phone,taskKey,generation,resumeId:task.resume_id,
-    roleHint:task.role||'',job:result
+    roleHint:task.role||'',job:result,
+    deliveryLimit:v4TaskTargets(child).employerDriven?v4ReportDeliveryLimit(child):null
    });}
    catch(e){console.warn('HHBA_V4_DURABLE_REPORT_ARCHIVE_RETRY_NEEDED',e?.message||'WRITE_FAILED');}
   }
