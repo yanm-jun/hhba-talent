@@ -12,6 +12,7 @@ on:
       - 'apps/web/d1/20261201_public_job_identity_registry.sql'
       - 'apps/web/functions/_lib/v5-public-assets.js'
       - 'apps/web/scripts/unified-public-job-hints.test.mjs'
+      - 'apps/web/d1/20261201_v4_official_to_v5_public_hints.sql'
       - 'services/match-background/**'
       - 'apps/web/functions/_lib/simple-match-v4.js'
       - 'apps/web/functions/api/match-v4/**'
