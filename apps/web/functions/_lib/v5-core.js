@@ -144,6 +144,25 @@ export const v5RankReports=(a,b)=>{
  return tier(b)-tier(a)||(Number(b.match_score)||0)-(Number(a.match_score)||0)||
   String(a.source_url||'').localeCompare(String(b.source_url||''));
 };
+// Journal only COMMITTED research facts in the same encrypted private R2
+// checkpoint as the reports. Never persist model prompts, resume text or
+// fabricated progress. The bounded ring is not a research/search cap.
+export function v5RememberJournal(state){
+ const raw=state?.last_event,allow=new Set([
+  'PROFILE_READY','CANDIDATES_FOUND','PUBLIC_HINTS_REUSED','SEARCH_NO_NEW_JOBS',
+  'REPORT_READY','ROLE_DECLINED','SOURCE_EXCLUDED','EVIDENCE_RETRY'
+ ]);
+ if(!raw||!allow.has(raw.kind)||!Number.isSafeInteger(raw.at))return false;
+ const old=Array.isArray(state.research_journal)?state.research_journal:[];
+ if(old.some(x=>x.at===raw.at&&x.kind===raw.kind&&x.position===raw.position))return false;
+ const job=typeof raw.position==='string'?state.candidates.find(x=>x.id===raw.position):null;
+ const entry={kind:raw.kind,at:raw.at,
+  ...(Number.isSafeInteger(raw.added)&&raw.added>=0?{added:raw.added}:{}),
+  ...(job?{position:job.source_url,company:plain(job.company,120),
+   title:plain(job.title,150),location:plain(job.location,120)}:{})};
+ state.research_journal=[...old,entry].slice(-240);
+ return true;
+}
 export const publicSnapshot=state=>({
  id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
  delivery_target:v5ReportTarget(state),
@@ -153,6 +172,13 @@ export const publicSnapshot=state=>({
  candidates_found:state.candidates.length,search_rounds:state.search_rounds,
  public_assets_reused:state.public_assets_reused||0,
  last_event:state.last_event||null,
+ research_journal:Array.isArray(state.research_journal)?state.research_journal.slice(-240):[],
+ career_profile:state.search_profile?{
+  career_summary:plain(state.search_profile.career_summary,1600),
+  role_directions:Array.isArray(state.search_profile.role_directions)?state.search_profile.role_directions.slice(0,30).map(x=>plain(x,150)):[],
+  skills:Array.isArray(state.search_profile.skills)?state.search_profile.skills.slice(0,80).map(x=>plain(x,150)):[],
+  industry_experience:Array.isArray(state.search_profile.industry_experience)?state.search_profile.industry_experience.slice(0,40).map(x=>plain(x,150)):[]
+ }:null,
  model_usage:state.model_usage||{input_tokens:0,output_tokens:0},
  stage_usage:state.stage_usage||{},
  timing:{
