@@ -11,11 +11,12 @@ export function v4JobMetricSample({started,finished=Date.now(),lane,status,error
  if(!lanes.has(lane)||!outcomes.has(status))return null;
  // The deployed D1 CHECK allows CONTINUE but not WAIT. Encode WAIT using
  // CONTINUE plus a safe lease code, with no risky production migration.
- const outcome=status==='DONE'&&cached?'CACHED':status==='WAIT'?'CONTINUE':status;
+ const waiting=status==='WAIT'||status==='RETRY'&&leaseWaitCodes.has(error);
+ const outcome=status==='DONE'&&cached?'CACHED':waiting?'CONTINUE':status;
  const confirmed=outcome==='DONE';
  const duration=safeMillis(finished-started);
  return {day:new Date(finished).toISOString().slice(0,10),lane,outcome,
-  error_code:['RETRY','FAILED'].includes(outcome)||status==='WAIT'?safeError(error):'-',
+  error_code:['RETRY','FAILED'].includes(outcome)||waiting?safeError(error):'-',
   executions:1,elapsed_ms_total:duration,elapsed_ms_max:duration,
   verified_jds:confirmed&&evidence.verified_jd===true?1:0,
   scored_jobs:confirmed&&evidence.scored===true?1:0,

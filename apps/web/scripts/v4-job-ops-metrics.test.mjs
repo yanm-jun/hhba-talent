@@ -99,6 +99,9 @@ test('independent report write failures keep the real archival retry code visibl
 test('lease contention becomes normal WAIT; legacy RETRY observations remain separate from provider errors',async()=>{
  const {db,cloud}=fixture(),started=Date.parse('2026-12-01T12:00:00Z');
  const wait=v4JobMetricSample({started,finished:started+1200,lane:'verification',status:'WAIT',error:'AI_JOB_CLAIM_UNAVAILABLE'});
+ const oldWire=v4JobMetricSample({started,finished:started+1200,lane:'verification',status:'RETRY',error:'AI_JOB_CLAIM_UNAVAILABLE'});
+ assert.equal(oldWire.outcome,'CONTINUE','old Worker RETRY+lease reason must also be normalized');
+ assert.equal(oldWire.error_code,'AI_JOB_CLAIM_UNAVAILABLE');
  assert.equal(wait.outcome,'CONTINUE'); assert.equal(wait.error_code,'AI_JOB_CLAIM_UNAVAILABLE');
  assert.equal(await recordV4JobOps(cloud,wait),true);
  assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+1300,lane:'reporting',status:'RETRY',error:'AI_JOB_LEASE_WAIT'})),true);
@@ -109,4 +112,9 @@ test('lease contention becomes normal WAIT; legacy RETRY observations remain sep
  assert.equal(result.summary.continued,0);
  assert.deepEqual(result.errors,[{lane:'reporting',code:'AI_PROVIDER_UPSTREAM_ERROR',count:1}]);
  db.close();
+});
+
+test('lease WAIT wire protocol remains opt-in until background Worker is deployed',()=>{
+ const source=readFileSync(new URL('../functions/_lib/v4-job-executor.js',import.meta.url),'utf8');
+ assert.ok(source.includes("status:env?.HHBA_V4_JOB_WAIT_PROTOCOL_V2==='1'?'WAIT':'RETRY'"));
 });
