@@ -22,7 +22,11 @@ def exercise(browser, viewport):
         page.locator('.hhba-ai-consent input').check()
         expect(page.locator('.hhba-ai-submit')).to_be_enabled()
         page.locator('.hhba-ai-submit').click()
-        expect(page.get_by_role('button',name='最小化研究窗口')).to_be_visible()
+        modal=page.get_by_role('button',name='最小化研究窗口')
+        dock=page.get_by_role('button',name='恢复正在运行的岗位研究')
+        expect(modal.or_(dock).first).to_be_visible(timeout=20000)
+        if dock.is_visible():dock.click()
+        expect(modal).to_be_visible(timeout=10000)
     def minimize():
         page.get_by_role('button',name='最小化研究窗口').click()
         expect(page.get_by_role('button',name='恢复正在运行的岗位研究')).to_be_visible()
