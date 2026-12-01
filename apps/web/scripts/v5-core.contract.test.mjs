@@ -142,7 +142,7 @@ test('V5 reuses only fresh, public official source hints and never caches applic
  const db={prepare:q=>{queries.push(q);return {
   bind:(...args)=>{
    bindings.push(args);
-   return {all:async()=>({results:[{
+   return {all:async()=>({results:q.includes("source_status='CLOSED' AND url IN")?[]:[{
     url:'https://careers.example.cn/jobs/123',company:'测试公司',
     title:'区域督导',location:'济南',checked_at:new Date().toISOString()
    }]})};
@@ -272,4 +272,22 @@ test('V5 workspace status prioritizes true terminal state over stale research st
  assert.match(v5EventText({kind:'CANDIDATES_FOUND',added:2}),/2/);
  assert.equal(v5WorkMilestones({status:'RUNNING',stage:'REPORT',candidates_found:3,jobs_reviewed:2,qualified_reports:1})[2].active,true);
  assert.equal(v5WorkMilestones({status:'COMPLETE',stage:'COMPLETE',candidates_found:25,jobs_reviewed:21,qualified_reports:20})[3].done,true);
+});
+
+// Regression: URL identity, not company+title+city, separates real vacancies.
+test('same-named requisitions with distinct employer URLs remain independent',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ const identical={company:'同一家虚构企业',title:'区域督导',location:'济南'};
+ const a={...identical,source_url:'https://careers.example.cn/jobs/requisition-a'};
+ const b={...identical,source_url:'https://careers.example.cn/jobs/requisition-b'};
+ const result=addResearchBatch(state,[a,b,{...a,source_url:a.source_url+'?utm_source=duplicate'}]);
+ assert.equal(result.added,2);
+ assert.equal(result.rejected,1);
+ assert.deepEqual(state.candidates.map(x=>x.source_url),[a.source_url,b.source_url]);
+});
+test('V5 rejects more third-party board hostnames including subdomains',()=>{
+ assert.equal(jobUrl('https://jobs.monster.com/jobs/123'),null);
+ assert.equal(jobUrl('https://apply.liepin.com/job/5'),null);
+ assert.equal(jobUrl('https://jobs.jobright.ai/apply/5'),null);
+ assert.equal(jobUrl('https://recruitment.example.cn/jobs/1'),'https://recruitment.example.cn/jobs/1');
 });

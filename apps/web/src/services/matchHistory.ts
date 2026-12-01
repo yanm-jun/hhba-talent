@@ -35,7 +35,8 @@ const errorText:Record<string,string>={
  MATCH_HISTORY_DB_NOT_READY:'匹配历史数据库尚未完成部署，请稍后重试。',
  RESUME_NOT_OWNED:'所选简历不属于当前登录账号。',
  INVALID_HISTORY_LINK:'保存的简历标识无效，无法关联历史记录。',
- INVALID_REPORT_VIEW:'所选岗位不属于这份历史记录。'
+ INVALID_REPORT_VIEW:'所选岗位不属于这份历史记录。',
+ MATCH_HISTORY_CURSOR_INVALID:'岗位报告分页标识失效，请刷新历史页面。'
 };
 async function request(path:string,method='GET',data?:unknown){
  const token=getRealAuthToken();
@@ -89,9 +90,21 @@ export type SavedV4ReportDetail={
  id:string;resume_id:string|null;created_at:string;updated_at:string;job:HistoryMatchedJob;
 };
 export async function listSavedV4Reports():Promise<SavedV4ReportSummary[]>{
- const result=await request('/saved-reports');
- if(!Array.isArray(result.items))throw Error('岗位报告列表尚未准备好。');
- return result.items as SavedV4ReportSummary[];
+ const reports:SavedV4ReportSummary[]=[],seen=new Set<string>(),seenCursors=new Set<string>();
+ let cursor:string|null=null;
+ for(;;){
+  const result=await request('/saved-reports'+(cursor?'?'+new URLSearchParams({cursor}).toString():''));
+  if(!Array.isArray(result.items))throw Error('岗位报告列表尚未准备好。');
+  for(const item of result.items as SavedV4ReportSummary[]){
+   if(typeof item?.id!=='string'||seen.has(item.id))continue;
+   reports.push(item);seen.add(item.id);
+  }
+  const next=result.next_cursor;
+  if(next==null)return reports;
+  if(typeof next!=='string'||!/^[^|]{1,40}\\|[a-f0-9]{64}\\|[a-f0-9]{64}$/.test(next)||
+     seenCursors.has(next)||result.items.length===0)throw Error('岗位报告分页状态异常，请重新刷新。');
+  seenCursors.add(next);cursor=next;
+ }
 }
 export async function rememberSavedV4ReportView(id:string):Promise<void>{
  if(!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(id))

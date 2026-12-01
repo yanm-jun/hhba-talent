@@ -38,8 +38,24 @@ export async function onRequest({request,env}){
  const link=route.match(/^\/([0-9a-f-]{36})\/link$/i)?.[1];
  const historyView=route.match(/^\/([0-9a-f-]{36})\/view$/i)?.[1];
  try{
-  if(route==='/saved-reports'&&method==='GET')
-   return send({ok:true,kind:KIND,items:await listSavedV4Reports(db,session.phone)});
+  if(route==='/saved-reports'&&method==='GET'){
+   // Keyset pagination prevents old reports from becoming invisible over time.
+   // Owner scope always comes from the authenticated session.
+   const value=new URL(request.url).searchParams.get('cursor');
+   let cursor=null;
+   if(value){
+    const parts=value.split('|');
+    if(parts.length!==3||parts[0].length>40||!Number.isFinite(Date.parse(parts[0]))||
+       !/^[a-f0-9]{64}$/.test(parts[1])||!/^[a-f0-9]{64}$/.test(parts[2]))
+     return error('MATCH_HISTORY_CURSOR_INVALID',400);
+    cursor={created_at:parts[0],run_id:parts[1],job_hash:parts[2]};
+   }
+   const limit=100,items=await listSavedV4Reports(db,session.phone,{cursor,limit});
+   const last=items.at(-1);
+   return send({ok:true,kind:KIND,items,
+    next_cursor:items.length===limit&&last?
+     [last.created_at,last.run_id,last.id.slice(65)].join('|'):null});
+  }
   if(savedDetail&&method==='GET'){
    const report=await getSavedV4Report(db,session.phone,savedDetail.toLowerCase());
    return report?send({ok:true,kind:KIND,report}):error('MATCH_HISTORY_NOT_FOUND',404);
