@@ -226,7 +226,7 @@ export function V5TestPage({user}:{user:User|null}){
    if(!loggedIn||!taskId||!['COMPLETE','CANCELLED'].includes(task?.status||''))return;
    let closed=false;
    const sync=async()=>{
-    try{const value=await api<{archives:ArchiveRow[]}>('/archives');if(!closed)setArchives(value||[]);}
+    try{const value=await listAllV5Archives();if(!closed)setArchives(value||[]);}
     catch{/* Keep the existing report visible and manual save available. */}
    };
    void sync();const timer=window.setTimeout(()=>{void sync();},6000);
@@ -339,7 +339,7 @@ export function V5TestPage({user}:{user:User|null}){
    const stopped=await api<{warning?:string;auto_archive_saved?:boolean}>('/cancel','POST',{task_id:taskId});
     await refresh(taskId);
     if(stopped.warning==='V5_ARCHIVE_RETRY')setError('任务已停止，但长期报告保存暂未完成，请点击“保存到我的报告”重试。');
-    else if(stopped.auto_archive_saved)void api<{archives:ArchiveRow[]}>('/archives').then(x=>setArchives(x||[])).catch(()=>{});
+    else if(stopped.auto_archive_saved)void listAllV5Archives().then(x=>setArchives(x||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'终止失败');}
   finally{setBusy(false);}
  };
@@ -362,7 +362,7 @@ export function V5TestPage({user}:{user:User|null}){
   setBusy(true);setError('');
   try{
    await api('/archive','POST',{task_id:taskId,archive_consent:true});
-   const stored=await api<{archives:ArchiveRow[]}>('/archives');
+   const stored=await listAllV5Archives();
    setArchives(stored||[]);
   }catch(e){setError(e instanceof Error?e.message:'加密归档失败');}
   finally{setBusy(false);}
