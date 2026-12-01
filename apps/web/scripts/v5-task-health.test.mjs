@@ -17,7 +17,17 @@ function fixture(){
  add('3','COMPLETE','COMPLETE',90,5,500);
  add('4','CANCELLED','CANCELLED',95,6,500);
  add('5','RUNNING','REPORT',1500,1400,-20);
- const cloud={prepare(sql){return {bind(...params){return {async all(){return {results:db.prepare(sql).all(...params)}}}}}};
+ const cloud={
+  prepare(sql){
+   return {
+    bind(...params){
+     return {
+      async all(){return {results:db.prepare(sql).all(...params)};}
+     };
+    }
+   };
+  }
+ };
  return {db,cloud};
 }
 test('V5 health aggregates actual anonymous task state with no private payload',async()=>{
