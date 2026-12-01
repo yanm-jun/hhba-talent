@@ -22,6 +22,7 @@ import {createV4DiscoveryCandidateEvents,createV4DiscoveryIdentityIndex,v4Discov
 import {publicCatalogHints} from './v4-public-jd-catalog.js';
 import {publicAssetsEnabled,publicVacancyIdentity,normalizePublicReference,readPublicReferenceAsset,savePublicReferenceAsset,indexPublicJobAsset,publicAssetHints,removeClosedPublicAsset} from './v4-public-job-assets.js';
 import {unifiedPublicJobHints} from './unified-public-job-hints.js';
+import {v4PostingIdentity} from './v4-posting-identity.js';
 import {managedWorkPlan,managedWorkSample} from './v4-phase-budget.js';
 import {completeJdSpan,looksTruncatedJd} from './v4-jd-completeness.js';
 import {readPublicHtmlResearch,unchangedPublicHtmlResearch,writePublicHtmlResearch} from './v4-public-html-research-cache.js';
@@ -1362,6 +1363,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   if(stepMode&&round>startRound)return continuation('research');
   if(signal?.aborted)throw fault('AI_AGENT_CANCELLED');
   round++;
+  const previouslyKnownPublicIds=new Set([...rows.keys()].map(v4PostingIdentity).filter(Boolean));
   onActivity('searching','AI 正在进行第 '+round+' 轮联网研究，'+(employerDriven?
    '已发现 '+employerCount()+' / '+employerSearchGoal+' 家不同企业的具体岗位线索、'+concreteCount()+' 个候选，公开来源 '+observedSearchSources.size+' 条。':
    sourceDriven?(sourceStopTarget?'已发现 '+concreteCount()+' / '+sourceStopTarget+' 个具体岗位，公开来源 '+observedSearchSources.size+' 条。':'已收到 '+observedSearchSources.size+' 条检索来源，来源数量不设门槛。'):'已保留 '+rows.size+(curated?' 个有效候选岗位，目标 '+candidateTarget+' 个。':' 条招聘来源；由 AI 自主决定是否继续。')));
@@ -1781,6 +1783,24 @@ export async function v4Match(fetcher,provider,resume,roleHint,
     company:'企业待核实',title:'招聘来源待核实',location:'工作地点待核实',
     reason:'AI 联网搜索引用此来源，具体岗位与投递状态仍需核对。'
    });
+  }
+  // Promote only employer/job metadata from a genuinely cited public URL.
+  // Uncited model suggestions stay in the user's private research checkpoint
+  // and cannot contaminate the shared catalog. Distinct requisition URLs
+  // still remain independent even when title and employer are identical.
+  if(curated&&fullResearch&&typeof env.__v4SchedulePublicHints==='function'){
+   const citedPublicIds=new Set([...toolUrls].map(v4PostingIdentity).filter(Boolean));
+   const publicLeads=[...rows.entries()].flatMap(([url,j])=>{
+    const id=v4PostingIdentity(url);
+    return id&&!previouslyKnownPublicIds.has(id)&&citedPublicIds.has(id)&&
+     !excluded.has(url)&&!rejectedBoards.has(url)&&
+     !isCommercialRecruitmentBoard(url,j)&&concreteCandidate(j)?
+      [{company:j.company,title:j.title,location:j.location,source_url:id}]:[];
+   });
+   if(publicLeads.length){
+    try{env.__v4SchedulePublicHints(publicLeads);note('PUBLIC_SOURCE_HINTS_SCHEDULED');}
+    catch{note('PUBLIC_SOURCE_HINTS_DEFERRED');}
+   }
   }
   const queries=[...new Set((response.output||[]).filter(x=>x?.type==='web_search_call').flatMap(x=>[x.action?.query,...(Array.isArray(x.action?.queries)?x.action.queries:[])]).filter(x=>typeof x==='string'&&x.trim()))];
   rounds.push({round,queries,cited_count:cites.filter(u=>!isCommercialRecruitmentBoard(u)&&!rejectedBoards.has(u)).length,candidates:rows.size,added:Math.max(0,rows.size-beforeCount),excluded_count:rejectedBoards.size});
