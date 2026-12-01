@@ -252,7 +252,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
      {pendingPdfJobId&&original&&<ArchivedPdfSourceReview resume={original} jobKey={pendingPdfJobId}
       onReady={text=>{setPdfSourceText(text);setEditingJobId(pendingPdfJobId);setPendingPdfJobId(null);}}
       onCancel={()=>setPendingPdfJobId(null)}/>}
-     {selected.research_report&&<MatchResearchPanels key={selected.id} report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=reopenableArchivedReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
+     {selected.research_report&&<MatchResearchPanels key={selected.id} allowArchivedOptimization report={selected.research_report} jobs={historyLeads} officialJobs={historyJobs} selectedJobUrl={selectedJobUrl} onJobChange={setSelectedJobUrl} onOptimize={job=>{const complete=reopenableArchivedReport(job);if(!complete)return;setSelectedJobUrl(complete.official_url);setRequestedOptimizationJobId(job.id);if(view==='details')void open(selected.id,'optimize')}} optimizationAvailable={!busy}/>}
      {selected.new_job_count>0&&<p className="hhba-match-history-new">{'相较之前已保存的记录，本次新发现 '+selected.new_job_count+' 个未推荐过的岗位。'}</p>}
      {(selected.research_report?[]:selected.matches).map((job,i)=>{
       const href=safeJobUrl(job.official_url);
