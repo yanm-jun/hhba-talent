@@ -48,12 +48,19 @@ function trackUsage(state,stage,result){
  const positive=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
  const input=positive(result?.usage?.input_tokens),output=positive(result?.usage?.output_tokens);
  const duration=positive(result?.latency_ms);
+ const cachedRaw=result?.usage?.input_tokens_details?.cached_tokens;
+ const cacheReported=Number.isSafeInteger(cachedRaw)&&cachedRaw>=0;
+ const cached=cacheReported?positive(cachedRaw):0;
  state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+input,
-  output_tokens:(state.model_usage?.output_tokens||0)+output};
+  output_tokens:(state.model_usage?.output_tokens||0)+output,
+  cached_input_tokens:(state.model_usage?.cached_input_tokens||0)+cached,
+  cache_usage_reported_calls:(state.model_usage?.cache_usage_reported_calls||0)+(cacheReported?1:0)};
  state.stage_usage=state.stage_usage||{};
  const old=state.stage_usage[stage]||{};
  state.stage_usage[stage]={calls:(old.calls||0)+1,input_tokens:(old.input_tokens||0)+input,
-  output_tokens:(old.output_tokens||0)+output,total_latency_ms:(old.total_latency_ms||0)+duration,
+  output_tokens:(old.output_tokens||0)+output,cached_input_tokens:(old.cached_input_tokens||0)+cached,
+  cache_usage_reported_calls:(old.cache_usage_reported_calls||0)+(cacheReported?1:0),
+  total_latency_ms:(old.total_latency_ms||0)+duration,
   last_latency_ms:duration};
 }
 // Parallelize paid report research only within a single D1 owner lease.
@@ -97,7 +104,7 @@ async function researchOne(env,state,job,{fetcher,probeSource}){
  }catch{officialJd=null;} // Source failures cannot stop private matching.
  const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus},{officialJd}),
   'reference-report',{fetcher});
- const assessment=acceptsReport(output.json,state.resume,job,{officialJd});
+ const assessment=acceptsReport(output.json,state.resume,{...job,source_status:sourceStatus},{officialJd});
  return {jobId:job.id,sourceStatus,assessment,usage:output.usage,latency_ms:output.latency_ms};
 }
 function applyResearchResult(state,result){
