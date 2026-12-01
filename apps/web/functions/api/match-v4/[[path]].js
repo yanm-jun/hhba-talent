@@ -20,7 +20,7 @@ import {completedV4JobDeltas,referenceV4MaterialPreview,v4IndependentJobRuntime,
 import {stampV4JobLocator} from '../../_lib/v4-job-locator.js';
 import {isCommercialRecruitmentBoard} from '../../_lib/match-employer-source.js';
 import {v4Provider,v4JobProvider,v4Match,isV4RetryableProviderError} from '../../_lib/simple-match-v4.js';
-import {v5SaveDiscoveredPublicHints} from '../../_lib/v5-public-assets.js';
+import {v5SaveDiscoveredPublicHints,v5CountPublicHintReuse} from '../../_lib/v5-public-assets.js';
 import {normalizePreferredCities,searchPreferenceContext} from '../../_lib/v4-city-preferences.js';
 import {v4ParallelResearchEnabled} from '../../_lib/v4-parallel-discovery.js';
 import {saveMatchHistory} from '../../_lib/match-history.js';
@@ -99,6 +99,19 @@ function events(env,request,input,waitUntil){
     waitUntil(v5SaveDiscoveredPublicHints(env,jobs)
      .catch(()=>{console.warn('HHBA_V4_PUBLIC_HINT_ASSET_WRITE_DEFERRED');}));
    }catch{console.warn('HHBA_V4_PUBLIC_HINT_ASSET_SCHEDULE_DEFERRED');}
+  };
+  // Count V5 public hints actually supplied to a V4 research prompt.
+  // This measures hint retrieval, NOT successful hiring, JD verification or
+  // real-world model speedup. No applicant or resume identifier is written.
+  researchEnv.__v4TrackPublicHintViews=jobs=>{
+   if(!Array.isArray(jobs)||!jobs.length)return;
+   const publicHints=jobs.filter(j=>j?.material_kind==='PUBLIC_SOURCE_HINT')
+    .map(j=>({source_url:j.url,evidence_origin:'PUBLIC_SOURCE_HINT'}));
+   if(!publicHints.length)return;
+   try{
+    waitUntil(v5CountPublicHintReuse(env,publicHints)
+     .catch(()=>{console.warn('HHBA_V4_PUBLIC_HINT_REUSE_DEFERRED');}));
+   }catch{console.warn('HHBA_V4_PUBLIC_HINT_REUSE_SCHEDULE_DEFERRED');}
   };
  }
  const trace=input.taskKey?input.taskKey.slice(0,16):crypto.randomUUID();
