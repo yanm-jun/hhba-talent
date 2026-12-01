@@ -82,7 +82,7 @@ export function v5Concurrency(env,state,task,{now=Date.now()}={}){
  const proven=reference.calls>=8&&avg<20000?8:reference.calls>=4&&avg<30000?4:2;
  return Math.min(ceiling,proven);
 }
-async function researchOne(env,state,job,{fetcher,probeSource}){
+export async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
   return {jobId:job.id,sourceStatus,excluded:true};
