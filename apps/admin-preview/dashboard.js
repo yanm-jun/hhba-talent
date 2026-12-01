@@ -91,7 +91,7 @@ function renderDailyOperations(report){
  status.textContent=rows.length+' 天 · '+(report.collectorStartedAt?'运营事件起始于 '+report.collectorStartedAt.slice(0,10):'运营事件采集时间尚未核实');
 }
 function updateGrowth(){
- renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4MinuteOps();renderV4SearchSpeed();
+ renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
  renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
@@ -422,6 +422,32 @@ function renderV4Operations(){
   add('v4-ops-details','分类资源采样覆盖',fmt.format(total.resourceSamples)+' 个执行阶段；程序代理计数，非 Cloudflare 账单');
  }else add('v4-ops-details','分类资源调用','尚未采集到支持分类计量的执行阶段，不按 0 次展示');
  for(const e of s.errors||[])add('v4-ops-details',(labels[e.lane]||e.lane)+' · '+e.code,fmt.format(e.count)+' 次');
+}
+function renderV4SavedReports(){
+ const data=growth?.savedMatchReports,valid=data?.quality==='collected';
+ const stat=(id,value)=>{
+  const el=byId(id);if(el)el.textContent=valid&&integer(value)!==null?fmt.format(value):'—';
+ };
+ stat('v4-saved-report-count',data?.savedReports);
+ stat('v4-saved-runs20',data?.runsReached20);
+ stat('v4-saved-runs21',data?.runsReached21);
+ stat('v4-saved-run-linked',data?.runsWithAnyOriginal);
+ const state=byId('v4-saved-report-state'),root=byId('v4-saved-report-details');
+ if(state)state.textContent=valid?
+  '已验证实际 D1 报告落库；任务数为统计周期内有新增报告的任务，目标达成为该任务截至目前累计已保存数量。':
+  data?.quality==='no_records'?'所选周期内没有已保存报告记录；不推断 AI 搜索失败或成功。':
+  '当前无法读取用户私有 D1 归档表（可能未部署或尚缺数据库迁移），不显示推算值。';
+ if(!root)return;
+ root.replaceChildren();
+ if(!valid)return;
+ const add=(label,value)=>{
+  const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');
+  a.textContent=label;b.textContent=value;row.append(a,b);root.append(row);
+ };
+ add('本周期新增归档的不同任务',fmt.format(data.savedRuns));
+ add('已保存岗位报告类型','历史官方 JD '+fmt.format(data.officialJdReports)+' · 独立 AI 参考研究 '+fmt.format(data.aiReferenceReports));
+ add('单任务累计最多保存',fmt.format(data.largestSavedRun)+' 份');
+ add('统计限制','不含上传后未存储的临时报告；不代表全部 AI 任务完成率或企业当前在招数量。');
 }
 function renderV4JobOperations(){
  const data=growth?.v4IndependentJobs,state=byId('v4-job-ops-state'),root=byId('v4-job-ops-details');
