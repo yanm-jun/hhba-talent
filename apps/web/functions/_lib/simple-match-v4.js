@@ -21,6 +21,7 @@ import {createV4DiscoveryJobObserver} from './v4-stream-job-parser.js';
 import {createV4DiscoveryCandidateEvents,createV4DiscoveryIdentityIndex,v4DiscoveryCandidateKey} from './v4-discovery-candidate-events.js';
 import {publicCatalogHints} from './v4-public-jd-catalog.js';
 import {publicAssetsEnabled,publicVacancyIdentity,normalizePublicReference,readPublicReferenceAsset,savePublicReferenceAsset,indexPublicJobAsset,publicAssetHints,removeClosedPublicAsset} from './v4-public-job-assets.js';
+import {unifiedPublicJobHints} from './unified-public-job-hints.js';
 import {managedWorkPlan,managedWorkSample} from './v4-phase-budget.js';
 import {completeJdSpan,looksTruncatedJd} from './v4-jd-completeness.js';
 import {readPublicHtmlResearch,unchangedPublicHtmlResearch,writePublicHtmlResearch} from './v4-public-html-research-cache.js';
@@ -1372,7 +1373,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   const historyPage=v4RotatingMemoryPage(rounds,adaptiveResearch?memoryCursors.history:0,Math.max(256,Math.floor(researchContextBudget/3)));
   const notesPage=v4NotesMemoryPage(researchNotes,memoryCursors.notes,Math.max(256,Math.floor(researchContextBudget/3)),{rotate:true});
   const activeResumePage=searchResumePaged?resumePageRef(searchResumeOffset<resume.length?searchResumeOffset:0):null;
-  const catalogHints=fullResearch&&round===1&&(!resourceBudget||resourceBudget.canPublish())?(publicAssetsEnabled(env)?await publicAssetHints(env,profile):await publicCatalogHints(env,profile,roleHint)).filter(j=>!excluded.has(curatedUrl(j.url))&&!rows.has(curatedUrl(j.url))):[];
+  const catalogHints=fullResearch&&round===1&&(!resourceBudget||resourceBudget.canPublish())?(publicAssetsEnabled(env)||env?.HHBA_V5_PUBLIC_ASSETS_ENABLED==='1'?await unifiedPublicJobHints(env,profile,roleHint):await publicCatalogHints(env,profile,roleHint)).filter(j=>!excluded.has(curatedUrl(j.url))&&!rows.has(curatedUrl(j.url))):[];
   if(catalogHints.length)diag.PUBLIC_CATALOG_HINTS=catalogHints.length;
   let response,independent=[],coordinatorFailed=false;
   // One shared overlay per search round, regardless of which agent produces
