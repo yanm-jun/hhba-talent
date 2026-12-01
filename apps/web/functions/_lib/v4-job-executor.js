@@ -46,6 +46,14 @@ const itemUrl=job=>job?.research_candidate_url||job?.official_url||job?.url||'';
 // UNAVAILABLE is retryable, never a fake successful report.
 const doneReport=job=>qualifiedReport(job)||completedReferenceReport(job);
 const screenedOut=job=>job?.report_status==='DECLINED'&&job?.curated_suitable===false;
+async function persistCompletedReport(env,{phone,taskKey,generation,resumeId,role,job,checkpoint}){
+ const result=await archiveAcceptedV4Report(env.HHBA_PNVS_AUTH_DB,{
+  phone,taskKey,generation,resumeId,roleHint:role||'',job,
+  deliveryLimit:v4ArchiveReportDeliveryLimit(checkpoint)
+ });
+ if(result?.saved===true||result?.limitReached===true)return result;
+ throw Error('MATCH_REPORT_ARCHIVE_NOT_PERSISTED');
+}
 const suitableScore=job=>job&&(!completedReferenceReport(job)||job.reference_vacancy_verified===true||job.jd_source_status==='VERIFIED_JD')&&
  (Number.isInteger(job.match_score)||job.evidence_score_status==='AI_REFERENCE_JD_SCORED'||job.score_evidence_status==='GROUNDED_JD_RESUME_QUOTES'||job.curated_suitable===false);
 const eligibleJob=(checkpoint,url)=>new Map(checkpoint?.rows||[]).get(url);
@@ -167,6 +175,18 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
    previous.lane===lane&&previous.revision===claim.revision&&previous.job_key===claim.job_key&&
    previous.source_url===url;
   if(vettedPrevious&&previous.complete&&previous.job&&(lane==='verification'||doneReport(previous.job)||screenedOut(previous.job))){
+   // A previous invocation may have saved the completed AI response while
+   // D1 archive failed. Retry only the archive; do not call the model twice.
+   if(lane==='reporting'&&acceptedV4Report(previous.job)){
+    try{await persistCompletedReport(env,{phone:session.phone,taskKey,generation,
+     resumeId:task.resume_id,role:task.role,job:previous.job,
+     checkpoint:checkpoint||previous.checkpoint});}
+    catch(e){
+     retryError='MATCH_REPORT_ARCHIVE_PENDING';
+     console.warn('HHBA_V4_ARCHIVE_RETRY_WITHOUT_MODEL',e?.message||'WRITE_UNAVAILABLE');
+     return {status:'RETRY',lane,cached:true,error:retryError};
+    }
+   }
    done=true;await finishV4JobWork(db,claim,{completed:true});
    return {status:'DONE',lane,cached:true};
   }
@@ -242,12 +262,16 @@ export async function runIndependentV4Job(env,ticket,lane,{fetcher=fetch}={}){
   // pending view can separately backfill older completed encrypted sidecars.
   // A temporary D1 failure must never discard the encrypted sidecar.
   if(lane==='reporting'&&done&&acceptedV4Report(result)){
-   try{await archiveAcceptedV4Report(env.HHBA_PNVS_AUTH_DB,{
-    phone:session.phone,taskKey,generation,resumeId:task.resume_id,
-    roleHint:task.role||'',job:result,
-    deliveryLimit:v4ArchiveReportDeliveryLimit(child)
-   });}
-   catch(e){console.warn('HHBA_V4_DURABLE_REPORT_ARCHIVE_RETRY_NEEDED',e?.message||'WRITE_FAILED');}
+   try{
+    await persistCompletedReport(env,{phone:session.phone,taskKey,generation,
+     resumeId:task.resume_id,role:task.role,job:result,checkpoint:checkpoint||child});
+   }catch(e){
+    // Encrypted, revision-fenced result was already saved above.
+    // Keep the queue retryable until the actual D1 write succeeds.
+    done=false;retryError='MATCH_REPORT_ARCHIVE_PENDING';
+    console.warn('HHBA_V4_DURABLE_REPORT_ARCHIVE_RETRY_NEEDED',e?.message||'WRITE_FAILED');
+    return {status:'RETRY',lane,error:retryError};
+   }
   }
   // An inadequate reference report is NOT a normal fast continuation:
   // preserve its encrypted evidence, then apply a durable retry cooldown.
