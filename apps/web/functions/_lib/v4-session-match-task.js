@@ -8,7 +8,7 @@ const SESSION_SLOT='00000000-0000-0000-0000-000000000000';
 const validId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 export const taskError=(code,status=409)=>Object.assign(Error(code),{code,status});
 export const sessionTaskSlot=(env,session)=>matchTaskKey(env,session.phone,SESSION_SLOT,{scope:'active-session-v1',session_hash:session.token_hash});
-export const researchTaskKey=(env,session,task)=>matchTaskKey(env,session.phone,task.id,{text:task.text,role:task.role,excludeUrls:task.excludeUrls,resume_id:task.resume_id,policy:'curated-500-50-research-v5'});
+export const researchTaskKey=(env,session,task)=>matchTaskKey(env,session.phone,task.id,{text:task.text,role:task.role,excludeUrls:task.excludeUrls,resume_id:task.resume_id,...(task.preferred_cities?.length?{preferred_cities:task.preferred_cities}:{}),policy:'curated-500-50-research-v5'});
 export async function getSessionTask(env,session){
  const task=await readMatchTask(env,await sessionTaskSlot(env,session));
  return task?.id&&!task.closed?task:null;
