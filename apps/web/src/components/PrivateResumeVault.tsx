@@ -209,7 +209,7 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
         </div>
        </div>)}</div>}
      </details>}
-     <SavedMatchReportFolder resumeId={item.id}
+     <SavedMatchReportFolder resume={item}
       reports={savedReports.filter(report=>report.resume_id===item.id)}
       histories={matchHistory.filter(history=>history.resume_id===item.id)}
       loading={matchReportLoading} error={matchReportError}/>
