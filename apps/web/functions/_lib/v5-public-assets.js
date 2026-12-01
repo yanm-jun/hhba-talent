@@ -160,7 +160,7 @@ export function v5PublicRoleTerms(profile,role){
   const title=text(raw).slice(0,100);
   if(title.length<2)continue;
   terms.add(title);
-  for(const word of title.split(/[\s,，、/／|·]+/u)){
+  for(const word of title.split(/[\s,，、\/／|·]+/u)){
    if(word.length>=2)terms.add(word.slice(0,60));
   }
   for(const key of keywords)if(title.includes(key))terms.add(key);
