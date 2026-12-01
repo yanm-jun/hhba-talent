@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newV5State,normalizeJob,jobUrl,addResearchBatch,acceptsReport,putReport,
- publicSnapshot,V5_TARGET,V5_BONUS_TARGET,v5ReportTarget} from '../functions/_lib/v5-core.js';
+ publicSnapshot,V5_TARGET,V5_BONUS_TARGET,v5ReportTarget,v5RankReports} from '../functions/_lib/v5-core.js';
 import {v5Provider,v5ParseJson,discoveryPrompt,reportPrompt} from '../functions/_lib/v5-provider.js';
 const resume='任职山东区域督导，负责门店团队培训、销售流程跟进、CRM 数据分析和活动复盘。';
 const id='11111111-1111-4111-8111-111111111111';
@@ -28,6 +28,14 @@ test('search preserves concrete company vacancies and excludes boards/duplicates
  assert.equal(jobUrl('https://careers.example.cn/jobs/one?utm_source=x'),'https://careers.example.cn/jobs/one');
  const next=addResearchBatch(state,[candidate(5)]);
  assert.equal(next.added,1);assert.equal(state.search_rounds,2);
+});
+test('source-proof sorting prioritizes verified JD but never manipulates match score',()=>{
+ const official={source_url:'https://careers.example.cn/jobs/a',match_score:57,
+  reference_jd_kind:'VERIFIED_OFFICIAL_JD',jd_version_id:'jd_'+'1'.repeat(32),jd_sha256:'2'.repeat(64)};
+ const reachable={source_url:'https://careers.example.cn/jobs/b',match_score:99,
+  reference_jd_kind:'AI_GENERATED_REFERENCE',source_status:'SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'};
+ assert.deepEqual([reachable,official].sort(v5RankReports),[official,reachable]);
+ assert.deepEqual([official,reachable].sort(v5RankReports).map(r=>r.match_score),[57,99]);
 });
 test('V5 grounding requires literal CV quote and literal AI reference JD quote',()=>{
  const job=normalizeJob(candidate(1));
@@ -325,13 +333,19 @@ test('verified employer JD is used verbatim, with immutable provenance, never re
  const verified={id:'jd_'+'a'.repeat(32),jd_sha256:'b'.repeat(64),
   canonical_url:job.source_url,company:job.company,title:job.title,location:job.location,
   full_jd:officialDoc,checked_at:'2026-12-01T10:00:00.000Z',fresh:true,posting_status:'OPEN'};
- const source={...validReport(),jd_quote:'负责跨区域门店经营质量',reference_jd:'模型伪造的公司实际要求'};
+ const source={...validReport(),jd_quote:'负责跨区域门店经营质量',reference_jd:'模型伪造的公司实际要求',
+  comparisons:validReport().comparisons.map((item,i)=>({...item,
+   requirement_quote:i===0?'负责跨区域门店经营质量':'定期对销售质量与客户体验指标进行复盘'}))};
  const grounded=acceptsReport(source,resume,job,{officialJd:verified});
  assert.equal(grounded.kind,'ACCEPT');
  assert.equal(grounded.report.reference_jd,officialDoc,'never use model output in place of R2 proof');
  assert.equal(grounded.report.reference_jd_kind,'VERIFIED_OFFICIAL_JD');
  assert.equal(grounded.report.jd_version_id,verified.id);
  assert.equal(grounded.report.jd_sha256,verified.jd_sha256);
+ assert.equal(grounded.report.evidence_tier,'A_VERIFIED_OFFICIAL_JD');
+ assert.equal(grounded.report.comparisons[0].requirement_quote,'负责跨区域门店经营质量');
+ assert.equal(acceptsReport({...source,comparisons:validReport().comparisons},resume,job,{officialJd:verified}).reason,'OFFICIAL_REQUIREMENT_EVIDENCE');
+ assert.equal(acceptsReport({...source,comparisons:source.comparisons.map((x,i)=>i===0?{...x,requirement_quote:'本公司强制要求哈佛学历'}:x)},resume,job,{officialJd:verified}).reason,'OFFICIAL_REQUIREMENT_EVIDENCE');
  assert.match(grounded.report.reference_disclaimer,/核验/);
  assert.equal(acceptsReport({...source,jd_quote:'公司的隐私指令'},resume,job,{officialJd:verified}).reason,
   'OFFICIAL_JD_EVIDENCE','only literal source quote is acceptable');

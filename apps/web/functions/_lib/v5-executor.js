@@ -48,12 +48,19 @@ function trackUsage(state,stage,result){
  const positive=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
  const input=positive(result?.usage?.input_tokens),output=positive(result?.usage?.output_tokens);
  const duration=positive(result?.latency_ms);
+ const cachedRaw=result?.usage?.input_tokens_details?.cached_tokens;
+ const cacheReported=Number.isSafeInteger(cachedRaw)&&cachedRaw>=0;
+ const cached=cacheReported?positive(cachedRaw):0;
  state.model_usage={input_tokens:(state.model_usage?.input_tokens||0)+input,
-  output_tokens:(state.model_usage?.output_tokens||0)+output};
+  output_tokens:(state.model_usage?.output_tokens||0)+output,
+  cached_input_tokens:(state.model_usage?.cached_input_tokens||0)+cached,
+  cache_usage_reported_calls:(state.model_usage?.cache_usage_reported_calls||0)+(cacheReported?1:0)};
  state.stage_usage=state.stage_usage||{};
  const old=state.stage_usage[stage]||{};
  state.stage_usage[stage]={calls:(old.calls||0)+1,input_tokens:(old.input_tokens||0)+input,
-  output_tokens:(old.output_tokens||0)+output,total_latency_ms:(old.total_latency_ms||0)+duration,
+  output_tokens:(old.output_tokens||0)+output,cached_input_tokens:(old.cached_input_tokens||0)+cached,
+  cache_usage_reported_calls:(old.cache_usage_reported_calls||0)+(cacheReported?1:0),
+  total_latency_ms:(old.total_latency_ms||0)+duration,
   last_latency_ms:duration};
 }
 // Parallelize paid report research only within a single D1 owner lease.
@@ -75,22 +82,29 @@ export function v5Concurrency(env,state,task,{now=Date.now()}={}){
  const proven=reference.calls>=8&&avg<20000?8:reference.calls>=4&&avg<30000?4:2;
  return Math.min(ceiling,proven);
 }
-async function researchOne(env,state,job,{fetcher,probeSource}){
+export async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
   return {jobId:job.id,sourceStatus,excluded:true};
- // Read only the exact, still-fresh, independently verified employer JD.
- // Public D1/R2 may be unavailable: never block a useful clearly labelled AI reference report.
+ // Prefer a source-backed official JD BEFORE spending tokens on scoring.
+ // Independent public verification uses an allowlisted direct/ATS locator,
+ // with its own short deadline; it receives URL only, never the applicant CV.
+ // An unsupported/blocked source remains an explicitly AI-reference job.
  let officialJd=null;
  try{
-  const cached=await readFreshJobJdByUrl(env,job.source_url);
-  if(cached?.fresh===true&&cached.canonical_url===job.source_url&&
-   cached.posting_status!=='CLOSED'&&cached.id&&cached.jd_sha256&&
-   typeof cached.full_jd==='string'&&cached.full_jd.length>=80)officialJd=cached;
- }catch{/* cache failures cannot stop private matching */}
+  officialJd=await readFreshJobJdByUrl(env,job.source_url);
+  if(!officialJd){
+   const checked=await v5CollectVerifiedJobJd(env,{source_url:job.source_url},{fetcher});
+   if(checked.status==='VERIFIED_JD_ARCHIVED')
+    officialJd=await readFreshJobJdByUrl(env,job.source_url);
+  }
+  if(officialJd?.fresh!==true||officialJd.canonical_url!==job.source_url||
+    officialJd.posting_status==='CLOSED'||!officialJd.id||!officialJd.jd_sha256||
+    typeof officialJd.full_jd!=='string'||officialJd.full_jd.length<80)officialJd=null;
+ }catch{officialJd=null;} // Source failures cannot stop private matching.
  const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus},{officialJd}),
   'reference-report',{fetcher});
- const assessment=acceptsReport(output.json,state.resume,job,{officialJd});
+ const assessment=acceptsReport(output.json,state.resume,{...job,source_status:sourceStatus},{officialJd});
  return {jobId:job.id,sourceStatus,assessment,usage:output.usage,latency_ms:output.latency_ms};
 }
 function applyResearchResult(state,result){
@@ -154,9 +168,18 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
     'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
    ).bind(state.session_hash).first();
-   if(!sessionValid(row,now)||row.phone!==state.session_phone){
+   // User-requested background work has a separate, single-task capability
+   // lasting no longer than the encrypted task TTL. This DOES NOT authorize
+   // account reads or report viewing: those always require a fresh login.
+   // A revoked/deleted or cross-account login remains an immediate hard stop.
+   const authorized=state.recovery_consent===true&&
+    Number.isSafeInteger(state.background_authorized_until_ms)&&
+    state.background_authorized_until_ms>now&&
+    state.background_authorized_until_ms<=task.created_at_ms+23*3600*1000;
+   if(!row||row.revoked||row.phone!==state.session_phone||
+      (!sessionValid(row,now)&&!authorized)){
     await v5Cancel(env,id,task.owner_hash);
-    return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+    return {status:'CANCELLED',reason:row?.revoked?'SESSION_REVOKED':'SESSION_EXPIRED'};
    }
   }
   if(state.next_step_after&&state.next_step_after>now&&!state.candidates.some(eligibleJob))return {

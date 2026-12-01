@@ -4,9 +4,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {readV5TaskHealth} from '../functions/_lib/v5-task-health.js';
 const schema=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
+const progress=readFileSync(new URL('../d1/20261202_v5_delivery_observability.sql',import.meta.url),'utf8');
 const now=Date.parse('2026-12-01T12:00:00Z');
 function fixture(){
- const db=new DatabaseSync(':memory:');db.exec(schema);
+ const db=new DatabaseSync(':memory:');db.exec(schema);db.exec(progress);
  const insert=db.prepare('INSERT INTO hhba_v5_tasks(task_id,owner_hash,state,phase,input_digest,created_at_ms,updated_at_ms,expires_at_ms,last_error_code,failure_streak,lease_owner,lease_until_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
  const add=(id,state,phase,createdAgo,updatedAgo,expiresAgo,error=null,failures=0,leaseExpired=false)=>{
   const owner=id.repeat(64),taskId='00000000-0000-4000-8000-'+String(id).repeat(12);
@@ -17,6 +18,8 @@ function fixture(){
  add('3','COMPLETE','COMPLETE',90,5,500);
  add('4','CANCELLED','CANCELLED',95,6,500);
  add('5','RUNNING','REPORT',1500,1400,-20);
+ db.prepare('INSERT INTO hhba_v5_delivery_observability VALUES(?,?,?)').run('00000000-0000-4000-8000-'+'3'.repeat(12),21,now-500);
+ db.prepare('INSERT INTO hhba_v5_delivery_observability VALUES(?,?,?)').run('00000000-0000-4000-8000-'+'4'.repeat(12),7,now-700);
  const cloud={
   prepare(sql){
    return {
@@ -39,6 +42,10 @@ test('V5 health aggregates actual anonymous task state with no private payload',
  assert.ok(!JSON.stringify(x).includes('00000000-0000-4000'));
  assert.ok(!JSON.stringify(x).includes('owner_hash'));
  assert.equal(x.summary.averageCompletedMs,85*60000);
+ assert.equal(x.summary.completed21Tasks,1);
+ assert.equal(x.summary.tasksWithReports,2);
+ assert.equal(x.summary.cancelledWithReports,1);
+ assert.equal(x.summary.completedWithoutDeliveryTelemetry,0);
  db.close();
 });
 test('V5 metadata source is explicit about not knowing actual AI failure rate or full report delivery',async()=>{

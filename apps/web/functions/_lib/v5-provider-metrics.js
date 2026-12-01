@@ -4,6 +4,14 @@
 const stages=new Set(['resume-profile','job-discovery','reference-report']);
 const code=x=>typeof x==='string'&&/^(?:AI_V5_|V5_)[A-Z0-9_]{3,70}$/.test(x)?x:'AI_V5_UNEXPECTED';
 const positive=x=>Number.isSafeInteger(Number(x))&&Number(x)>=0?Number(x):0;
+const latencyLimits=[5000,15000,30000,60000,120000,300000,900000,3600000];
+const percentileCeiling=(values,p)=>{
+ const entries=values.slice().sort((a,b)=>a.ceiling_ms-b.ceiling_ms),total=entries.reduce((s,x)=>s+positive(x.attempts),0);
+ if(!total)return null;
+ const threshold=Math.ceil(total*p);let observed=0;
+ for(const item of entries){observed+=positive(item.attempts);if(observed>=threshold)return item.ceiling_ms;}
+ return entries.at(-1)?.ceiling_ms??null;
+};
 const noData=quality=>({quality,scope:'V5_MODEL_CALL_AGGREGATES_NO_PRIVATE_CONTENT',summary:null,stages:[]});
 export async function recordV5ProviderAttempt(env,{stage,outcome,error,started,finished=Date.now(),usage=null}={}){
  if(!stages.has(stage)||!['SUCCESS','ERROR'].includes(outcome)||!env?.HHBA_METRICS_DB?.prepare)return false;
@@ -27,6 +35,19 @@ export async function recordV5ProviderAttempt(env,{stage,outcome,error,started,f
     usage_unknown_attempts=usage_unknown_attempts+excluded.usage_unknown_attempts`)
     .bind(day,stage,outcome,outcome==='ERROR'?code(error):'-',
      elapsed,elapsed,input,output,unknown).run();
+  // A second privacy-preserving aggregate enables approximate P50/P95 and
+  // actual provider-reported cache savings; never attach task identity.
+  const rawCached=usage?.input_tokens_details?.cached_tokens;
+  const cacheKnown=Number.isSafeInteger(rawCached)&&rawCached>=0;
+  const ceiling=latencyLimits.find(x=>x>=elapsed)||3600000;
+  try{
+   await db.prepare(`INSERT INTO hhba_v5_provider_latency_buckets
+    (day,stage,outcome,ceiling_ms,attempts,known_cached_input_tokens,cache_usage_reported_calls)
+    VALUES(?,?,?,?,1,?,?) ON CONFLICT(day,stage,outcome,ceiling_ms) DO UPDATE SET
+    attempts=attempts+1,known_cached_input_tokens=known_cached_input_tokens+excluded.known_cached_input_tokens,
+    cache_usage_reported_calls=cache_usage_reported_calls+excluded.cache_usage_reported_calls`)
+    .bind(day,stage,outcome,ceiling,cacheKnown?positive(rawCached):0,cacheKnown?1:0).run();
+  }catch{/* An optional telemetry table can never block a paid user request. */}
   return result?.success!==false;
  }catch{return false;}
 }
@@ -43,6 +64,15 @@ export async function readV5ProviderOps(db,since,until){
     GROUP BY stage,outcome,error_code`).bind(since,until).all();
   const rows=Array.isArray(q?.results)?q.results:[];
   if(!rows.length)return noData('no_records');
+  let buckets=null;
+  try{
+   const r=await db.prepare(`SELECT stage,outcome,ceiling_ms,SUM(attempts) attempts,
+    SUM(known_cached_input_tokens) cached_input_tokens,
+    SUM(cache_usage_reported_calls) cache_usage_reported_calls
+    FROM hhba_v5_provider_latency_buckets WHERE day>=? AND day<=?
+    GROUP BY stage,outcome,ceiling_ms`).bind(since,until).all();
+   buckets=Array.isArray(r?.results)?r.results:[];
+  }catch{/* Older deployments report legacy aggregates with honest unknown percentiles. */}
   const sum=(items,key)=>items.reduce((v,x)=>v+positive(x[key]),0);
   const succeeded=rows.filter(x=>x.outcome==='SUCCESS'),
    failed=rows.filter(x=>x.outcome==='ERROR');
@@ -57,7 +87,11 @@ export async function readV5ProviderOps(db,since,until){
      failed:sum(values.filter(x=>x.outcome==='ERROR'),'attempts'),
      averageElapsedMs:calls?Math.round(sum(values,'total_elapsed_ms')/calls):null,
      unknownUsageCalls:sum(values,'unknown_usage'),
-     knownInputTokens:sum(values,'input_tokens'),knownOutputTokens:sum(values,'output_tokens')};
+     knownInputTokens:sum(values,'input_tokens'),knownOutputTokens:sum(values,'output_tokens'),
+    approxP50UpperBoundMs:buckets?percentileCeiling(buckets.filter(x=>x.stage===stage),0.5):null,
+    approxP95UpperBoundMs:buckets?percentileCeiling(buckets.filter(x=>x.stage===stage),0.95):null,
+    knownCachedInputTokens:buckets?sum(buckets.filter(x=>x.stage===stage),'cached_input_tokens'):null,
+    cacheUsageReportedCalls:buckets?sum(buckets.filter(x=>x.stage===stage),'cache_usage_reported_calls'):null};
    }),
    errors:failed.map(x=>({stage:x.stage,code:code(x.error_code),attempts:positive(x.attempts)}))
     .sort((a,b)=>b.attempts-a.attempts).slice(0,10)};

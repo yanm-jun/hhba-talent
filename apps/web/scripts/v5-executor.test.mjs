@@ -9,13 +9,14 @@ import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
 const archiveV2Sql=readFileSync(new URL('../d1/20261201_v5_archive_unlimited_count.sql',import.meta.url),'utf8');
+const deliverySql=readFileSync(new URL('../d1/20261202_v5_delivery_observability.sql',import.meta.url),'utf8');
 
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const sessionHash='b'.repeat(64),phone='13100000000';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
- sqlite.exec(sql);sqlite.exec(archiveSql);sqlite.exec(archiveV2Sql);
+ sqlite.exec(sql);sqlite.exec(archiveSql);sqlite.exec(archiveV2Sql);sqlite.exec(deliverySql);
  sqlite.exec('CREATE TABLE hhba_auth_sessions(token_hash TEXT PRIMARY KEY,phone TEXT,revoked INTEGER NOT NULL DEFAULT 0,expires_at TEXT)');
  sqlite.prepare('INSERT INTO hhba_auth_sessions VALUES(?,?,?,?)').run(sessionHash,phone,0,new Date(Date.now()+3600000).toISOString());
  const blobs=new Map();
@@ -128,6 +129,31 @@ test('revoked authenticated sessions stop background provider calls',async()=>{
  const result=await v5Execute(env,id,{owner,fetcher:async()=>{called=true;throw Error('should not fetch')}});
  assert.equal(result.status,'CANCELLED');
  assert.equal(called,false);
+ sqlite.close();
+});
+
+test('explicit short-lived recovery authority survives natural login expiry but not revocation',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const lease=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.recovery_consent=true;
+ state.background_authorized_until_ms=state.created_at+23*3600*1000;
+ await v5Commit(env,lease,state);
+ sqlite.prepare('UPDATE hhba_auth_sessions SET expires_at=?').run(new Date(Date.now()-60000).toISOString());
+ const provider=fakeProvider();
+ const first=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(first.status,'CONTINUE');
+ assert.equal(provider.requests.length,1,'one authorized profile request can still run');
+ sqlite.prepare('UPDATE hhba_auth_sessions SET revoked=1').run();
+ const after=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(after.status,'CANCELLED');
+ assert.equal(provider.requests.length,1,'revocation prevents any further paid request');
+ sqlite.close();
+});
+test('older tasks cannot silently use the new recovery authority',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.prepare('UPDATE hhba_auth_sessions SET expires_at=?').run(new Date(Date.now()-60000).toISOString());
+ const out=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('must not call provider')}});
+ assert.equal(out.status,'CANCELLED');
  sqlite.close();
 });
 
@@ -280,10 +306,11 @@ test('complete synthetic 21-report V5 workflow saves every real report and stops
  assert.equal(progress.stage_usage['resume-profile'].calls,1);
  assert.equal(progress.stage_usage['job-discovery'].calls,1);
  assert.equal(progress.stage_usage['reference-report'].calls,21);
- assert.deepEqual(progress.model_usage,{input_tokens:690,output_tokens:1150});
+ assert.deepEqual(progress.model_usage,{input_tokens:690,output_tokens:1150,cached_input_tokens:0,cache_usage_reported_calls:0});
  assert.ok(progress.timing.first_report_elapsed_ms>=0);
  assert.ok(progress.timing.total_elapsed_ms>=progress.timing.first_report_elapsed_ms);
  assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');
+ assert.equal(sqlite.prepare('SELECT qualified_reports FROM hhba_v5_delivery_observability WHERE task_id=?').get(id)?.qualified_reports,21);
  const after=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('completed tasks must not call paid provider')}});
  assert.equal(after.status,'COMPLETE');
  sqlite.close();

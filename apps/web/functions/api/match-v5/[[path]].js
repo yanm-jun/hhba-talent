@@ -140,6 +140,11 @@ export async function onRequest(context){
    }
    const state=newV5State(crypto.randomUUID(),resume,role,city);
    state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
+   // A consented, private Workflow capability is bounded by the task's
+   // 23-hour lifetime even if the initial interactive login later expires.
+   // Session revocation (logout) still stops the task before any paid call.
+   state.recovery_consent=true;
+   state.background_authorized_until_ms=state.created_at+23*3600*1000;
    state.session_hash=session.token_hash;state.session_phone=session.phone;
    await v5Create(env,owner,digest,state);
    const row=await v5TaskRow(env,state.id,owner);

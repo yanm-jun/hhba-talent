@@ -139,6 +139,21 @@ export async function v5RecordFailure(env,claim,errorCode){
   "UPDATE hhba_v5_tasks SET last_error_code=?,failure_streak=failure_streak+1,updated_at_ms=? WHERE task_id=? AND lease_owner=? AND state='RUNNING'"
  ).bind(errorCode,Date.now(),claim.task_id,claim.lease).run();
 }
+// Report counts are non-identifying and written ONLY after the encrypted
+// checkpoint pointer was durably committed. Failed optional telemetry never
+// changes the outcome of private AI research.
+async function recordV5DeliveryProgress(env,id,state,now){
+ const count=Array.isArray(state?.reports)?state.reports.length:0;
+ if(count<1)return false;
+ try{
+  const r=await env.HHBA_PNVS_AUTH_DB.prepare(
+   'INSERT INTO hhba_v5_delivery_observability(task_id,qualified_reports,last_report_at_ms) VALUES(?,?,?) '+
+   'ON CONFLICT(task_id) DO UPDATE SET qualified_reports=MAX(qualified_reports,excluded.qualified_reports),'+
+   'last_report_at_ms=MAX(last_report_at_ms,excluded.last_report_at_ms)'
+  ).bind(id,Math.min(21,count),now).run();
+  return r?.success!==false;
+ }catch{return false;}
+}
 // Save completed parallel results immediately without releasing the exclusive task lease.
 export async function v5Checkpoint(env,claim,state,{now=Date.now()}={}){
  const row=await env.HHBA_PNVS_AUTH_DB.prepare(
@@ -154,6 +169,7 @@ export async function v5Checkpoint(env,claim,state,{now=Date.now()}={}){
   ).bind(state.stage,key,now+150000,now,now,claim.task_id,claim.lease,claim.revision,now).run();
   if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
   claim.revision++;
+  await recordV5DeliveryProgress(env,claim.task_id,state,now);
  }catch(e){
   await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
   throw e;
@@ -173,6 +189,7 @@ export async function v5Commit(env,claim,state,{now=Date.now()}={}){
    "UPDATE hhba_v5_tasks SET state=?,phase=?,revision=revision+1,checkpoint_key=?,lease_owner=NULL,lease_until_ms=0,updated_at_ms=?,last_success_at_ms=?,last_error_code=NULL,failure_streak=0 WHERE task_id=? AND lease_owner=? AND revision=? AND state='RUNNING' AND lease_until_ms>?"
   ).bind(finish,state.stage,key,now,now,claim.task_id,claim.lease,claim.revision,now).run();
   if(result.meta?.changes!==1)throw v5Error('V5_LEASE_LOST',409);
+  await recordV5DeliveryProgress(env,claim.task_id,state,now);
  }catch(e){
   await env.HHBA_PRIVATE_RESUMES.delete(key).catch(()=>{});
   throw e;
@@ -240,5 +257,8 @@ export async function v5Delete(env,id,owner){
   "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
  ).bind(id,owner).run();
  if(deleted.meta?.changes!==1)throw v5Error('V5_DELETE_DB_FAILED');
+ // The private task's non-identifying delivery-counter row must also go.
+ try{await env.HHBA_PNVS_AUTH_DB.prepare('DELETE FROM hhba_v5_delivery_observability WHERE task_id=?').bind(id).run();}
+ catch{/* Legacy test or pre-migration D1: private deletion has already succeeded. */}
  return true;
 }

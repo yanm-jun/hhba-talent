@@ -525,6 +525,9 @@ function renderV5TaskHealth(){
  add('任务状态','已观察 '+fmt.format(s.observedTasks)+' · 运行中 '+fmt.format(s.activeTasks)+' · 已完成 '+fmt.format(s.completedTasks)+' · 已停止 '+fmt.format(s.cancelledTasks));
  add('排查信号','可能无进度超过15分钟 '+fmt.format(s.noProgress15m)+' · 租约过期 '+fmt.format(s.expiredLeases)+' · 有失败后恢复状态 '+fmt.format(s.recoveringTasks));
  add('过期但未关闭的任务',fmt.format(s.expiredRunningTasks)+' · 仅监测，不自动改写或删除用户记录');
+ add('实际保存成果的任务',fmt.format(s.tasksWithReports)+' · 停止后仍留有报告 '+fmt.format(s.cancelledWithReports));
+ add('21份完整报告的真实完成记录',fmt.format(s.completed21Tasks)+' · 没有样本时不等于已验证生产稳定性');
+ if(s.completedWithoutDeliveryTelemetry)add('旧任务缺少交付计数',fmt.format(s.completedWithoutDeliveryTelemetry)+' · 不将未知计为0份');
  add('已完成任务状态时间跨度',Number.isFinite(s.averageCompletedMs)?(s.averageCompletedMs/60000).toFixed(1)+' 分钟（创建到最后状态更新，非 AI 纯耗时）':'—');
  for(const x of data.phases||[])add('当前阶段 '+x.phase,fmt.format(x.tasks)+' 份任务');
  for(const x of data.lastErrors||[])add('最近记录的错误码 '+x.code,fmt.format(x.tasks)+' 份任务（不是错误发生次数）');
@@ -543,7 +546,10 @@ function renderV5ProviderOps(){
  add('已知 Token（不是总费用）','输入 '+fmt.format(s.knownInputTokens)+' · 输出 '+fmt.format(s.knownOutputTokens));
  for(const x of data.stages||[])add(x.stage,'请求 '+fmt.format(x.attempts)+' · 失败 '+fmt.format(x.failed)+
   ' · 平均墙钟 '+(Number.isFinite(x.averageElapsedMs)?(x.averageElapsedMs/1000).toFixed(1)+' 秒':'—')+
-  ' · 用量未知 '+fmt.format(x.unknownUsageCalls));
+  ' · 用量未知 '+fmt.format(x.unknownUsageCalls)+
+  ' · P50 ≤'+(Number.isFinite(x.approxP50UpperBoundMs)?(x.approxP50UpperBoundMs/1000).toFixed(0)+'秒':'未知')+
+  ' · P95 ≤'+(Number.isFinite(x.approxP95UpperBoundMs)?(x.approxP95UpperBoundMs/1000).toFixed(0)+'秒':'未知')+
+  ' · 缓存输入 '+(Number.isFinite(x.knownCachedInputTokens)?fmt.format(x.knownCachedInputTokens)+' Token（已有上游报告 '+fmt.format(x.cacheUsageReportedCalls)+' 次）':'上游未提供') );
  for(const x of data.errors||[])add('上游错误 '+x.code,x.stage+' · '+fmt.format(x.attempts)+' 次');
 }
 function renderV4MinuteOps(){
