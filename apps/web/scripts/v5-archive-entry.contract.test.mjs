@@ -7,7 +7,9 @@ test('V5 history archive list requires bearer and cannot block V4 archive',()=>{
  const service=readFileSync(new URL('../src/services/v5Archives.ts',import.meta.url),'utf8');
  assert.ok(service.includes("'/api/match-v5/archives'"));
  assert.ok(service.includes("Authorization:'Bearer '+token"));
- assert.ok(history.includes("Promise.allSettled([listMatchHistory(),listPrivateV5Archives()])"));
+ assert.ok(history.includes("Promise.allSettled([listMatchHistory(),listPrivateV5Archives(),listAllV5TemporaryHistory()])"));
+ assert.ok(history.includes("candidate/account/match?task="));
+ assert.ok(history.includes("candidate/account/match?archive="));
  assert.ok(service.includes('next_cursor'));
  assert.ok(service.includes('seen.has(next)'));
  assert.ok(service.includes('encodeURIComponent(cursor)'));
