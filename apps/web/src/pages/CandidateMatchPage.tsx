@@ -5,7 +5,7 @@ import type {User} from '../services/api';
 import {Link} from '../router';
 import {listSavedWordVersions,wordSourceBytes,type SavedWordVersion} from '../services/originalWordApi';
 import {CandidateMatchNativeDialog} from '../components/CandidateMatchNativeDialog';
-import {listPrivateResumes,privateResumeAvailable,fetchPrivateResumeForLocalReview,uploadPrivateResume,checkPrivateResumeDuplicate,PRIVATE_RESUME_LIMIT,type PrivateResume} from '../services/privateResumes';
+import {listPrivateResumes,privateResumeAvailable,fetchPrivateResumeForLocalReview,uploadPrivateResume,checkPrivateResumeDuplicate,privateResumeFileLimit,type PrivateResume} from '../services/privateResumes';
 import {linkMatchHistoryResume} from '../services/matchHistory';
 import {getRealAuthToken} from '../services/realAuth';
 import {matchServiceReady,submitExtractedResumeText,inspectResumeTextLocally,recognizeResumeDocument,resumeFileFormat,resumeMatchFileLimit,redactResumeTextLocally,type MatchResponse,type MatchResearchReport,type MatchedJob,type MatchOptions,type NativeMatchActivity,type NativeMatchProgress,type MatchExecution} from '../services/resumeMatch';
@@ -176,7 +176,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   // A file is not accepted for private storage until the user resolves a
   // duplicate decision. The server sees only the local SHA-256 and size.
   // Documents too large for the private vault cannot be duplicates there.
-  if(privateResumeAvailable&&!!getRealAuthToken()&&candidate.size<=PRIVATE_RESUME_LIMIT){
+  if(privateResumeAvailable&&!!getRealAuthToken()&&candidate.size<=privateResumeFileLimit(candidate.name)){
    const abort=new AbortController();duplicateCheckController.current=abort;
    setDuplicateChecking(true);
    void checkPrivateResumeDuplicate(candidate,abort.signal).then(existing=>{
@@ -470,7 +470,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
        </div></div>}
     <div className="hhba-ai-layout">
       <section className="hhba-ai-upload">
-        <header><h2><FileUp size={20}/> 1. 上传简历</h2><p>支持 Word（DOCX）和 PDF；大 PDF 可按页识别（本地容量 64 MB），Word 12 MB；私有原文件存储另有大小限制。</p></header>
+        <header><h2><FileUp size={20}/> 1. 上传简历</h2><p>支持 Word（DOCX，12 MB 内）和 PDF（64 MB 内）；授权保存原文件后，完成匹配还可继续优化简历。</p></header>
         {user&&privateResumeAvailable&&savedFiles.length>0&&<div className="hhba-ai-saved-picker">
           <button type="button" className="hhba-ai-saved-picker-trigger"
            aria-expanded={savedPickerOpen} aria-controls="hhba-ai-existing-options"
@@ -550,8 +550,8 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
          <legend>这份简历，是否保存到「我的简历」？</legend>
          <label className={storageChoice==='save'?'is-selected':''}>
           <input type="radio" name="hhba-resume-storage" value="save"
-           checked={storageChoice==='save'} disabled={file.size>3*1024*1024||!!duplicateCheckError} onChange={()=>setStorageChoice('save')}/>
-          <span><strong>保存到我的简历</strong><small>匹配前私有保存原 PDF/DOCX（目前单份 3 MB、最多 3 份），今后可直接选择复用。</small></span>
+           checked={storageChoice==='save'} disabled={file.size>privateResumeFileLimit(file.name)||!!duplicateCheckError} onChange={()=>setStorageChoice('save')}/>
+          <span><strong>保存到我的简历</strong><small>匹配前保存原始 DOCX（12 MB 内）或 PDF（64 MB 内），最多 3 份；后续可在报告中继续优化。</small></span>
          </label>
          <label className={storageChoice==='once'?'is-selected':''}>
           <input type="radio" name="hhba-resume-storage" value="once"
@@ -607,7 +607,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
       sourceText={optimizationSource||undefined}
       sourceResume={savedId?savedFiles.find(item=>item.id===savedId&&/\.docx$/i.test(item.name)):undefined}
       accountScope={String(user?.id||'')}
-      resumeStorage={result&&file&&!savedId&&!duplicateCheckError&&!duplicateChecking&&!duplicateReview&&/\.docx$/i.test(file.name)?{
+      resumeStorage={result&&file&&!savedId&&!duplicateCheckError&&!duplicateChecking&&!duplicateReview&&/\.(?:docx|pdf)$/i.test(file.name)?{
         available:true,saved:false,consent:saveConsent,saving:saveBusy,
         notice:saveNotice,onConsent:setSaveConsent,onSave:()=>void saveResume()
        }:result&&savedId?{available:false,saved:true,consent:false,saving:false,
