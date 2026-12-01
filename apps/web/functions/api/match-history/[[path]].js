@@ -2,7 +2,7 @@
 // Creation is server-owned by /api/match-native; the client cannot upload results.
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {listMatchHistory,getMatchHistory,deleteMatchHistory,linkSavedResumeToHistory} from '../../_lib/match-history.js';
-import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report}
+import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report,rememberSavedV4ReportView}
  from '../../_lib/v4-saved-match-reports.js';
 import {getSessionTask,researchTaskKey} from '../../_lib/v4-session-match-task.js';
 import {readMatchTask} from '../../_lib/v4-match-checkpoint-storage.js';
@@ -41,6 +41,15 @@ export async function onRequest({request,env}){
   if(savedDetail&&method==='GET'){
    const report=await getSavedV4Report(db,session.phone,savedDetail.toLowerCase());
    return report?send({ok:true,kind:KIND,report}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(route==='/saved-reports/view'&&method==='POST'){
+   let body;
+   try{const raw=await request.text();if(raw.length>320)throw Error('size');body=JSON.parse(raw);}
+   catch{return error('INVALID_REPORT_VIEW',400);}
+   if(typeof body?.report_id!=='string'||!/^[a-f0-9]{64}-[a-f0-9]{64}$/.test(body.report_id))
+    return error('INVALID_REPORT_VIEW',400);
+   const remembered=await rememberSavedV4ReportView(db,session.phone,body.report_id);
+   return remembered?send({ok:true,kind:KIND,remembered:true}):error('MATCH_HISTORY_NOT_FOUND',404);
   }
   if(route==='/saved-reports/link'&&method==='POST'){
    let body;
