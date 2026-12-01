@@ -194,7 +194,7 @@ https://github.com/yanm-jun/hhba-talent/pull/65 · 66 个变更文件
 - modified: `apps/web/src/styles/domestic-company-search.css` (+6/-0)
 
 ## #63 — RETIRE_ENGINE：DeepSeek ATS 旧匹配器停用，官网来源证据可单独提取
-https://github.com/yanm-jun/hhba-talent/pull/63 · 200 个变更文件
+https://github.com/yanm-jun/hhba-talent/pull/63 · 273 个变更文件（完整分页）
 
 - added: `.github/workflows/hhba-ai-company-search-phase1.yml` (+164/-0)
 - added: `.github/workflows/hhba-ai-enterprise-pages-preview.yml` (+189/-0)
@@ -417,7 +417,7 @@ https://github.com/yanm-jun/hhba-talent/pull/62 · 15 个变更文件
 - modified: `apps/web/vite.config.ts` (+1/-1)
 
 ## #60 — REVIEW_ADMIN：Railway 旧分析系统和现行 Cloudflare 监控不一致
-https://github.com/yanm-jun/hhba-talent/pull/60 · 200 个变更文件
+https://github.com/yanm-jun/hhba-talent/pull/60 · 247 个变更文件（完整分页）
 
 - added: `.github/workflows/hhba-admin-phase31-ci.yml` (+49/-0)
 - added: `.github/workflows/hhba-campus-2027-search.yml` (+34/-0)
@@ -818,3 +818,129 @@ https://github.com/yanm-jun/hhba-talent/pull/31 · 195 个变更文件
 - added: `ops/legacy-marketplace/test/number-locked-translation.test.mjs` (+35/-0)
 - added: `ops/legacy-marketplace/test/precomputed-bilingual-jd.test.mjs` (+59/-0)
 - added: `ops/legacy-marketplace/test/publish-official-index.test.mjs` (+119/-0)
+
+## PR #63 — 第 3 页补充（73 个文件；总数 273）
+
+- added: `apps/web/public/domestic-media/user-da97ecb275cb69d1139e0009.png`
+- added: `apps/web/public/domestic-media/user-dd1a656a43f46a4819a4ad89.webp`
+- added: `apps/web/public/domestic-media/user-dd34feb888f66f256a853f74.webp`
+- added: `apps/web/public/domestic-media/user-e1af4e59e98025709699dcf8.webp`
+- added: `apps/web/public/domestic-media/user-e1f2162474c05cd8f7f9f485.webp`
+- added: `apps/web/public/domestic-media/user-e52528576ba7eb0d31e3357a.png`
+- added: `apps/web/public/domestic-media/user-e6543d8147feb8748daccd80.webp`
+- added: `apps/web/public/domestic-media/user-e76c5a474ad3669da81c359e.webp`
+- added: `apps/web/public/domestic-media/user-e89b0060262eaabb7b50435a.webp`
+- added: `apps/web/public/domestic-media/user-ec9d3caae7f037ec2790b59a.webp`
+- added: `apps/web/public/domestic-media/user-ed43abe9b2aa6a7d0600525e.png`
+- added: `apps/web/public/domestic-media/user-edf8ce1b718cf834ae9987c9.webp`
+- added: `apps/web/public/domestic-media/user-ee7dc13de9387efbca39caf1.webp`
+- added: `apps/web/public/domestic-media/user-ef9621734929d5ef2b5314a9.png`
+- added: `apps/web/public/domestic-media/user-f1121b0e33026f267943c36c.png`
+- added: `apps/web/public/domestic-media/user-f330eee0347f310e7c9fcb2d.webp`
+- added: `apps/web/public/domestic-media/user-f358b75208376cd45f48324e.webp`
+- added: `apps/web/public/domestic-media/user-f42f8bb9bd347b3776968ab5.png`
+- added: `apps/web/public/domestic-media/user-f65fe2586168224edbc1e1fb.png`
+- added: `apps/web/public/domestic-media/user-f9608fde8808381f0d17894b.webp`
+- added: `apps/web/public/domestic-media/user-f9727f3062cf91da52b3285c.png`
+- added: `apps/web/public/domestic-media/user-fbde18a1caeec412d35960ca.webp`
+- added: `apps/web/public/domestic-media/user-ffa40505001b6a760bf71652.png`
+- added: `apps/web/scripts/ai-company-preview-smoke.mjs`
+- added: `apps/web/scripts/audit-all-company-content.mjs`
+- added: `apps/web/scripts/audit-company-complete-50.mjs`
+- added: `apps/web/scripts/audit-domestic-company-media.mjs`
+- added: `apps/web/scripts/audit-domestic-recruitment.mjs`
+- added: `apps/web/scripts/check-domestic-company-image-urls.mjs`
+- added: `apps/web/scripts/discover-official-brand-candidates.mjs`
+- added: `apps/web/scripts/discover-official-company-media.mjs`
+- added: `apps/web/scripts/domestic-company-relations.test.mjs`
+- modified: `apps/web/scripts/home-company-marquee.contract.test.mjs`
+- added: `apps/web/scripts/import-domestic-company-media.mjs`
+- added: `apps/web/scripts/import-domestic-company-media.test.mjs`
+- added: `apps/web/scripts/prepare-domestic-company-media.mjs`
+- added: `apps/web/scripts/prepare-three-employers.mjs`
+- added: `apps/web/scripts/unpack-user-company-archive.py`
+- added: `apps/web/scripts/validate-domestic-company-batch.mjs`
+- added: `apps/web/src/components/AICompanySearch.tsx`
+- added: `apps/web/src/components/DomesticCompanyResults.tsx`
+- added: `apps/web/src/components/HomeFeaturedEmployers.tsx`
+- added: `apps/web/src/components/MajorFilter.tsx`
+- modified: `apps/web/src/components/UnifiedJobMarket.tsx`
+- added: `apps/web/src/data/aiCompanyCatalog.json`
+- added: `apps/web/src/data/domesticCareerProfiles.json`
+- added: `apps/web/src/data/domesticCompanyBatch001.json`
+- added: `apps/web/src/data/domesticCompanyEditorial.json`
+- added: `apps/web/src/data/domesticCompanyRelations.json`
+- added: `apps/web/src/data/domesticComplete50Target.json`
+- added: `apps/web/src/data/domesticListedCompanies.json`
+- added: `apps/web/src/data/domesticMediaBundle.json`
+- added: `apps/web/src/data/domesticOfficialSceneBundle.json`
+- added: `apps/web/src/data/domesticRecruitmentRegistry.json`
+- added: `apps/web/src/data/officialAcademicMajors.json`
+- added: `apps/web/src/data/officialVocationalMajors.json`
+- modified: `apps/web/src/main.tsx`
+- added: `apps/web/src/pages/DomesticCompanyPage.tsx`
+- modified: `apps/web/src/pages/HomePage.tsx`
+- added: `apps/web/src/pages/MajorCompaniesPage.tsx`
+- modified: `apps/web/src/router.tsx`
+- added: `apps/web/src/services/domesticCompanySearch.ts`
+- added: `apps/web/src/services/domesticMajors.ts`
+- modified: `apps/web/src/services/liveRecruitment.ts`
+- added: `apps/web/src/styles/ai-company-search.css`
+- added: `apps/web/src/styles/domestic-company-search.css`
+- added: `apps/web/src/styles/home-featured-employers.css`
+- modified: `apps/web/src/styles/unified-jobs.css`
+- added: `docs/AI_COMPANY_PAGES_PREVIEW_ACCEPTANCE_20261023.md`
+- added: `docs/AI_COMPANY_SEARCH_PHASE1.md`
+- added: `docs/HHBA_50_COMPANY_MEDIA_DELIVERED_20261023.md`
+- added: `docs/HHBA_50_ENTERPRISES_CONTINUATION_20261023.md`
+- added: `docs/HHBA_REAL_JOBS_DEEPSEEK_PHASE15.md`
+
+## PR #60 — 第 3 页补充（47 个文件；总数 247）
+
+- added: `apps/web/public/domestic-media/user-f9608fde8808381f0d17894b.webp`
+- added: `apps/web/public/domestic-media/user-f9727f3062cf91da52b3285c.png`
+- added: `apps/web/public/domestic-media/user-fbde18a1caeec412d35960ca.webp`
+- added: `apps/web/public/domestic-media/user-ffa40505001b6a760bf71652.png`
+- added: `apps/web/scripts/campus-2027.contract.test.mjs`
+- added: `apps/web/src/components/AICompanySearch.tsx`
+- added: `apps/web/src/components/DomesticCompanyResults.tsx`
+- added: `apps/web/src/components/HomeFeaturedEmployers.tsx`
+- added: `apps/web/src/components/MajorFilter.tsx`
+- modified: `apps/web/src/components/UnifiedJobMarket.tsx`
+- added: `apps/web/src/data/aiCompanyCatalog.json`
+- added: `apps/web/src/data/domesticCareerProfiles.json`
+- added: `apps/web/src/data/domesticCompanyBatch001.json`
+- added: `apps/web/src/data/domesticCompanyEditorial.json`
+- added: `apps/web/src/data/domesticCompanyRelations.json`
+- added: `apps/web/src/data/domesticComplete50Target.json`
+- added: `apps/web/src/data/domesticListedCompanies.json`
+- added: `apps/web/src/data/domesticMediaBundle.json`
+- added: `apps/web/src/data/domesticOfficialSceneBundle.json`
+- added: `apps/web/src/data/domesticRecruitmentRegistry.json`
+- added: `apps/web/src/data/officialAcademicMajors.json`
+- added: `apps/web/src/data/officialVocationalMajors.json`
+- modified: `apps/web/src/main.tsx`
+- added: `apps/web/src/pages/DomesticCompanyPage.tsx`
+- added: `apps/web/src/pages/MajorCompaniesPage.tsx`
+- modified: `apps/web/src/router.tsx`
+- added: `apps/web/src/services/domesticCompanySearch.ts`
+- added: `apps/web/src/services/domesticJd.ts`
+- added: `apps/web/src/services/domesticMajors.ts`
+- modified: `apps/web/src/services/jobSearchFacets.d.mts`
+- modified: `apps/web/src/services/jobSearchFacets.mjs`
+- modified: `apps/web/src/services/liveRecruitment.ts`
+- added: `apps/web/src/styles/ai-company-search.css`
+- added: `apps/web/src/styles/domestic-company-search.css`
+- added: `apps/web/src/styles/home-featured-employers.css`
+- modified: `apps/web/src/styles/unified-jobs.css`
+- added: `ops/legacy-marketplace/admin-console.ts`
+- added: `ops/legacy-marketplace/admin-ui/dashboard.js`
+- added: `ops/legacy-marketplace/admin-ui/favicon.svg`
+- added: `ops/legacy-marketplace/admin-ui/index.html`
+- added: `ops/legacy-marketplace/admin-ui/styles.css`
+- modified: `ops/legacy-marketplace/engagement-core.mjs`
+- modified: `ops/legacy-marketplace/engagement.ts`
+- modified: `ops/legacy-marketplace/railway-function-20261018.ts`
+- modified: `ops/legacy-marketplace/saved.ts`
+- added: `ops/legacy-marketplace/tests/admin-console.test.ts`
+- modified: `ops/legacy-marketplace/tests/engagement-core.test.mjs`
