@@ -94,7 +94,8 @@ test('duplicate uploads are checked before preview, and choice B never auto-sele
  const client=read('../src/services/privateResumes.ts');
  const route=read('../functions/api/resumes/[[path]].js');
  const css=read('../src/styles/resume-match.css');
- assert.match(client,/crypto\.subtle\.digest\('SHA-256',await file\.arrayBuffer\(\)\)/);
+ assert.match(client,/const sha256=await fileFingerprint\(file\)/);
+ assert.match(client,/crypto\.subtle\.digest\('SHA-256',bytes\)/);
  assert.match(client,/fetch\(API\+'\/check'/);
  assert.match(client,/body:JSON\.stringify\(\{sha256,size:file\.size\}\)/);
  assert.match(route,/if\(tail==='\/check'&&method==='POST'\)/);
