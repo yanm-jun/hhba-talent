@@ -22,7 +22,7 @@ assert.match(panels,/jdJob\.reference_jd_kind==='AI_GENERATED_REFERENCE'/);
  assert.match(panels,/className="hhba-native-optimize"/);
  assert.match(panels,/> 优化简历/);
  assert.match(dialog,/onOptimize=\{optimizeJob\}/);
- assert.match(dialog,/setSelectedJobUrl\(job\.official_url\)/);
+ assert.match(dialog,/setSelectedJobUrl\(selected\.official_url\)/);
  assert.match(dialog,/<TargetedResumeOptimization key=\{activeJob\.official_url\+'\:'\+\(sourceResume\?\.id\|\|'text'\)\}/);
  assert.match(dialog,/setOptimizationJob\(selected\)/);
  assert.match(dialog,/onDraftDirtyChange=\{setOptimizationDirty\}/);
