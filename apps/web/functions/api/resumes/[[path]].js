@@ -118,11 +118,13 @@ export async function onRequest({request,env}){
    let bytes,format,hash;
    if(streamPdf){
     if(!/^[a-f0-9]{64}$/.test(fingerprint||''))return err('INVALID_RESUME_DIGEST',400);
-    if(declared!==null&&(!/^\d+$/.test(declared)||
-     Number(declared)<30||Number(declared)>RESUME_LIMIT_BYTES))
-     return err('INVALID_RESUME_SIZE',413);
+    const expectedSize=request.headers.get('X-HHBA-Resume-Size');
+    if(!/^\d+$/.test(expectedSize||'')||Number(expectedSize)<30||
+      Number(expectedSize)>RESUME_LIMIT_BYTES||
+      (declared!==null&&(!/^\d+$/.test(declared)||Number(declared)!==Number(expectedSize))))
+      return err('INVALID_RESUME_SIZE',413);
     if(!request.body)return err('INVALID_RESUME_SIZE',413);
-    hash=fingerprint;format={mime:'application/pdf',ext:'pdf',size:0};
+    hash=fingerprint;format={mime:'application/pdf',ext:'pdf',size:Number(expectedSize)};
    }else{
     // The absent-checksum fallback is intentionally capped to 12 MiB,
     // never a silent 64 MiB in-memory allocation.
@@ -158,12 +160,20 @@ export async function onRequest({request,env}){
    const key='candidates/'+owner.slice(0,24)+'/'+id+'.'+format.ext;
    const createdAt=stamp();
    if(streamPdf){
-    const stored=await bucket.put(key,request.body,{
+    // Incoming browser fetch bodies are not guaranteed to carry a known
+    // Content-Length. R2 requires a known-length stream, so use the verified
+    // declared file size to bound the upstream stream without buffering.
+    const {readable,writable}=new FixedLengthStream(format.size);
+    const pumping=request.body.pipeTo(writable);
+    const writing=bucket.put(key,readable,{
      httpMetadata:{contentType:'application/octet-stream'},sha256:hash
     });
+    let stored;
+    try{[stored]=await Promise.all([writing,pumping]);}
+    catch(e){await bucket.delete(key).catch(()=>{});throw e;}
     if(!stored||!Number.isSafeInteger(stored.size)||stored.size<30||
        stored.size>RESUME_LIMIT_BYTES||
-       (declared!==null&&stored.size!==Number(declared))){
+       stored.size!==format.size){
      await bucket.delete(key);
      return err('INVALID_RESUME_SIZE',413);
     }
