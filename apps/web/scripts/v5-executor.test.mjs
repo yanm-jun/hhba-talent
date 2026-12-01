@@ -497,7 +497,7 @@ test('pre-authorized V5 archive survives stop; opt-out is the default',async()=>
  const {v5ArchiveList,v5ArchiveGet}=await import('../functions/_lib/v5-archive.js');
  assert.equal((await v5ArchiveList(env,owner)).length,1);
  assert.equal((await v5ArchiveGet(env,id,owner)).reports.length,1);
- const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives WHERE task_id=?').get(id);
+ const row=sqlite.prepare('SELECT snapshot_key FROM hhba_v5_report_archives_v2 WHERE task_id=?').get(id);
  assert.equal(new TextDecoder().decode(blobs.get(row.snapshot_key)).includes(resume),false);
  assert.equal((await v5ArchiveOnCompletion(env,id,owner)).archived,true);
  sqlite.close();
