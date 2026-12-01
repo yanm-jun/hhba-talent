@@ -9,13 +9,14 @@ import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
 const archiveV2Sql=readFileSync(new URL('../d1/20261201_v5_archive_unlimited_count.sql',import.meta.url),'utf8');
+const deliverySql=readFileSync(new URL('../d1/20261202_v5_delivery_observability.sql',import.meta.url),'utf8');
 
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const sessionHash='b'.repeat(64),phone='13100000000';
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
- sqlite.exec(sql);sqlite.exec(archiveSql);sqlite.exec(archiveV2Sql);
+ sqlite.exec(sql);sqlite.exec(archiveSql);sqlite.exec(archiveV2Sql);sqlite.exec(deliverySql);
  sqlite.exec('CREATE TABLE hhba_auth_sessions(token_hash TEXT PRIMARY KEY,phone TEXT,revoked INTEGER NOT NULL DEFAULT 0,expires_at TEXT)');
  sqlite.prepare('INSERT INTO hhba_auth_sessions VALUES(?,?,?,?)').run(sessionHash,phone,0,new Date(Date.now()+3600000).toISOString());
  const blobs=new Map();
@@ -309,6 +310,7 @@ test('complete synthetic 21-report V5 workflow saves every real report and stops
  assert.ok(progress.timing.first_report_elapsed_ms>=0);
  assert.ok(progress.timing.total_elapsed_ms>=progress.timing.first_report_elapsed_ms);
  assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');
+ assert.equal(sqlite.prepare('SELECT qualified_reports FROM hhba_v5_delivery_observability WHERE task_id=?').get(id)?.qualified_reports,21);
  const after=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('completed tasks must not call paid provider')}});
  assert.equal(after.status,'COMPLETE');
  sqlite.close();
