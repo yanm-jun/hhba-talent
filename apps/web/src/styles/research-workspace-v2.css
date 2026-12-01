@@ -87,6 +87,8 @@
  gap:6px;min-width:0;background:#fff;border:1px solid #e8eaf0;border-radius:16px;
  padding:15px 18px;box-shadow:0 6px 22px rgba(23,39,74,.025);
 }
+.hhba-rf-research-metrics{grid-template-columns:repeat(4,minmax(0,1fr));}
+.hhba-rf-coverage-hint{color:#78859b;font-size:11px;line-height:1.75;margin:-3px 0 13px;overflow-wrap:anywhere}
 .hhba-rf-profile-metrics strong,.hhba-rf-research-metrics strong{
  font-size:26px;line-height:1.1;font-weight:700;color:#273c70;letter-spacing:-.03em;font-variant-numeric:tabular-nums;
 }
@@ -199,6 +201,7 @@
  .hhba-rf-intelligence-stage{font-size:9px}
  .hhba-report-first .hhba-rf-tabs{margin-bottom:15px}
  .hhba-report-first .hhba-rf-tabs button{font-size:11px;padding:10px 6px;gap:4px}
+ .hhba-rf-research-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
  .hhba-rf-research-metrics>div,.hhba-rf-profile-metrics>div{padding:12px 11px;min-height:68px}
  .hhba-rf-research-metrics strong,.hhba-rf-profile-metrics strong{font-size:21px}
  .hhba-rf-research-metrics span,.hhba-rf-profile-metrics span{font-size:10px}
