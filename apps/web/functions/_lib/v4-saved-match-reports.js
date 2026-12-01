@@ -77,11 +77,17 @@ export async function listSavedV4Reports(db,phone){
   "json_extract(job_json,'$.reference_jd_kind') reference_jd_kind "+
   'FROM hhba_v4_saved_match_reports WHERE phone=? ORDER BY created_at DESC LIMIT 1000'
  ).bind(phone).all();
+ let viewed=new Map();
+ try{
+  const state=await db.prepare('SELECT run_id,job_hash FROM hhba_v4_saved_report_view_state WHERE phone=?')
+   .bind(phone).all();
+  viewed=new Map((state?.results||[]).map(x=>[x.run_id,x.job_hash]));
+ }catch{/* Additive migration may not have run yet; existing reports remain readable. */}
  return (r?.results||[]).map(x=>({
   id:x.run_id+'-'+x.job_hash,run_id:x.run_id,resume_id:x.resume_id||null,
   role_hint:x.role_hint,created_at:x.created_at,updated_at:x.updated_at,
   company:x.company,title:x.title,location:x.location,match_score:x.match_score,
-  reference_only:x.report_rank===1
+  reference_only:x.report_rank===1,last_viewed:viewed.get(x.run_id)===x.job_hash
  }));
 }
 export async function getSavedV4Report(db,phone,id){
@@ -108,4 +114,21 @@ export async function attachSavedV4Run(db,phone,runId,resumeId){
  ).bind(resumeId,phone,runId).run();
  if(r?.success!==true)throw Error('MATCH_REPORT_LINK_FAILED');
  return true;
+}
+
+// Store only the last visited report hash for this same authenticated owner.
+// Never accept a client-provided job body, URL, candidate resume or score.
+export async function rememberSavedV4ReportView(db,phone,id){
+ if(!sqlReady(db)||typeof phone!=='string'||!phone||
+    typeof id!=='string'||!/^([a-f0-9]{64})-([a-f0-9]{64})$/.test(id))return false;
+ const run=id.slice(0,64),hash=id.slice(65);
+ const owned=await db.prepare(
+  'SELECT job_hash FROM hhba_v4_saved_match_reports WHERE phone=? AND run_id=? AND job_hash=?'
+ ).bind(phone,run,hash).first();
+ if(owned?.job_hash!==hash)return false;
+ const updated=await db.prepare(
+  'INSERT INTO hhba_v4_saved_report_view_state(phone,run_id,job_hash,updated_at) VALUES(?,?,?,?) '+
+  'ON CONFLICT(phone,run_id) DO UPDATE SET job_hash=excluded.job_hash,updated_at=excluded.updated_at'
+ ).bind(phone,run,hash,iso()).run();
+ return updated?.success===true;
 }
