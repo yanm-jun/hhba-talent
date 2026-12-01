@@ -131,6 +131,31 @@ test('revoked authenticated sessions stop background provider calls',async()=>{
  sqlite.close();
 });
 
+test('explicit short-lived recovery authority survives natural login expiry but not revocation',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ const lease=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.recovery_consent=true;
+ state.background_authorized_until_ms=state.created_at+23*3600*1000;
+ await v5Commit(env,lease,state);
+ sqlite.prepare('UPDATE hhba_auth_sessions SET expires_at=?').run(new Date(Date.now()-60000).toISOString());
+ const provider=fakeProvider();
+ const first=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(first.status,'CONTINUE');
+ assert.equal(provider.requests.length,1,'one authorized profile request can still run');
+ sqlite.prepare('UPDATE hhba_auth_sessions SET revoked=1').run();
+ const after=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(after.status,'CANCELLED');
+ assert.equal(provider.requests.length,1,'revocation prevents any further paid request');
+ sqlite.close();
+});
+test('older tasks cannot silently use the new recovery authority',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.prepare('UPDATE hhba_auth_sessions SET expires_at=?').run(new Date(Date.now()-60000).toISOString());
+ const out=await v5Execute(env,id,{owner,fetcher:async()=>{throw Error('must not call provider')}});
+ assert.equal(out.status,'CANCELLED');
+ sqlite.close();
+});
+
 test('stopped tasks retain owner-visible history and require explicit deletion to purge ciphertext',async()=>{
  const {env,sqlite,blobs}=fixture(),owner=await begin(env);
  assert.equal((await v5FindHistory(env,owner)).length,1);
