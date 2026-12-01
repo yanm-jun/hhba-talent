@@ -170,6 +170,27 @@ export function V5TestPage({user}:{user:User|null}){
    if(historyResult.status==='rejected'&&archiveResult.status==='rejected')
     setError('历史报告暂时无法读取，请检查网络连接后重试。');
    if(currentTaskIdRef.current)return;
+   const requestedArchive=new URLSearchParams(window.location.search).get('archive');
+   if(requestedArchive!==null){
+    const known=archiveResult.status==='fulfilled'&&
+     (archiveResult.value.archives||[]).some(a=>a.task_id===requestedArchive);
+    if(!known){setError('长期报告不存在、已删除或暂时无权访问。');return;}
+    currentTaskIdRef.current=requestedArchive;setTaskId(requestedArchive);
+    try{
+     const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(requestedArchive));
+     if(!closed&&currentTaskIdRef.current===requestedArchive){
+      setTask({id:requestedArchive,status:'ARCHIVED',stage:'COMPLETE',target:20,
+       candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
+       qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
+     }
+    }catch{
+     if(!closed&&currentTaskIdRef.current===requestedArchive){
+      currentTaskIdRef.current=null;setTaskId(null);
+      setError('长期报告读取失败，请从“历史查找”重新打开。');
+     }
+    }
+    return;
+   }
    const cached=sessionStorage.getItem('hhba:v5-test-task-id');
    if(cached){
     currentTaskIdRef.current=cached;setTaskId(cached);

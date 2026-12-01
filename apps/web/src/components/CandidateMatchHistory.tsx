@@ -9,6 +9,7 @@ import {ArchivedPdfSourceReview} from './ArchivedPdfSourceReview';
 import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResume,rememberMatchHistoryView,
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
+import {getRealAuthToken} from '../services/realAuth';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
 import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 import '../styles/match-history.css';
@@ -53,10 +54,24 @@ function toOptimizerJob(job:HistoryMatchedJob,historyId:string,index:number):Mat
   jd_proof_method:job.jd_proof_method||undefined
  };
 }
+type V5ArchiveSummary={task_id:string;report_count:number;archived_at_ms:number};
+async function listPrivateV5Archives():Promise<V5ArchiveSummary[]>{
+ const token=getRealAuthToken();if(!token)return [];
+ const response=await fetch('/api/match-v5/archives',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+ if(!response.ok)throw Error('V5_REPORT_HISTORY_UNAVAILABLE');
+ const body=await response.json();
+ if(body?.ok!==true||!Array.isArray(body.archives))throw Error('V5_REPORT_HISTORY_INVALID');
+ return body.archives.filter((x:V5ArchiveSummary)=>x&&
+ /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x.task_id)&&
+ Number.isSafeInteger(x.report_count)&&x.report_count>=1&&
+ Number.isFinite(x.archived_at_ms)&&x.archived_at_ms>0);
+}
 type HistoryView='details'|'optimize';
 
 export function CandidateMatchHistory({active=true}:{active?:boolean}){
  const [items,setItems]=useState<MatchHistorySummary[]>([]);
+  const [v5Archives,setV5Archives]=useState<V5ArchiveSummary[]>([]);
+  const [v5Unavailable,setV5Unavailable]=useState(false);
  const [selected,setSelected]=useState<MatchHistoryDetail|null>(null);
  const [view,setView]=useState<HistoryView>('details');
  const [openingView,setOpeningView]=useState<HistoryView|null>(null);
@@ -113,9 +128,13 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  useEffect(()=>{
   if(!active){closeModal();return;}
   let mounted=true;setLoading(true);setError('');
-  void listMatchHistory().then(rows=>{if(mounted)setItems(rows)})
-   .catch(e=>{if(mounted)setError(e instanceof Error?e.message:'历史记录读取失败')})
-   .finally(()=>{if(mounted)setLoading(false)});
+  void Promise.allSettled([listMatchHistory(),listPrivateV5Archives()]).then(([v4,v5])=>{
+   if(!mounted)return;
+   if(v4.status==='fulfilled')setItems(v4.value);
+   else setError(v4.reason instanceof Error?v4.reason.message:'历史记录读取失败');
+   if(v5.status==='fulfilled'){setV5Archives(v5.value);setV5Unavailable(false);}
+   else{setV5Archives([]);setV5Unavailable(true);}
+  }).finally(()=>{if(mounted)setLoading(false)});
   return()=>{mounted=false};
  },[active]);
  async function open(id:string,nextView:HistoryView='details'){
@@ -213,12 +232,30 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
   {error&&<p className="hhba-personal-error" role="alert">{error}</p>}
   {notice&&<p className="hhba-account-notice" role="status">{notice}</p>}
   {loading?<p role="status"><LoaderCircle size={16} className="spin"/> 正在读取你的专属匹配历史…</p>:
-   items.length===0?<div className="hhba-account-empty">
+   items.length===0&&v5Archives.length===0?<div className="hhba-account-empty">
     <Search size={29}/><strong>还没有 AI 匹配历史</strong>
     <p>上传简历并完成一次 AI 推荐后，真实的岗位结果会自动保存到你的账户。历史记录不会被算作投递。</p>
     <Link to="/candidate/account/match">上传简历开始匹配</Link>
    </div>:<>
-    <p className="hhba-match-history-explain">你可以随时查看上一次为什么推荐这些岗位，或使用同一份已保存的简历再次查找。只有重新完成匹配，才会产生新岗位对比；目前不会在后台自动搜索或发送通知。</p>
+    {items.length>0?<p className="hhba-match-history-explain">你可以随时查看上一次为什么推荐这些岗位，或使用同一份已保存的简历再次查找。只有重新完成匹配，才会产生新岗位对比；目前不会在后台自动搜索或发送通知。</p>:null}
+    {v5Archives.length>0?<section aria-label="V5 长期加密报告">
+     <h3>已长期保存的岗位报告</h3>
+     <p>已授权加密归档，可返回 V5 报告及原 Word 优化；打开报告不会重新调用 AI。</p>
+     <div className="hhba-match-history-list">
+      {v5Archives.map(row=><article key={row.task_id}>
+       <div className="hhba-match-history-icon"><FileText size={20}/></div>
+       <div className="hhba-match-history-copy">
+        <strong>V5 · 长期岗位研究报告</strong>
+        <small><Clock3 size={13}/>{new Date(row.archived_at_ms).toLocaleString('zh-CN')}</small>
+        <span>已保存 {row.report_count} 份报告 · AI 参考 JD 不代表企业已核实岗位要求</span>
+       </div>
+       <div className="hhba-match-history-row-actions">
+        <Link to={'/candidate/v5-test?archive='+encodeURIComponent(row.task_id)}>打开报告与 Word 优化 <ArrowRight size={15}/></Link>
+       </div>
+      </article>)}
+     </div>
+    </section>:null}
+    {v5Unavailable?<p role="status">V5 长期归档暂不可读，V4 历史仍可查看。</p>:null}
     {modalOpen&&createPortal(
      <div className="hhba-match-history-overlay" role="presentation"
       onMouseDown={event=>{if(event.target===event.currentTarget&&!editingJobId)closeModal()}}>
