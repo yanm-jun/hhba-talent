@@ -35,6 +35,7 @@ export async function onRequest({request,env}){
  const savedDetail=route.match(/^\/saved-reports\/([a-f0-9]{64}-[a-f0-9]{64})$/i)?.[1];
  const id=route.match(/^\/([0-9a-f-]{36})$/i)?.[1];
  const link=route.match(/^\/([0-9a-f-]{36})\/link$/i)?.[1];
+ const historyView=route.match(/^\/([0-9a-f-]{36})\/view$/i)?.[1];
  try{
   if(route==='/saved-reports'&&method==='GET')
    return send({ok:true,kind:KIND,items:await listSavedV4Reports(db,session.phone)});
@@ -112,11 +113,33 @@ export async function onRequest({request,env}){
    return send({ok:true,kind:KIND,items:await listMatchHistory(db,session.phone)});
   if(id&&uuid.test(id)&&method==='GET'){
    const item=await getMatchHistory(db,session.phone,id);
-   return item?send({ok:true,kind:KIND,item}):error('MATCH_HISTORY_NOT_FOUND',404);
+   if(!item)return error('MATCH_HISTORY_NOT_FOUND',404);
+   try{
+    const view=await db.prepare('SELECT job_index FROM hhba_match_history_view_state WHERE phone=? AND history_id=?')
+     .bind(session.phone,id).first();
+    item.last_viewed_index=Number.isSafeInteger(view?.job_index)?view.job_index:null;
+   }catch{item.last_viewed_index=null}
+   return send({ok:true,kind:KIND,item});
   }
   if(id&&uuid.test(id)&&method==='DELETE'){
    const removed=await deleteMatchHistory(db,session.phone,id);
    return removed?send({ok:true,deleted:true,id}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(historyView&&uuid.test(historyView)&&method==='POST'){
+   let body;
+   try{const raw=await request.text();if(raw.length>120)throw Error('size');body=JSON.parse(raw);}
+   catch{return error('INVALID_REPORT_VIEW',400);}
+   const index=body?.job_index;
+   if(!Number.isSafeInteger(index)||index<0)return error('INVALID_REPORT_VIEW',400);
+   const detail=await getMatchHistory(db,session.phone,historyView);
+   if(!detail)return error('MATCH_HISTORY_NOT_FOUND',404);
+   const count=(detail.matches?.length||0)+(detail.research_leads?.length||0);
+   if(index>=count)return error('INVALID_REPORT_VIEW',400);
+   const saved=await db.prepare(
+    'INSERT INTO hhba_match_history_view_state(phone,history_id,job_index,updated_at) VALUES(?,?,?,?) '+
+    'ON CONFLICT(phone,history_id) DO UPDATE SET job_index=excluded.job_index,updated_at=excluded.updated_at'
+   ).bind(session.phone,historyView,index,new Date().toISOString()).run();
+   return saved?.success===true?send({ok:true,kind:KIND,remembered:true}):error('MATCH_HISTORY_DB_NOT_READY',503);
   }
   if(link&&uuid.test(link)&&method==='POST'){
    let body;
