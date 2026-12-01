@@ -402,7 +402,7 @@ export function V5TestPage({user}:{user:User|null}){
    {!loggedIn?<section className="v5-panel v5-upload-panel">
     <h2 className="v5-field-heading">先登录求职者账号</h2>
     <p className="v5-field-help">研究任务、已保存报告和简历文件仅对当前账号开放。</p>
-    <a className="v5-primary" href="/candidate/login">前往登录 <ArrowRight size={16}/></a>
+    <a className="v5-primary" href="/candidate/login?next=%2Fcandidate%2Fmatch">前往登录 <ArrowRight size={16}/></a>
    </section>:<div className="v5-workspace">
     {!testsReady?<section className="v5-service-banner" role="status">
      <LockKeyhole size={19} aria-hidden="true"/>
@@ -413,6 +413,7 @@ export function V5TestPage({user}:{user:User|null}){
       <button type="button" className="v5-secondary" disabled={readinessChecking} onClick={()=>{void checkReadiness();}}>
        <RefreshCw size={14}/> 重新检测服务状态
       </button>
+      {!readinessChecking?<a className="v5-secondary" href="/candidate/match-legacy">旧版匹配应急入口</a>:null}
      </div>
     </section>:null}
     {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
