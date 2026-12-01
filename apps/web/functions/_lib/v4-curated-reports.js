@@ -6,6 +6,13 @@ import {v4EmployerIdentity,uniquePostingEntries} from './v4-posting-identity.js'
 export const CANDIDATE_TARGET=null,FINAL_TARGET=20,SOURCE_STOP_TARGET=20;
 export const EMPLOYER_COVERAGE_GOAL='EMPLOYER_COVERAGE_V1',EMPLOYER_COVERAGE_TARGET=20;
 export const BONUS_REPORT_TARGET=21;
+/** Strict opt-in for the NEW 21-report archive, never inferred from missing
+ * completed-task checkpoints or a generic V4 session. */
+export const v4ArchiveReportDeliveryLimit=checkpoint=>
+ checkpoint?.search_mode===SOURCE_POOL_MODE&&
+ checkpoint?.research_goal===EMPLOYER_COVERAGE_GOAL&&
+ checkpoint?.final_target===FINAL_TARGET?BONUS_REPORT_TARGET:null;
+
 // 20 is the advertised standard delivery. New employer-first sessions include
 // one genuine additional report; historical paid checkpoints keep their
 // original pinned quota and are never silently migrated.
