@@ -1,3 +1,4 @@
+import {v4EmployerIdentity,uniquePostingEntries} from './v4-posting-identity.js';
 // New tasks research job opportunities across at least twenty different
 // employers, while delivering at most twenty evidence-grounded reports. Public
 // source URLs are leads, not verified vacancies. Legacy paid source-pool
@@ -76,9 +77,9 @@ const canonical=v=>norm(v).normalize('NFKC').toLowerCase();
 // Prefer genuinely different employers within a single candidate wave, not
 // twenty roles from the first company to return. All entries remain in the
 // model result; this only determines which unverified leads enter first.
-const employerKey=job=>canonical(job?.company).replace(/[\s·.()（）-]/g,'');
+const employerKey=job=>v4EmployerIdentity(job);
 export function v4EmployerCoverage(rows=[]){
- const jobs=rows.map(x=>Array.isArray(x)?x[1]:x).filter(j=>
+ const jobs=uniquePostingEntries(rows).map(x=>Array.isArray(x)?x[1]:x).filter(j=>
   concreteCandidate(j)&&!j.excluded_closed&&!j.excluded_board&&j.availability_status!=='CLOSED_LISTED');
  const companyCounts=new Map();
  for(const job of jobs){
@@ -90,11 +91,11 @@ export function v4EmployerCoverage(rows=[]){
 }
 export function v4BalancedEmployerCandidates(entries=[],existing=[]){
  const counts=new Map();
- for(const raw of existing){const job=Array.isArray(raw)?raw[1]:raw,key=employerKey(job);
+ for(const raw of uniquePostingEntries(existing)){const job=Array.isArray(raw)?raw[1]:raw,key=employerKey(job);
   if(key)counts.set(key,(counts.get(key)||0)+1);
  }
  const groups=new Map();
- for(const row of entries){const key=employerKey(Array.isArray(row)?row[1]:row)||'__unknown__';
+ for(const row of uniquePostingEntries(entries)){const key=employerKey(Array.isArray(row)?row[1]:row)||'__unknown__';
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(row);
  }
