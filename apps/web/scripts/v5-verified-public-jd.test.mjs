@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {v5CollectVerifiedJobJd} from '../functions/_lib/v5-verified-public-jd.js';
+import {v5BrowserOfficialJd} from '../functions/_lib/v5-browser-official-jd.js';
 import {researchOne} from '../functions/_lib/v5-executor.js';
 import {newV5State,normalizeJob} from '../functions/_lib/v5-core.js';
 const SOURCE_URL='https://zhaopin.meituan.com/web/position/detail?jobUnionId=4885239249';
@@ -117,4 +118,36 @@ test('first encounter verifies source JD BEFORE paid scoring and quotes each act
  assert.ok(result.assessment.report.jd_version_id);
  assert.equal(result.assessment.report.comparisons.length,2);
  assert.equal(result.assessment.report.evidence_tier,'A_VERIFIED_OFFICIAL_JD');
+});
+
+test('browser fallback only visits a strict supported employer URL and does not promote an unverified page',async()=>{
+ const source='https://jobs.bytedance.com/experienced/position/123456789012345/detail';
+ const seen=[],env={BROWSER:{quickAction:async(action,options)=>{
+  seen.push({action,options});
+  // A generic employer page with an ID but NO independent duties and
+  // requirement sections must never become an official JD version.
+  return new Response('<html><body>职位已过期 123456789012345</body></html>'+'.'.repeat(230),{
+   status:200,headers:{'content-type':'text/html'}});
+ }}};
+ assert.equal(await v5BrowserOfficialJd(env,'https://www.linkedin.com/jobs/123'),null);
+ assert.equal(seen.length,0);
+ assert.equal(await v5BrowserOfficialJd({...env,HHBA_V5_BROWSER_JD_ENABLED:'0'},source),null);
+ assert.equal(seen.length,0);
+ assert.equal(await v5BrowserOfficialJd(env,source,{fetcher:async()=>{throw Error('direct unavailable');}}),null);
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].action,'content');
+ assert.equal(seen[0].options.url,source);
+ assert.match(seen[0].options.allowRequestPattern[0],/jobs/);
+ assert.deepEqual(seen[0].options.rejectResourceTypes,['image','media','font']);
+ assert.ok(!JSON.stringify(seen).includes('PRIVATE_CV'));
+});
+test('JD collector invokes browser fallback only after direct official detail failure',async()=>{
+ const source='https://jobs.bytedance.com/experienced/position/123456789012345/detail';
+ const {env}=fixture();
+ let rendered=0;
+ env.BROWSER={quickAction:async()=>{rendered++;return new Response('unverified', {status:200});}};
+ const out=await v5CollectVerifiedJobJd(env,{source_url:source},{
+  fetcher:async()=>{throw Error('direct blocked');}});
+ assert.equal(out.status,'NO_VERIFIABLE_JD');
+ assert.equal(rendered,1);
 });
