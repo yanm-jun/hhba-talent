@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newV5State,normalizeJob,jobUrl,addResearchBatch,acceptsReport,putReport,
- publicSnapshot,V5_TARGET,V5_BONUS_TARGET,v5ReportTarget,v5RankReports} from '../functions/_lib/v5-core.js';
+ publicSnapshot,V5_TARGET,V5_BONUS_TARGET,v5ReportTarget,v5RankReports,v5RememberJournal} from '../functions/_lib/v5-core.js';
 import {v5Provider,v5ParseJson,discoveryPrompt,reportPrompt} from '../functions/_lib/v5-provider.js';
 const resume='任职山东区域督导，负责门店团队培训、销售流程跟进、CRM 数据分析和活动复盘。';
 const id='11111111-1111-4111-8111-111111111111';
@@ -372,4 +372,37 @@ test('stale or mismatched source proof can never become a verified report',()=>{
  assert.equal(r.report.jd_version_id,undefined);
  assert.equal(acceptsReport(raw,resume,job,{officialJd:{...untrusted,canonical_url:job.source_url,fresh:false}}).report.reference_jd_kind,
   'AI_GENERATED_REFERENCE');
+});
+
+test('V5 journal persists only actually checkpointed events, remains bounded, and never stores CV',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ state.last_event={kind:'PROFILE_READY',at:1700000000000};
+ assert.equal(v5RememberJournal(state),true);
+ assert.equal(v5RememberJournal(state),false);
+ state.candidates.push(normalizeJob(candidate(1)));
+ state.last_event={kind:'REPORT_READY',at:1700000000100,position:url(1)};
+ assert.equal(v5RememberJournal(state),true);
+ assert.equal(state.research_journal.length,2);
+ assert.equal(state.research_journal[1].source_url,undefined);
+ assert.equal(state.research_journal[1].company,'虚构测试企业1');
+ assert.ok(!JSON.stringify(state.research_journal).includes(resume));
+ state.last_event={kind:'IGNORED_MODEL_OUTPUT',at:1700000000200,resume};
+ assert.equal(v5RememberJournal(state),false);
+ assert.equal(publicSnapshot(state).research_journal.length,2);
+ state.search_profile={career_summary:'已具备区域运营经验',role_directions:['区域运营'],skills:['培训']};
+ assert.equal(publicSnapshot(state).career_profile.career_summary,'已具备区域运营经验');
+ for(let n=0;n<270;n++){state.last_event={kind:'CANDIDATES_FOUND',at:1700000100000+n,added:1};v5RememberJournal(state);}
+ assert.equal(state.research_journal.length,240,'event retention is bounded, candidate discovery is not');
+});
+test('V5 discovery sends recent candidate memory only while retaining all exact URL identities',async()=>{
+ const {v5DiscoveryMemory}=await import('../functions/_lib/v5-provider.js');
+ const state=newV5State(id,resume,'督导','济南');
+ addResearchBatch(state,Array.from({length:160},(_,i)=>candidate(i+1)));
+ const mem=v5DiscoveryMemory(state);
+ assert.equal(mem.discovered_total,160);
+ assert.equal(mem.recent_jobs.length,80);
+ assert.equal(state.candidates.length,160);
+ const prompt=discoveryPrompt(state);
+ assert.ok(!prompt.input.includes(url(1)),'stale prior sources are not resent every research round');
+ assert.ok(prompt.input.includes(url(160)));
 });
