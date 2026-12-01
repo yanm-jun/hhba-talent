@@ -44,7 +44,7 @@ test('PDF archived jobs reopen with extracted text; textless pages require user 
  assert.match(pdf,/fetchPrivateResumeForLocalReview\(resume\)/);
  assert.match(reports,/<ArchivedPdfSourceReview/);
  assert.match(pdf,/inspectResumeTextLocally\(candidate\)/);
- assert.match(reports,/extracted.needsOcr/);
+ assert.match(pdf,/extracted.needsOcr/);
  assert.match(pdf,/原 PDF 完整简历文字/);
  assert.match(reports,/sourceText=\{\/\\.pdf\$\/i.test\(resume.name\)\?pdfSourceText:undefined\}/);
  assert.match(reports,/sourceResume=\{\/\\.docx\$\/i.test\(resume.name\)\?resume:undefined\}/);
