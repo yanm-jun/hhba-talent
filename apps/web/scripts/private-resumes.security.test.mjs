@@ -12,7 +12,7 @@ const PDF=Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nstartxre
 const docxMime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 // Cloudflare supplies FixedLengthStream. Node's test runtime uses the same
 // stream semantics without special Worker length metadata.
-if(typeof globalThis.FixedLengthStream!=='function')globalThis.FixedLengthStream=class extends TransformStream {};
+if(typeof globalThis.FixedLengthStream!=='function')globalThis.FixedLengthStream=class extends TransformStream {constructor(_size){super({});}};
 
 function createDocx(names=['[Content_Types].xml','word/document.xml']){
  const locals=[],centrals=[];let offset=0;
