@@ -68,7 +68,8 @@ test('V5 gives candidates readable reports, truthful saved status and visible pr
  assert.match(page,/rawReports\.length>1/);
  assert.match(page,/按岗位、企业或城市筛选/);
  assert.match(page,/newReportCount>0/);
- assert.match(page,/activityLog\.length>1/);
+ assert.match(page,/journal\.length>0/);
+ assert.match(page,/task\?\.research_journal/);
  assert.match(page,/已临时保存/);
  assert.match(page,/已长期归档/);
  assert.match(page,/核对本次识别到的简历内容/);
@@ -121,4 +122,24 @@ test('V5 active research restores the Nov 24 quiet progress panel and accurate s
  assert.match(restoredCss,/v5-classic-research-now/);
  assert.match(restoredCss,/#eef5ff/);
  assert.match(restoredCss,/@media\(max-width:600px\)/);
+});
+
+test('V5 default workspace reuses the confirmed Siri orb and three honest study stages',()=>{
+ const orb=readFileSync(new URL('../src/components/HHBASiriReferenceOrb.tsx',import.meta.url),'utf8');
+ assert.match(page,/HHBASiriReferenceOrb/);
+ for(const label of ['职业画像','机会探索','研究报告'])assert.ok(page.includes(label));
+ assert.match(page,/career_profile/);
+ assert.match(page,/research_journal/);
+ assert.match(page,/setV5View\('reports'\)/);
+ assert.match(orb,/data-glow="off"/);
+ assert.match(orb,/is-report-delivered/);
+ assert.match(page,/v5-p1-experience\.css/);
+});
+test('history deep links restore same V5 task or permanent archive without new AI request',()=>{
+ const history=readFileSync(new URL('../src/components/CandidateMatchHistory.tsx',import.meta.url),'utf8');
+ assert.match(history,/listAllV5TemporaryHistory/);
+ assert.match(history,/candidate\/account\/match\?task=/);
+ assert.match(history,/candidate\/account\/match\?archive=/);
+ assert.match(page,/get\('task'\)/);
+ assert.match(page,/get\('archive'\)/);
 });

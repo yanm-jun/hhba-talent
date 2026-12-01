@@ -1,0 +1,22 @@
+/* V5 uses the existing HHBA Siri glass orb; no border rainbow or new logo. */
+.v5-intelligence-stage{display:flex;flex-direction:column;align-items:center;gap:13px;margin:18px 0 24px;padding:25px 20px 19px;border:1px solid #e8edf4;border-radius:25px;background:linear-gradient(160deg,#fcfdff,#f7f9fd);box-shadow:0 12px 35px rgba(17,32,55,.04)}
+.v5-intelligence-stage .hhba-siri-orb{margin:0 auto;max-width:min(64vw,230px)}
+.v5-intelligence-caption{text-align:center;width:min(100%,550px);color:#303741}
+.v5-intelligence-caption>span{font-size:10px;font-weight:720;letter-spacing:.17em;color:#8b929e}
+.v5-intelligence-caption h2{font-size:clamp(18px,2.5vw,24px);line-height:1.3;letter-spacing:-.04em;margin:10px 0 7px;color:#1d252f}
+.v5-intelligence-caption p{font-size:13px;color:#68717c;margin:0 0 10px}
+.v5-intelligence-meter{background:#e5eaf2;border-radius:999px;height:5px;overflow:hidden;max-width:350px;margin:auto}
+.v5-intelligence-meter span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#80b4f1,#3883d3);transition:width .5s ease}
+.v5-research-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:4px;background:#eef2f7;border-radius:15px;width:min(100%,510px)}
+.v5-research-tabs button{cursor:pointer;background:transparent;border:0;min-height:42px;border-radius:12px;color:#69727e;font-size:13px;font-weight:650;transition:background .17s,color .17s}
+.v5-research-tabs button.is-selected{background:#fff;color:#1e3855;box-shadow:0 3px 10px rgba(28,52,84,.08)}
+.v5-research-tabs button span{font-size:11px;margin-left:7px;color:#dc5261;font-variant-numeric:tabular-nums}
+.v5-portrait-panel{margin:0 0 22px;padding:clamp(18px,3vw,30px)}
+.v5-portrait-panel h2{font-size:19px;color:#1f2b3a;margin:0 0 19px}
+.v5-portrait-panel h3{font-size:14px;margin:20px 0 10px;color:#526172}
+.v5-portrait-content p{color:#525e6a;line-height:1.85;font-size:14px;white-space:pre-line}
+.v5-portrait-pills{display:flex;flex-wrap:wrap;gap:8px}
+.v5-portrait-pills span{font-size:12px;color:#356092;background:#eef5fd;border:1px solid #dce9f7;border-radius:99px;padding:6px 12px}
+.v5-intelligence-stop{color:#b84f5d!important;margin:0 auto}
+@media(max-width:640px){.v5-intelligence-stage{border-radius:19px;padding:16px 10px}.v5-research-tabs button{font-size:12px;min-height:40px}.v5-intelligence-stage .hhba-siri-orb{max-width:min(62vw,190px)}}
+@media(prefers-reduced-motion:reduce){.v5-intelligence-meter span,.v5-research-tabs button{transition:none}}

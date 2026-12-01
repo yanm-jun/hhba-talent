@@ -10,6 +10,7 @@ import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResu
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
 import {listAllV5Archives,type V5ArchiveSummary} from '../services/v5Archives';
+import {listAllV5TemporaryHistory,type V5TemporaryTask} from '../services/v5TaskHistory';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
 import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 import '../styles/match-history.css';
@@ -62,6 +63,8 @@ type HistoryView='details'|'optimize';
 export function CandidateMatchHistory({active=true}:{active?:boolean}){
  const [items,setItems]=useState<MatchHistorySummary[]>([]);
   const [v5Archives,setV5Archives]=useState<V5ArchiveSummary[]>([]);
+  const [v5Temporary,setV5Temporary]=useState<V5TemporaryTask[]>([]);
+  const [v5TemporaryUnavailable,setV5TemporaryUnavailable]=useState(false);
   const [v5Unavailable,setV5Unavailable]=useState(false);
  const [selected,setSelected]=useState<MatchHistoryDetail|null>(null);
  const [view,setView]=useState<HistoryView>('details');
@@ -119,12 +122,14 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
  useEffect(()=>{
   if(!active){closeModal();return;}
   let mounted=true;setLoading(true);setError('');
-  void Promise.allSettled([listMatchHistory(),listPrivateV5Archives()]).then(([v4,v5])=>{
+  void Promise.allSettled([listMatchHistory(),listPrivateV5Archives(),listAllV5TemporaryHistory()]).then(([v4,v5,temp])=>{
    if(!mounted)return;
    if(v4.status==='fulfilled')setItems(v4.value);
    else setError(v4.reason instanceof Error?v4.reason.message:'历史记录读取失败');
    if(v5.status==='fulfilled'){setV5Archives(v5.value);setV5Unavailable(false);}
    else{setV5Archives([]);setV5Unavailable(true);}
+   if(temp.status==='fulfilled'){setV5Temporary(temp.value);setV5TemporaryUnavailable(false);}
+   else{setV5Temporary([]);setV5TemporaryUnavailable(true);}
   }).finally(()=>{if(mounted)setLoading(false)});
   return()=>{mounted=false};
  },[active]);
@@ -223,12 +228,30 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
   {error&&<p className="hhba-personal-error" role="alert">{error}</p>}
   {notice&&<p className="hhba-account-notice" role="status">{notice}</p>}
   {loading?<p role="status"><LoaderCircle size={16} className="spin"/> 正在读取你的专属匹配历史…</p>:
-   items.length===0&&v5Archives.length===0?<div className="hhba-account-empty">
+   items.length===0&&v5Archives.length===0&&v5Temporary.length===0?<div className="hhba-account-empty">
     <Search size={29}/><strong>还没有 AI 匹配历史</strong>
     <p>上传简历并完成一次 AI 推荐后，真实的岗位结果会自动保存到你的账户。历史记录不会被算作投递。</p>
     <Link to="/candidate/account/match">上传简历开始匹配</Link>
    </div>:<>
     {items.length>0?<p className="hhba-match-history-explain">你可以随时查看上一次为什么推荐这些岗位，或使用同一份已保存的简历再次查找。只有重新完成匹配，才会产生新岗位对比；目前不会在后台自动搜索或发送通知。</p>:null}
+    {v5Temporary.length>0?<section aria-label="V5 临时研究任务">
+     <h3>最近研究与暂存报告</h3>
+     <p>正在运行、已完成和已停止的 V5 任务统一在这里。临时成果在期限内可恢复，超过期限后不能保证继续读取；长期保存需另外授权。</p>
+     <div className="hhba-match-history-list">
+      {v5Temporary.filter(row=>!v5Archives.some(x=>x.task_id===row.task_id)).map(row=><article key={row.task_id}>
+       <div className="hhba-match-history-icon"><History size={20}/></div>
+       <div className="hhba-match-history-copy">
+        <strong>V5 · {row.state==='RUNNING'?'正在研究':row.state==='COMPLETE'?'已完成研究':'已停止研究'}</strong>
+        <small><Clock3 size={13}/>{new Date(row.updated_at_ms).toLocaleString('zh-CN')}</small>
+        <span>临时加密保存至 {new Date(row.expires_at_ms).toLocaleString('zh-CN')}；若存在完整报告，可返回查看及优化原 Word</span>
+       </div>
+       <div className="hhba-match-history-row-actions">
+        <Link to={'/candidate/account/match?task='+encodeURIComponent(row.task_id)}>继续查看研究 <ArrowRight size={15}/></Link>
+       </div>
+      </article>)}
+     </div>
+    </section>:null}
+    {v5TemporaryUnavailable?<p role="status">V5 临时研究记录暂时不可读；长期归档和旧版历史仍可查看。</p>:null}
     {v5Archives.length>0?<section aria-label="V5 长期加密报告">
      <h3>已长期保存的岗位报告</h3>
      <p>已授权加密归档，可返回 V5 报告及原 Word 优化；打开报告不会重新调用 AI。</p>
@@ -241,7 +264,7 @@ export function CandidateMatchHistory({active=true}:{active?:boolean}){
         <span>已保存 {row.report_count} 份报告 · AI 参考 JD 不代表企业已核实岗位要求</span>
        </div>
        <div className="hhba-match-history-row-actions">
-        <Link to={'/candidate/v5-test?archive='+encodeURIComponent(row.task_id)}>打开报告与 Word 优化 <ArrowRight size={15}/></Link>
+        <Link to={'/candidate/account/match?archive='+encodeURIComponent(row.task_id)}>打开报告与 Word 优化 <ArrowRight size={15}/></Link>
        </div>
       </article>)}
      </div>

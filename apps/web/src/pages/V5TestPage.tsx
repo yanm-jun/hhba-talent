@@ -1,6 +1,7 @@
 import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles,LoaderCircle} from 'lucide-react';
 import {Shell} from '../components/Shell';
+import {HHBASiriReferenceOrb} from '../components/HHBASiriReferenceOrb';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
@@ -14,6 +15,7 @@ import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestone
 import '../styles/v5-candidate-workspace.css';
 import '../styles/v5-legacy-20261124.css';
 import '../styles/consumer-v5.css';
+import '../styles/v5-p1-experience.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -26,6 +28,8 @@ type V5Report={
 };
 type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
+ research_journal?:Array<{kind:string;at:number;added?:number;position?:string;company?:string;title?:string;location?:string}>;
+ career_profile?:{career_summary?:string;role_directions?:string[];skills?:string[];industry_experience?:string[]}|null;
  research_candidates?:Array<{company:string;title:string;location:string;provisional:boolean}>;
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number;cached_input_tokens?:number;cache_usage_reported_calls?:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
@@ -68,11 +72,13 @@ export function V5TestPage({user}:{user:User|null}){
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
   [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
   [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
-  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
+  [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number;company?:string;title?:string;position?:string}>>([]),
+  [v5View,setV5View]=useState<'portrait'|'explore'|'reports'>('explore'),
   [sortMode,setSortMode]=useState<'quality'|'score'|'name'>('quality'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
  const currentTaskIdRef=useRef<string|null>(null),reportHeadingRef=useRef<HTMLHeadingElement|null>(null),focusAfterMoveRef=useRef(false);
  const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
+ const manuallySelectedView=useRef(false);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
  const rawReports=task?.reports||[];
  const reports=useMemo(()=>{
@@ -98,6 +104,10 @@ export function V5TestPage({user}:{user:User|null}){
  const selectedWord=wordResumes.find(x=>x.id===selectedWordId);
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
+ const journal=task?.research_journal?.length?task.research_journal:activityLog;
+ const siriPhase=task?.status==='COMPLETE'||task?.status==='CANCELLED'||task?.status==='ARCHIVED'?'completed':
+  connection==='retrying'?'paused':task?.stage==='PROFILE'?'analyzing':
+  task?.stage==='SEARCH'?'exploring':'writing';
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
  const visibleActiveStep=milestones.findIndex(item=>item.active); // historic stepper highlights one dominant phase; reporting can overlap
  const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
@@ -125,6 +135,7 @@ export function V5TestPage({user}:{user:User|null}){
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
   if(currentTaskIdRef.current!==id)return data; // ignore responses from a previously selected task
   setTask(data);setConnection('live');
+  if(data.qualified_reports>0&&!manuallySelectedView.current)setV5View('reports');
   setError(previous=>previous==='网络连接不稳定，正在重新获取已保存的进度。'?'':previous);
   const last=lastQualifiedRef.current;
   if(last?.taskId===id&&data.qualified_reports>last.count){
@@ -149,6 +160,7 @@ export function V5TestPage({user}:{user:User|null}){
   setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
   setReportFilter('');setSortMode('quality');setError('');
   setNewReportCount(0);setActivityLog([]);setConnection('connecting');
+  manuallySelectedView.current=false;setV5View('explore');
  };
  useEffect(()=>{
   let closed=false;
@@ -183,11 +195,13 @@ export function V5TestPage({user}:{user:User|null}){
     if(!known){setError('长期报告不存在、已删除或暂时无权访问。');return;}
     currentTaskIdRef.current=requestedArchive;setTaskId(requestedArchive);
     try{
-     const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(requestedArchive));
+     const saved=await api<{task_id:string;reports:V5Report[];research_journal?:V5Task['research_journal'];career_profile?:V5Task['career_profile']}>('/archive?id='+encodeURIComponent(requestedArchive));
      if(!closed&&currentTaskIdRef.current===requestedArchive){
       setTask({id:requestedArchive,status:'ARCHIVED',stage:'COMPLETE',target:20,
        candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
-       qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
+       qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports,
+       research_journal:saved.research_journal||[],career_profile:saved.career_profile||null});
+      setV5View('reports');
      }
     }catch{
      if(!closed&&currentTaskIdRef.current===requestedArchive){
@@ -197,7 +211,10 @@ export function V5TestPage({user}:{user:User|null}){
     }
     return;
    }
-   const cached=sessionStorage.getItem('hhba:v5-test-task-id');
+   const requestedTask=new URLSearchParams(window.location.search).get('task');
+   const knownTask=requestedTask&&historyResult.status==='fulfilled'&&
+    (historyResult.value||[]).some(h=>h.task_id===requestedTask);
+   const cached=knownTask?requestedTask:sessionStorage.getItem('hhba:v5-test-task-id');
    if(cached){
     currentTaskIdRef.current=cached;setTaskId(cached);
     try{
@@ -357,17 +374,19 @@ export function V5TestPage({user}:{user:User|null}){
   sessionStorage.removeItem('hhba:v5-test-task-id');
   activateTask(id);setBusy(true);setError('');
   try{
-   const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
+   const saved=await api<{task_id:string;reports:V5Report[];research_journal?:V5Task['research_journal'];career_profile?:V5Task['career_profile']}>('/archive?id='+encodeURIComponent(id));
    if(currentTaskIdRef.current!==id)return;
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
-    qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
+    qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports,
+    research_journal:saved.research_journal||[],career_profile:saved.career_profile||null});
+   setV5View('reports');
   }catch(e){setError(e instanceof Error?e.message:'归档报告读取失败');}
   finally{setBusy(false);}
  };
  const saveArchive=async()=>{
   if(!taskId||busy||!task?.reports?.length||isActive||
-   !window.confirm('单独授权将本次已完成的岗位匹配报告和其中的简历经历引文加密保存到个人账户，直到你主动删除；不保存原简历全文。确定归档？'))return;
+   !window.confirm('单独授权将本次已完成的岗位报告、职业画像、真实研究动态和简历经历引文加密保存到个人账户，直到你主动删除；不保存原简历全文。确定归档？'))return;
   setBusy(true);setError('');
   try{
    await api('/archive','POST',{task_id:taskId,archive_consent:true});
@@ -419,6 +438,43 @@ export function V5TestPage({user}:{user:User|null}){
      </div>
     </section>:null}
     {error?<p className="v5-error" role="alert">{friendlyError(error)}</p>:null}
+    {taskId?<section className="v5-intelligence-stage" aria-label="HHBA 职业研究工作区">
+     <HHBASiriReferenceOrb taskId={taskId} completedReports={count}
+      phase={siriPhase} active={isActive&&connection!=='retrying'}/>
+     <div className="v5-intelligence-caption">
+      <span>HHBA · AI CAREER INTELLIGENCE</span>
+      <h2>{stage}</h2>
+      <p>真实完成报告 {count} / 20 {count===21?'· 多交付一份完整报告':''}</p>
+      <div className="v5-intelligence-meter" role="progressbar" aria-label="报告交付进度"
+       aria-valuemin={0} aria-valuemax={20} aria-valuenow={Math.min(20,count)}>
+       <span style={{width:Math.min(100,count*5)+'%'}}/>
+      </div>
+     </div>
+     <nav className="v5-research-tabs" role="tablist" aria-label="职业研究阶段">
+      {([{id:'portrait',label:'职业画像'},{id:'explore',label:'机会探索'},
+       {id:'reports',label:'研究报告'}] as const).map(item=>
+       <button key={item.id} type="button" role="tab"
+        aria-selected={v5View===item.id}
+        className={v5View===item.id?'is-selected':''}
+        onClick={()=>{if(!canLeaveWord())return;manuallySelectedView.current=true;setV5View(item.id);}}>
+        {item.label}{item.id==='reports'&&count>0?<span>{count}</span>:null}
+       </button>)}
+     </nav>
+     {isActive&&v5View!=='explore'?<button type="button" className="v5-secondary v5-intelligence-stop" disabled={busy}
+      onClick={()=>{void cancel();}}><XCircle size={14}/> 停止并保留当前报告</button>:null}
+    </section>:null}
+    {taskId&&v5View==='portrait'?<section className="v5-panel v5-portrait-panel" aria-label="职业画像">
+     <h2>职业画像 · 依据你的真实简历</h2>
+     {task?.career_profile?<div className="v5-portrait-content">
+      <p>{task.career_profile.career_summary||'职业画像正在完善。'}</p>
+      <h3>可迁移的专业技能</h3>
+      <div className="v5-portrait-pills">{(task.career_profile.skills||[]).map((x,i)=><span key={i}>{x}</span>)}</div>
+      <h3>重点职业方向</h3>
+      <div className="v5-portrait-pills">{(task.career_profile.role_directions||[]).map((x,i)=><span key={i}>{x}</span>)}</div>
+      <h3>已识别的行业经历</h3>
+      <p>{(task.career_profile.industry_experience||[]).join(' · ')||'未形成可核实的行业总结'}</p>
+     </div>:<p role="status">正在依据完整简历提取职业画像；仅展示已保存的分析结果。</p>}
+    </section>:null}
     {!taskId?<div className="v5-onboarding">
      <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
       <header className="v5-upload-heading">
@@ -483,7 +539,7 @@ export function V5TestPage({user}:{user:User|null}){
       </label>
        <label className="v5-consent">
         <input type="checkbox" checked={archiveConsent} onChange={e=>setArchiveConsent(e.target.checked)}/>
-        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
+        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告、职业画像、真实研究记录及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
        </label>
       <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
@@ -501,7 +557,7 @@ export function V5TestPage({user}:{user:User|null}){
       </div>
       <p className="v5-aside-footnote">AI 参考岗位要求均会注明，实际招聘条件请以来源网页为准。</p>
      </aside>
-    </div>:<section className="v5-panel v5-task-summary v5-classic-research" aria-label="当前研究进度">
+    </div>:v5View==='explore'?<section className="v5-panel v5-task-summary v5-classic-research" aria-label="当前研究进度">
      <header className="v5-classic-research-heading">
       <span className="v5-classic-research-symbol"><BriefcaseBusiness size={21} aria-hidden="true"/></span>
       <div className="v5-classic-research-heading-copy">
@@ -575,10 +631,11 @@ export function V5TestPage({user}:{user:User|null}){
       </li>)}</ul>
       <p>仅为来源线索，不代表已核实企业招聘要求；完整报告完成后才纳入正式结果。</p>
      </div>:null}
-     {activityLog.length>1?<details className="v5-activity-history v5-classic-research-journal">
-      <summary>查看本次打开期间的研究动态（{activityLog.length} 条）</summary>
-      <ol>{activityLog.map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
-       <time>{new Date(event.at).toLocaleTimeString('zh-CN')}</time> · {v5EventText(event)}
+     {journal.length>0?<details className="v5-activity-history v5-classic-research-journal" open>
+      <summary>已保存的真实研究动态（{journal.length} 条，重新打开仍可查看）</summary>
+      <ol>{journal.slice().reverse().map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
+       <time>{new Date(event.at).toLocaleString('zh-CN')}</time> · {v5EventText(event)}
+       {event.company?<small> · {event.company} · {event.title||''}</small>:null}
       </li>)}</ol>
      </details>:null}
      {task?.last_error_code?<div className="v5-state-alert" role="status">
@@ -599,7 +656,7 @@ export function V5TestPage({user}:{user:User|null}){
        </div>
       </details>
      </div>
-    </section>}
+    </section>:null}
     {archives.length>0?<details className="v5-panel v5-history">
      <summary>我的长期匹配报告 · {archives.length} 项</summary>
      <div className="v5-history-body">
@@ -625,7 +682,7 @@ export function V5TestPage({user}:{user:User|null}){
       </button>)}
      </div>
     </details>:null}
-    {rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
+    {v5View==='reports'&&rawReports.length>1?<div className="v5-report-toolbar" role="search" aria-label="筛选已保存的岗位报告">
      <label>快速找岗位
       <input aria-label="按岗位、企业或城市筛选" value={reportFilter} disabled={wordDirty&&openPanel==='optimize'}
        onChange={event=>{setReportFilter(event.target.value);setSelectedReportId(null);}} placeholder="岗位 / 企业 / 城市"/>
@@ -640,13 +697,13 @@ export function V5TestPage({user}:{user:User|null}){
      </label>
      <span className="v5-filter-count">{reports.length} / {rawReports.length} 份报告</span>
     </div>:null}
-    {newReportCount>0&&report?<div className="v5-new-report" role="status">
+    {newReportCount>0&&report&&v5View==='reports'?<div className="v5-new-report" role="status">
      <CheckCircle2 size={17}/> 有 {newReportCount} 份新报告已保存，当前阅读位置不会改变。
      <button type="button" className="v5-secondary" onClick={()=>{
       setNewReportCount(0);reportHeadingRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
      }}>继续查看</button>
     </div>:null}
-    {report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
+    {v5View==='reports'&&report?<article className="v5-panel v5-report" aria-label={'岗位匹配报告：'+report.title}>
      <div className="v5-report-summary" role="region" tabIndex={0}
       aria-label="岗位卡片，支持左右方向键和左右滑动"
       onTouchStart={event=>{
@@ -749,7 +806,7 @@ export function V5TestPage({user}:{user:User|null}){
          onDraftDirtyChange={setWordDirty}/>
        </Suspense>:null}
      </section>:null}
-    </article>:taskId?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
+    </article>:taskId&&v5View==='reports'?<section className="v5-panel v5-empty" aria-label="等待匹配报告">
      <FileText size={25}/>
      <h3>{rawReports.length>0?'没有符合当前条件的岗位':task?.status==='CANCELLED'?'本次研究没有形成合格报告':'正在等待第一份完整报告'}</h3>
      <p>{rawReports.length>0?'已完成的报告仍然保存着，调整搜索内容即可查看。':task?.status==='CANCELLED'?'任务已停止，你可以查看历史记录或开始新任务。':

@@ -95,7 +95,12 @@ with sync_playwright() as p:
         assert page.locator(".v5-report-details").count()==0, "dossier must be collapsed by default"
         assert page.locator(".v5-optimization").count()==0, "Word editor must not preload"
         assert page.locator(".v5-report-summary").count()==1, "one report card at a time"
-        # The V5 running state must use the original Nov 24 quiet research styling.
+        # Report arrival automatically selects reports. All three phases remain
+        # available; the existing quiet research design lives in exploration.
+        expect(page.get_by_role("tab",name="研究报告",exact=False)).to_have_attribute("aria-selected","true")
+        expect(page.locator(".v5-intelligence-stage")).to_be_visible()
+        expect(page.locator(".hhba-siri-orb")).to_be_visible()
+        page.get_by_role("tab",name="机会探索").click()
         expect(page.locator(".v5-classic-research")).to_be_visible()
         expect(page.locator(".v5-classic-research-steps li")).to_have_count(4)
         expect(page.locator(".v5-classic-research-steps .is-active")).to_have_count(1)
@@ -111,6 +116,10 @@ with sync_playwright() as p:
         assert len(grid_columns.split(" "))==(2 if device=="mobile" else 4), f"{device}: original research steps columns wrong: {grid_columns}"
         no_overflow(page,device+"-initial")
         page.screenshot(path=str(OUT/(device+"-summary.png")),full_page=True,animations="disabled")
+        page.get_by_role("tab",name="职业画像").click()
+        expect(page.locator(".v5-portrait-panel")).to_be_visible()
+        page.get_by_role("tab",name="研究报告",exact=False).click()
+        expect(page.locator(".v5-report-summary")).to_be_visible()
         page.get_by_label("按岗位、企业或城市筛选").fill("门店运营经理")
         expect(page.locator(".v5-report-heading h2")).to_have_text("门店运营经理")
         page.get_by_label("按岗位、企业或城市筛选").fill("")
@@ -157,7 +166,11 @@ with sync_playwright() as p:
         expect(page.locator(".v5-classic-research-now")).to_be_visible(timeout=30000)
         expect(page.locator(".v5-classic-research-steps .is-active")).to_have_count(1)
         expect(page.get_by_role("progressbar",name="完整匹配报告进度")).to_have_attribute("aria-valuenow","0")
+        # The first-report waiting card lives in the Reports tab. The
+        # exploration counters remain visible in the Exploration tab.
+        page.get_by_role("tab",name="研究报告",exact=False).click()
         expect(page.get_by_text("正在等待第一份完整报告")).to_be_visible()
+        page.get_by_role("tab",name="机会探索").click()
         assert page.locator(".v5-classic-research-output-heading strong").is_visible()
         no_overflow(page,device+"-zero-reports")
         page.screenshot(path=str(OUT/(device+"-zero-progress.png")),full_page=True,animations="disabled")
@@ -236,7 +249,10 @@ with sync_playwright() as p:
         expect(page.get_by_text("我的长期匹配报告",exact=False)).to_be_visible(timeout=20000)
         expect(page.get_by_text("最近研究记录",exact=False)).to_be_visible(timeout=20000)
         # When history exists, the page restores it even if AI is unavailable.
+        expect(page.locator(".v5-report-summary")).to_be_visible()
+        page.get_by_role("tab",name="机会探索").click()
         expect(page.locator(".v5-task-summary")).to_be_visible()
+        page.get_by_role("tab",name="研究报告",exact=False).click()
         expect(page.locator(".v5-report-summary")).to_be_visible()
         no_overflow(page,device+"-degraded")
         page.screenshot(path=str(OUT/(device+"-degraded.png")),full_page=True,animations="disabled")
