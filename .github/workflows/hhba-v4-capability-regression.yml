@@ -7,6 +7,9 @@ on:
       - 'apps/web/scripts/v4-city-preferences.contract.test.mjs'
       - 'apps/web/src/pages/CandidateMatchPage.tsx'
       - 'apps/web/functions/_lib/unified-public-job-hints.js'
+      - 'apps/web/functions/_lib/public-job-identity-registry.js'
+      - 'apps/web/scripts/public-job-identity-registry.test.mjs'
+      - 'apps/web/d1/20261201_public_job_identity_registry.sql'
       - 'apps/web/functions/_lib/v5-public-assets.js'
       - 'apps/web/scripts/unified-public-job-hints.test.mjs'
       - 'services/match-background/**'
@@ -85,7 +88,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test apps/web/scripts/job-research-dossier.contract.test.mjs apps/web/scripts/v4-city-preferences.contract.test.mjs apps/web/scripts/unified-public-job-hints.test.mjs
+      - run: node --test apps/web/scripts/job-research-dossier.contract.test.mjs apps/web/scripts/v4-city-preferences.contract.test.mjs apps/web/scripts/unified-public-job-hints.test.mjs apps/web/scripts/public-job-identity-registry.test.mjs
       - run: node --test apps/web/scripts/v4-http524-resume.test.mjs
       - run: node --test apps/web/scripts/v4-paid-resource-budget.test.mjs
       - run: node --test apps/web/scripts/v4-21-atomic-delivery.test.mjs apps/web/scripts/v4-saved-report-metrics.test.mjs apps/web/scripts/v4-saved-match-reports.test.mjs apps/web/scripts/archived-report-unified.contract.test.mjs apps/web/scripts/report-state-persistence.contract.test.mjs
