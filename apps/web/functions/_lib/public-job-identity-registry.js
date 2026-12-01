@@ -32,21 +32,24 @@ export async function indexVerifiedPublicPosting(env,value,{now=Date.now()}={}){
    (employer_id,canonical_label,display_name,evidence_class,first_seen_at,updated_at)
    VALUES(?,?,?,'VERIFIED_POSTING_EMPLOYER_LABEL',?,?)
    ON CONFLICT(employer_id) DO UPDATE SET
-   display_name=excluded.display_name,updated_at=excluded.updated_at`)
+   display_name=excluded.display_name,updated_at=MAX(hhba_public_employer_entities.updated_at,excluded.updated_at),first_seen_at=MIN(hhba_public_employer_entities.first_seen_at,excluded.first_seen_at)`)
    .bind(identity.employer_id,identity.label,identity.company,stamp,stamp),
   db.prepare(`INSERT INTO hhba_public_posting_entities
    (posting_id,employer_id,canonical_url,title,location,first_seen_at,last_verified_at)
    VALUES(?,?,?,?,?,?,?)
    ON CONFLICT(posting_id) DO UPDATE SET
-   title=excluded.title,location=excluded.location,
-   last_verified_at=excluded.last_verified_at`)
+   title=CASE WHEN excluded.last_verified_at>=hhba_public_posting_entities.last_verified_at THEN excluded.title ELSE hhba_public_posting_entities.title END,
+   location=CASE WHEN excluded.last_verified_at>=hhba_public_posting_entities.last_verified_at THEN excluded.location ELSE hhba_public_posting_entities.location END,
+   first_seen_at=MIN(hhba_public_posting_entities.first_seen_at,excluded.first_seen_at),
+   last_verified_at=MAX(hhba_public_posting_entities.last_verified_at,excluded.last_verified_at)`)
    .bind(identity.posting_id,identity.employer_id,identity.canonical_url,
     identity.title,identity.location,stamp,stamp),
   db.prepare(`INSERT INTO hhba_public_posting_jd_versions
    (posting_id,jd_version_id,first_verified_at,last_verified_at)
    VALUES(?,?,?,?)
    ON CONFLICT(posting_id,jd_version_id) DO UPDATE SET
-   last_verified_at=excluded.last_verified_at`)
+   last_verified_at=MAX(hhba_public_posting_jd_versions.last_verified_at,excluded.last_verified_at),
+   first_verified_at=MIN(hhba_public_posting_jd_versions.first_verified_at,excluded.first_verified_at)`)
    .bind(identity.posting_id,identity.jd_version_id,stamp,stamp)
  ];
  try{
