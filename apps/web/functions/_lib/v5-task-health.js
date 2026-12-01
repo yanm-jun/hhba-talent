@@ -23,8 +23,14 @@ export async function readV5TaskHealth(db,since,until,{now=Date.now()}={}){
    SUM(CASE WHEN state='RUNNING' AND expires_at_ms>? AND updated_at_ms<? THEN 1 ELSE 0 END) AS no_progress_15m,
    SUM(CASE WHEN state='RUNNING' AND lease_owner IS NOT NULL AND lease_until_ms<=? AND expires_at_ms>? THEN 1 ELSE 0 END) AS expired_lease,
    SUM(CASE WHEN state='RUNNING' AND failure_streak>0 AND expires_at_ms>? THEN 1 ELSE 0 END) AS recovery_pending,
-   SUM(CASE WHEN state='COMPLETE' THEN MAX(0,updated_at_ms-created_at_ms) ELSE 0 END) AS completed_elapsed_ms
-   FROM hhba_v5_tasks WHERE created_at_ms>=? AND created_at_ms<?
+   SUM(CASE WHEN state='COMPLETE' THEN MAX(0,updated_at_ms-created_at_ms) ELSE 0 END) AS completed_elapsed_ms,
+   SUM(CASE WHEN state='COMPLETE' AND delivery.qualified_reports>=21 THEN 1 ELSE 0 END) AS completed_21,
+   SUM(CASE WHEN delivery.qualified_reports>0 THEN 1 ELSE 0 END) AS tasks_with_reports,
+   SUM(CASE WHEN state='CANCELLED' AND delivery.qualified_reports>0 THEN 1 ELSE 0 END) AS cancelled_with_reports,
+   SUM(CASE WHEN state='COMPLETE' AND delivery.task_id IS NULL THEN 1 ELSE 0 END) AS completed_without_delivery_telemetry
+   FROM hhba_v5_tasks AS tasks
+   LEFT JOIN hhba_v5_delivery_observability AS delivery ON delivery.task_id=tasks.task_id
+   WHERE created_at_ms>=? AND created_at_ms<?
    GROUP BY state,phase,COALESCE(last_error_code,'-')`).bind(now,now,now,now-15*60000,now,now,now,start,end).all();
   const rows=Array.isArray(r?.results)?r.results:[];
   if(!rows.length)return noData('no_records');
@@ -41,6 +47,9 @@ export async function readV5TaskHealth(db,since,until,{now=Date.now()}={}){
     cancelledTasks:rows.filter(x=>x.state==='CANCELLED').reduce((v,x)=>v+count(x.n),0),
     expiredRunningTasks:sum('expired'),noProgress15m:sum('no_progress_15m'),
     expiredLeases:sum('expired_lease'),recoveringTasks:sum('recovery_pending'),
+    completed21Tasks:sum('completed_21'),tasksWithReports:sum('tasks_with_reports'),
+    cancelledWithReports:sum('cancelled_with_reports'),
+    completedWithoutDeliveryTelemetry:sum('completed_without_delivery_telemetry'),
     averageCompletedMs:completed?Math.round(sum('completed_elapsed_ms')/completed):null},
    phases,lastErrors:[...lastErrors].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([code,tasks])=>({code,tasks}))};
  }catch{return noData('unavailable');}
