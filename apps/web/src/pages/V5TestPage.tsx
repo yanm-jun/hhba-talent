@@ -287,6 +287,10 @@ export function V5TestPage({user}:{user:User|null}){
    const docs=items.filter(x=>/\.docx$/i.test(x.name));
    setWordResumes(docs);
    setSelectedWordId(old=>docs.some(x=>x.id===old)?old:docs[0]?.id||'');
+   // Existing links from the private resume vault keep their selected source.
+   const requested=new URLSearchParams(window.location.search).get('resume');
+   const fromVault=requested&&items.find(item=>item.id===requested);
+   if(fromVault)void chooseSavedResume(fromVault);
   }).catch(()=>{if(!closed)setWordResumes([]);});
   return()=>{closed=true;};
  },[loggedIn]);
@@ -453,7 +457,7 @@ export function V5TestPage({user}:{user:User|null}){
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
         onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
-       {resume.length>MAX_V5_RESUME_LENGTH?<p className="v5-error" role="alert">已识别 {resume.length.toLocaleString('zh-CN')} 字，超过当前 20,000 字完整分析容量。系统不会静默舍弃后半段内容，请先核对或精简。</p>:null}
+       {resume.length>MAX_V5_RESUME_LENGTH?<p className="v5-error" role="alert">已识别 {resume.length.toLocaleString('zh-CN')} 字，超过当前 120,000 字完整分析容量。系统不会静默舍弃后半段内容，请先核对或精简。</p>:null}
       </details>
       <header className="v5-section-title">
        <h2>2. 选择工作方向</h2>
