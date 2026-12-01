@@ -15,7 +15,7 @@ function setup(){
  const api={prepare:sql=>({bind:(...args)=>({
   all:async()=>({results:db.prepare(sql).all(...args)}),
   first:async()=>db.prepare(sql).get(...args),
-  run:async()=>{db.prepare(sql).run(...args);return {success:true};}
+  run:async()=>{const result=db.prepare(sql).run(...args);return {success:true,meta:{changes:Number(result.changes)}};}
  })})};
  const env={HHBA_JOB_JD_DB:api,HHBA_V4_PUBLIC_ASSETS_ENABLED:'1',
   HHBA_V5_PUBLIC_ASSETS_ENABLED:'1',HHBA_JOB_JD_R2:{get:async()=>null,put:async()=>({})}};
@@ -134,5 +134,20 @@ test('a failing tombstone lookup drops only unverified V4 shortcuts instead of a
  }};
  const hints=await unifiedPublicJobHints(env,profile,'区域督导');
  assert.ok(!hints.some(x=>x.url===job.source_url));
+ db.close();
+});
+
+test('reuse exposure count is zero for a missing or CLOSED public URL, even when UPDATE itself succeeds',async()=>{
+ const {db,env}=setup(),j=lead('reuse-true'),missing=lead('not-in-public-catalog');
+ await v5SaveDiscoveredPublicHints(env,[j]);
+ const input=x=>[{source_url:x.source_url,evidence_origin:'PUBLIC_SOURCE_HINT'}];
+ assert.equal(await v5CountPublicHintReuse(env,input(missing)),0,
+  'successful SQL execution that updated zero rows is not reuse');
+ assert.equal(await v5CountPublicHintReuse(env,input(j)),1);
+ await v5RecordPublicSourceProbe(env,j,'SOURCE_CLOSED');
+ assert.equal(await v5CountPublicHintReuse(env,input(j)),0,
+  'a CLOSED URL cannot count as a new successful reuse');
+ assert.equal(db.prepare('SELECT reuse_count FROM hhba_v5_public_source_hints WHERE url=?')
+  .get(j.source_url).reuse_count,1);
  db.close();
 });
