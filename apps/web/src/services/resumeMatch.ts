@@ -99,7 +99,7 @@ export type MatchResponse = {
   research_task_id?:string;
   preview_synthetic?:boolean;
 };
-export type MatchOptions = {country:string;remote_only:boolean;role_hint:string;limit:number;exclude_urls?:string[];research_task_id?:string;research_generation?:number;managed_task?:boolean};
+export type MatchOptions = {country:string;remote_only:boolean;role_hint:string;limit:number;preferred_cities?:string[];exclude_urls?:string[];research_task_id?:string;research_generation?:number;managed_task?:boolean};
 // V4 is the normal matching engine on the approved HHBA hosts.
 const MATCH_V4_PREVIEW=typeof window!=='undefined'&&
  (window.location.hostname.endsWith('.hhba-talent.pages.dev')&&
@@ -284,9 +284,9 @@ export type NativeMatchActivity={
  candidate_links?:number;rejected_links?:number;pages_read?:number;decisions?:number;
  search_failures?:number;elapsed_ms?:number
 };
-export type SessionMatchTask={id:string;text:string;role:string;excludeUrls:string[];resume_id:string|null;generation:number;started_at:number};
+export type SessionMatchTask={id:string;text:string;role:string;excludeUrls:string[];preferred_cities?:string[];resume_id:string|null;generation:number;started_at:number};
 export function managedMatchOptions(task:SessionMatchTask):MatchOptions{
- return {country:'CN',remote_only:false,role_hint:task.role,limit:10,exclude_urls:task.excludeUrls,
+ return {country:'CN',remote_only:false,role_hint:task.role,limit:10,exclude_urls:task.excludeUrls,preferred_cities:task.preferred_cities||[],
   research_task_id:task.id,research_generation:task.generation,managed_task:true};
 }
 function announceMatchTask(){try{localStorage.setItem(MATCH_TASK_SIGNAL,crypto.randomUUID());}catch{}}
@@ -313,7 +313,7 @@ export const readSessionMatchTask=(signal?:AbortSignal)=>sessionTaskRequest(unde
 export async function beginSessionMatchTask(text:string,opts:MatchOptions,resumeId:string|undefined,signal:AbortSignal,id:string=crypto.randomUUID()){
  if(!MATCH_V4_PREVIEW)return null;
  const task=await sessionTaskRequest({action:'start',task_id:id,text:redactResumeTextLocally(text),
-  options:{country:'CN',role_hint:opts.role_hint},resume_id:resumeId||null,consent:true,recovery_consent:true},signal);
+  options:{country:'CN',role_hint:opts.role_hint,preferred_cities:opts.preferred_cities||[]},resume_id:resumeId||null,consent:true,recovery_consent:true},signal);
  if(!task)throw new MatchError(503,'无法建立可恢复的研究任务。');
  announceMatchTask();return {task,attached:task.id!==id};
 }
@@ -521,7 +521,7 @@ export async function submitExtractedResumeText(
     job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe,job_runtime_probe:jobRuntimeProbe}:
    {resume_id:resumeId||null,text:cleaned,consent:true,...(task?{task_id:task.id,research_generation:opts.research_generation??0}:{}),
     ...(opts.managed_task?{task_managed:true,job_delta:true,job_cursor:completedCursor,progress_stamp:lastDeliveryStamp,material_probe:materialProbe,job_runtime_probe:jobRuntimeProbe}:{}),
-    options:{country:'CN',remote_only:false,role_hint:opts.role_hint,exclude_urls:opts.exclude_urls},
+    options:{country:'CN',remote_only:false,role_hint:opts.role_hint,exclude_urls:opts.exclude_urls,preferred_cities:opts.preferred_cities||[]},
     ...(continuation?{continuation}:{})};
   const response:Response=await fetch(EFFECTIVE_API+route,{
    method:'POST',credentials:'same-origin',cache:'no-store',signal:requestSignal,
