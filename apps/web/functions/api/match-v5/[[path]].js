@@ -135,7 +135,7 @@ export async function onRequest(context){
     const saved=await v5ReadState(env,existing.task_id);
     if(saved.session_hash!==session.token_hash)
      await v5RebindSession(env,existing.task_id,owner,session);
-    return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing)});
+    return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing),auto_archive_authorized:saved.auto_archive_consent===true});
    }
    const state=newV5State(crypto.randomUUID(),resume,role,city);
    state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
@@ -143,7 +143,7 @@ export async function onRequest(context){
    await v5Create(env,owner,digest,state);
    const row=await v5TaskRow(env,state.id,owner);
    const scheduled=await schedule(env,row);
-   return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,
+   return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,auto_archive_authorized:state.auto_archive_consent===true,
     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
   }
   if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
