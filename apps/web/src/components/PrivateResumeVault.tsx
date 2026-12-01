@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,type ChangeEvent,type DragEvent} from 'react';
 import {CloudUpload,Download,FileCheck2,FileText,ShieldCheck,Trash2,X,ChevronDown,PencilLine} from 'lucide-react';
 import {
- privateResumeAvailable,listPrivateResumes,uploadPrivateResume,
- deletePrivateResume,downloadPrivateResume,PRIVATE_RESUME_LIMIT,
+ privateResumeAvailable,listPrivateResumes,uploadPrivateResume,privateResumeFileLimit,
+ deletePrivateResume,downloadPrivateResume,
  type PrivateResume,
 } from '../services/privateResumes';
 import {Link} from '../router';
@@ -106,10 +106,10 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
  function selectFile(selected:File|null){
   setError('');setNotice('');setConsent(false);
   if(!selected){setFile(null);return;}
-  if(!/\.(pdf|docx)$/i.test(selected.name)||selected.size<30||selected.size>PRIVATE_RESUME_LIMIT){
+  if(!/\.(pdf|docx)$/i.test(selected.name)||selected.size<30||selected.size>privateResumeFileLimit(selected.name)){
    setFile(null);
    if(input.current)input.current.value='';
-   setError('仅支持 3 MB 以内的 PDF / DOCX 文件。');
+   setError('仅支持 DOCX 12 MB 或 PDF 64 MB 以内的文件。');
    return;
   }
   setFile(selected);
@@ -227,7 +227,7 @@ export function PrivateResumeVault({active=true}:{active?:boolean}){
       {file?<><strong>文件已选择</strong><span className="hhba-private-resume-file-name" title={file.name}>{file.name}</span>
        <small>{(file.size/1024/1024).toFixed(2)} MB · 准备上传</small></>:
        <><strong>拖拽简历到这里，或点击下方按钮</strong>
-        <small>仅支持 PDF、DOCX 格式 · 单份不超过 3 MB</small></>}
+        <small>支持 DOCX（12 MB 内）、PDF（64 MB 内）</small></>}
       <input ref={input} hidden type="file" id="hhba-private-resume-file"
        aria-label="选择简历文件" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
        onChange={choose} disabled={busy}/>

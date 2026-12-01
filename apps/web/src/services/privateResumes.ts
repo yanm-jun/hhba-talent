@@ -1,18 +1,34 @@
 import {getRealAuthToken,realAuthReady} from './realAuth';
 
 export const privateResumeAvailable=realAuthReady&&import.meta.env.BASE_URL!=='/hhba-talent/';
-export const PRIVATE_RESUME_LIMIT=3*1024*1024;
+export const PRIVATE_RESUME_WORD_LIMIT=12*1024*1024;
+export const PRIVATE_RESUME_PDF_LIMIT=64*1024*1024;
+export const PRIVATE_RESUME_LIMIT=PRIVATE_RESUME_PDF_LIMIT;
+export function privateResumeFileLimit(name:string){
+ return /\.docx$/i.test(name)?PRIVATE_RESUME_WORD_LIMIT:/\.pdf$/i.test(name)?PRIVATE_RESUME_PDF_LIMIT:0;
+}
 export type PrivateResume={
  id:string;name:string;type:string;size:number;createdAt:string;
 };
 const API='/api/resumes';
+const localFingerprints=new WeakMap<File,string>();
+async function fileFingerprint(file:File){
+ const cached=localFingerprints.get(file);
+ if(cached)return cached;
+ const bytes=await file.arrayBuffer();
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ const value=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ localFingerprints.set(file,value);
+ return value;
+}
+
 const errors:Record<string,string>={
  SESSION_INVALID:'登录已失效，请重新登录。',
  PRIVATE_STORAGE_NOT_ENABLED:'简历服务暂未启用，请稍后再试。',
  ACCOUNT_DATABASE_NOT_CONNECTED:'账户数据库暂未连接。',
  STORAGE_CONSENT_REQUIRED:'请先确认本次简历私有存储授权。',
  INVALID_FILENAME:'文件名不符合要求，请使用名称正常的 PDF 或 DOCX。',
- INVALID_RESUME_SIZE:'文件大小须在 3 MB 以内。',
+ INVALID_RESUME_SIZE:'Word 不超过 12 MB，PDF 不超过 64 MB。',
  INVALID_PDF_CONTAINER:'PDF 文件格式异常，请重新导出后上传。',
  INVALID_DOCX_CONTAINER:'DOCX 文件结构异常，请重新导出后上传。',
  UNSAFE_DOCX_CONTENT:'DOCX 包含宏、嵌入组件或不安全内容，请移除后重试。',
@@ -38,6 +54,11 @@ async function request(path:string,method:string,body?:File,consent=false,signal
   headers['Content-Type']=body.type||'application/octet-stream';
   headers['X-HHBA-Resume-Name']=encodeURIComponent(body.name);
   if(consent)headers['X-HHBA-Storage-Consent']='private-resume-storage-v1';
+  // Cloudflare Workers keep 128 MiB memory even on paid plans. The server
+  // streams large PDFs directly to R2 and R2 checks this SHA-256 checksum.
+  if(method==='POST'&&/\.pdf$/i.test(body.name)&&body.size>12*1024*1024)
+   {headers['X-HHBA-Resume-SHA256']=await fileFingerprint(body);
+   headers['X-HHBA-Resume-Size']=String(body.size);} 
  }
  const res=await fetch(API+path,{
   method,headers,body:body||undefined,credentials:'same-origin',cache:'no-store',signal,
@@ -63,11 +84,10 @@ export async function listPrivateResumes():Promise<PrivateResume[]>{
  */
 export async function checkPrivateResumeDuplicate(file:File,signal?:AbortSignal):Promise<PrivateResume|null>{
  if(!privateResumeAvailable)throw Error('简历服务暂未启用，请稍后再试。');
- if(!/\.(?:pdf|docx)$/i.test(file.name)||file.size<30||file.size>PRIVATE_RESUME_LIMIT)return null;
+ if(!/\.(?:pdf|docx)$/i.test(file.name)||file.size<30||file.size>privateResumeFileLimit(file.name))return null;
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
- const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ const sha256=await fileFingerprint(file);
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
- const sha256=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
  const response=await fetch(API+'/check',{
   method:'POST',
   headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},
@@ -90,8 +110,8 @@ export async function checkPrivateResumeDuplicate(file:File,signal?:AbortSignal)
 
 export async function uploadPrivateResume(file:File,consent:boolean):Promise<PrivateResume>{
  if(!consent)throw Error('请先确认本次简历私有存储授权。');
- if(!/\.(pdf|docx)$/i.test(file.name)||file.size<30||file.size>PRIVATE_RESUME_LIMIT)
-  throw Error('请使用 3 MB 以内的 PDF 或 DOCX 简历。');
+ if(!/\.(pdf|docx)$/i.test(file.name)||file.size<30||file.size>privateResumeFileLimit(file.name))
+  throw Error('请使用 12 MB 以内的 DOCX 或 64 MB 以内的 PDF 简历。');
  const res=await request('','POST',file,true);
  const body=await res.json() as {kind?:string;item?:PrivateResume};
  if(body.kind!=='HHBA_PRIVATE_RESUME_VAULT_V1'||!body.item?.id)
@@ -120,14 +140,14 @@ export async function downloadPrivateResume(resume:PrivateResume):Promise<void>{
  */
 export async function fetchPrivateResumeForLocalReview(resume:PrivateResume,signal?:AbortSignal):Promise<ArrayBuffer>{
  if(!/^[0-9a-f-]{36}$/.test(resume.id))throw Error('简历标识无效。');
- if(!/\.(?:pdf|docx)$/i.test(resume.name)||resume.size<30||resume.size>PRIVATE_RESUME_LIMIT)
+ if(!/\.(?:pdf|docx)$/i.test(resume.name)||resume.size<30||resume.size>privateResumeFileLimit(resume.name))
   throw Error('这份简历不符合读取要求，请重新上传。');
  const res=await request('/'+resume.id+'/download','GET',undefined,false,signal);
  const claimed=Number(res.headers.get('Content-Length')||0);
- if(!Number.isFinite(claimed)||claimed<30||claimed>PRIVATE_RESUME_LIMIT)
+ if(!Number.isFinite(claimed)||claimed<30||claimed>privateResumeFileLimit(resume.name))
   throw Error('私有简历文件大小异常。');
  const blob=await res.blob();
- if(blob.size<30||blob.size>PRIVATE_RESUME_LIMIT||blob.size!==claimed)
+ if(blob.size<30||blob.size>privateResumeFileLimit(resume.name)||blob.size!==claimed)
   throw Error('简历下载不完整，请重试。');
  return blob.arrayBuffer();
 }

@@ -30,12 +30,12 @@ assert spec and spec.loader
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)
 
-MAX_FILE = 3 * 1024 * 1024
-MAX_REQUEST = 9 * 1024 * 1024
-MAX_PDF = 12 * 1024 * 1024
+MAX_FILE = 12 * 1024 * 1024
+MAX_REQUEST = 40 * 1024 * 1024
+MAX_PDF = 24 * 1024 * 1024
 MAX_ITEMS = 1200
-MAX_PART_SIZE = 8 * 1024 * 1024
-MAX_TOTAL_EXPANDED = 30 * 1024 * 1024
+MAX_PART_SIZE = 32 * 1024 * 1024
+MAX_TOTAL_EXPANDED = 96 * 1024 * 1024
 MAX_PAGES = 20
 IN_FLIGHT = threading.BoundedSemaphore(2)
 RELS_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"

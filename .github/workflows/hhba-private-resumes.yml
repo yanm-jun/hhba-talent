@@ -6,11 +6,14 @@ on:
       - 'apps/web/functions/api/resumes/**'
       - 'apps/web/functions/_lib/private-resume-validation.js'
       - 'apps/web/d1/0007_private_resumes.sql'
+      - 'apps/web/d1/0104_private_resume_original_capacity.sql'
       - 'apps/web/src/components/PrivateResumeVault.tsx'
       - 'apps/web/src/services/privateResumes.ts'
       - 'apps/web/src/styles/private-resumes.css'
       - 'apps/web/src/pages/PersonalCenterPage.tsx'
       - 'apps/web/scripts/private-resumes.security.test.mjs'
+      - 'apps/web/scripts/resume-original-handoff.contract.test.mjs'
+      - 'apps/web/scripts/test_resume_vault_migration.py'
       - 'apps/web/scripts/demo-account.contract.test.mjs'
       - '.github/workflows/hhba-private-resumes.yml'
   workflow_dispatch:
@@ -35,7 +38,10 @@ jobs:
         run: |
           node --check 'functions/api/resumes/[[path]].js'
           node --check functions/_lib/private-resume-validation.js
-          node --test scripts/private-resumes.security.test.mjs scripts/demo-account.contract.test.mjs scripts/real-accounts-core.contract.test.mjs scripts/real-auth-pnvs.test.mjs scripts/pnvs-four-digit-pass.security.test.mjs
+          node --test scripts/private-resumes.security.test.mjs scripts/resume-original-handoff.contract.test.mjs scripts/demo-account.contract.test.mjs scripts/real-accounts-core.contract.test.mjs scripts/real-auth-pnvs.test.mjs scripts/pnvs-four-digit-pass.security.test.mjs
+      - name: Test existing D1 records and type-aware storage migration
+        working-directory: apps/web
+        run: python3 scripts/test_resume_vault_migration.py
       - name: Compile existing HHBA web frontend
         working-directory: apps/web
         run: npm run build

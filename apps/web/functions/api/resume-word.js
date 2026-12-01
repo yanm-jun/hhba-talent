@@ -34,7 +34,7 @@ const shaBytes=async bytes=>{
  return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
 };
 const validRow=row=>row?.media_type===DOCX_MIME&&
- Number.isInteger(row.size_bytes)&&row.size_bytes>=100&&row.size_bytes<=3*1024*1024&&
+ Number.isInteger(row.size_bytes)&&row.size_bytes>=100&&row.size_bytes<=12*1024*1024&&
  typeof row.sha256==='string'&&/^[0-9a-f]{64}$/.test(row.sha256);
 const replyFile=(bytes,media,filename)=>new Response(bytes,{
  headers:{...common,'Content-Type':media,'Content-Disposition':
@@ -420,7 +420,7 @@ export async function onRequestGet({request,env}){
   const cached=await bucket.get(key);
   if(cached){
    const bytes=new Uint8Array(await cached.arrayBuffer());
-   if(bytes.length>=500&&bytes.length<=12*1024*1024)
+   if(bytes.length>=500&&bytes.length<=24*1024*1024)
     return replyFile(bytes,'application/pdf','HHBA-resume-original-preview.pdf');
   }
   const original=await loadBytes(bucket,row);

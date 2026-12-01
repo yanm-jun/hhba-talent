@@ -3,9 +3,9 @@ import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck,Sparkles,ArrowRight} f
 import {Link} from '../router';
 import {getSavedV4Report,linkSavedV4Reports,
  type SavedV4ReportDetail,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
-import type {PrivateResume} from '../services/privateResumes';
+import {fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
 import type {HistoryMatchedJob} from '../services/matchHistory';
-import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
+import {inspectResumeTextLocally,redactResumeTextLocally,type MatchedJob,type MatchProfile} from '../services/resumeMatch';
 import {CandidateMatchNativeDialog} from './CandidateMatchNativeDialog';
 import {readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 
@@ -44,8 +44,8 @@ function completeArchivedJob(job:MatchedJob){
    !!job.company?.trim()&&!!job.title?.trim()&&!!job.location?.trim();
  }catch{return false}
 }
-function ReadableReport({report,onOptimize,canOptimize}:{report:SavedV4ReportDetail;
- onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean}){
+function ReadableReport({report,onOptimize,canOptimize,resumeFormat}:{report:SavedV4ReportDetail;
+ onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean;resumeFormat?:'pdf'|'docx'}){
  const job=report.job,detail=job.research_detail,reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE';
  return <div className="hhba-saved-report-detail">
   <p className="hhba-saved-report-notice"><ShieldCheck size={15}/>
@@ -80,16 +80,16 @@ function ReadableReport({report,onOptimize,canOptimize}:{report:SavedV4ReportDet
    <div className="hhba-saved-report-optimize" data-hhba-archived-optimize="true">
     <strong><Sparkles size={15} aria-hidden="true"/> 针对这份报告优化简历</strong>
     <p>{reference?'以 AI 参考 JD 为优化依据，不会将推测的资格要求当作企业官方信息。':
-     '使用这份已完成报告对应的岗位要求，在原 Word 上生成独立的优化版本。'}</p>
+     resumeFormat==='pdf'?'使用原 PDF 中的真实文字生成新的可编辑 Word，版式会重新排版。':'使用这份报告对应的岗位要求，在原 Word 上生成独立的优化版本。'}</p>
     {canOptimize?<button type="button" onClick={()=>onOptimize(report)}>
      <Sparkles size={15} aria-hidden="true"/> 优化简历 <ArrowRight size={15} aria-hidden="true"/></button>:
-     <p>需要先关联本次匹配使用的原 Word（DOCX），以保留原始版式。<Link to="/candidate/account/resume">前往我的简历</Link></p>}
+     <p>需要先关联匹配时使用的原 PDF 或 DOCX，再继续优化。<Link to="/candidate/account/resume">前往我的简历</Link></p>}
    </div>}
   <small>保存时间：{report.created_at.slice(0,16).replace('T',' ')} · 保存在当前账户，与浏览器是否开启无关。</small>
  </div>;
 }
-export function SavedMatchReportCard({summary,onOptimize,canOptimize}:{summary:SavedV4ReportSummary;
- onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean}){
+export function SavedMatchReportCard({summary,onOptimize,canOptimize,resumeFormat}:{summary:SavedV4ReportSummary;
+ onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean;resumeFormat?:'pdf'|'docx'}){
  const [open,setOpen]=useState(false),[detail,setDetail]=useState<SavedV4ReportDetail|null>(null),
   [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const toggle=async()=>{
@@ -110,7 +110,7 @@ export function SavedMatchReportCard({summary,onOptimize,canOptimize}:{summary:S
   </button>
   {open&&<div>{busy?<p className="hhba-saved-report-loading">正在读取已保存的完整报告…</p>:
     error?<p role="alert">{error} <button type="button" onClick={()=>{setOpen(false);setDetail(null);}}>重试</button></p>:
-    detail?<ReadableReport report={detail} onOptimize={onOptimize} canOptimize={canOptimize}/>:null}</div>}
+    detail?<ReadableReport report={detail} onOptimize={onOptimize} canOptimize={canOptimize} resumeFormat={resumeFormat}/>:null}</div>}
  </div>;
 }
 export function SavedMatchReportFolder({resume,reports,histories,loading,error}:{
@@ -118,6 +118,29 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
  loading?:boolean;error?:string;
 }){
  const [editing,setEditing]=useState<SavedV4ReportDetail|null>(null);
+ const [pdfPending,setPdfPending]=useState<SavedV4ReportDetail|null>(null);
+ const [pdfBusy,setPdfBusy]=useState(false);
+ const [pdfNotice,setPdfNotice]=useState('');
+ const [pdfManualText,setPdfManualText]=useState('');
+ const [pdfSourceText,setPdfSourceText]=useState('');
+ async function optimizeArchived(report:SavedV4ReportDetail){
+  if(/\.docx$/i.test(resume.name)){setEditing(report);return;}
+  if(!/\.pdf$/i.test(resume.name))return;
+  setPdfPending(report);setPdfBusy(true);setPdfNotice('');setPdfManualText('');setPdfSourceText('');
+  try{
+   const bytes=await fetchPrivateResumeForLocalReview(resume);
+   const candidate=new File([bytes],resume.name,{type:resume.type});
+   const extracted=await inspectResumeTextLocally(candidate);
+   setPdfManualText(extracted.text);
+   if(extracted.text.replace(/\s/g,'').length<30||extracted.needsOcr){
+    setPdfNotice('原 PDF 存在无法确认的文字或图片页面。请对照原文件补全下方内容，避免遗漏真实经历；无需重新匹配岗位。');
+    return;
+   }
+   setPdfSourceText(extracted.text);setEditing(report);setPdfPending(null);
+  }catch{
+   setPdfNotice('暂时无法完整读取原 PDF。你可以在下方粘贴原文继续优化，无须重新匹配岗位。');
+  }finally{setPdfBusy(false);}
+ }
  const runs=new Map<string,SavedV4ReportSummary[]>();
  for(const report of reports){const saved=runs.get(report.run_id)||[];saved.push(report);runs.set(report.run_id,saved);}
  return <details className="hhba-private-match-reports">
@@ -131,7 +154,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
     <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {items.length} / 20 份</strong>
      <small>{items[0].role_hint||'AI 智能匹配'} · 首次保存 {items[0].created_at.slice(0,10)}</small></div>
     {items.map(report=><SavedMatchReportCard key={report.id} summary={report}
-     canOptimize={/\.docx$/i.test(resume.name)} onOptimize={setEditing}/>)}
+     canOptimize={/\.(?:pdf|docx)$/i.test(resume.name)} resumeFormat={/\.pdf$/i.test(resume.name)?'pdf':'docx'} onOptimize={report=>void optimizeArchived(report)}/>)}
    </div>)}
    {histories.length>0&&<div className="hhba-private-match-history">
     <strong>原有已完成匹配历史</strong>
@@ -140,11 +163,25 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
    </div>}
    <p className="hhba-private-match-footnote">报告属于你的账户；已保存的内容不会因关闭浏览器或重新登录丢失。不同匹配任务分别保留，原始简历不被覆盖。</p>
   </div>
-  {editing&&/\.docx$/i.test(resume.name)&&
+  {pdfPending&&!editing&&<section className="hhba-saved-report-pdf-source" aria-label="核对 PDF 原文">
+    <h4>确认原 PDF 文字</h4>
+    {pdfBusy?<p role="status">正在从私有原 PDF 提取文字…</p>:<>
+     <p role="status">{pdfNotice||'请核对文字完整性后继续。'}</p>
+     <textarea aria-label="原 PDF 完整简历文字" rows={8} value={pdfManualText}
+      onChange={event=>setPdfManualText(event.target.value)} placeholder="请粘贴原 PDF 中的完整简历文字"/>
+     <button type="button" disabled={pdfManualText.replace(/\s/g,'').length<30} onClick={()=>{
+      setPdfSourceText(redactResumeTextLocally(pdfManualText));setEditing(pdfPending);setPdfPending(null);
+     }}>使用核对后的文字继续优化</button>
+     <button type="button" onClick={()=>{setPdfPending(null);setPdfManualText('');setPdfNotice('');}}>取消</button>
+    </>}
+   </section>}
+  {editing&&
    <CandidateMatchNativeDialog key={editing.id}
     result={{matches:[archivedJob(editing.job,editing.id)],profile:archiveProfile}}
     initialOptimizationJob={archivedJob(editing.job,editing.id)}
-    sourceResume={resume} accountScope={editing.id.slice(0,64)}
+    sourceResume={/\.docx$/i.test(resume.name)?resume:undefined}
+     sourceText={/\.pdf$/i.test(resume.name)?pdfSourceText:undefined}
+     accountScope={editing.id.slice(0,64)}
     onClose={()=>setEditing(null)}/>}
  </details>;
 }

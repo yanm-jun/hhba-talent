@@ -233,7 +233,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
         </div>
        </div></>}
        {!sourceResume&&resumeStorage?.available&&<div className="hhba-match-word-note" role="note">
-        如需保留原 Word 版式，可先将 DOCX 私有保存到「我的简历」。
+        如需继续使用原文件优化，可将 DOCX 或 PDF 私有保存到「我的简历」；DOCX 支持保留原版式，PDF 将生成新的可编辑 Word 草稿。
         {resumeStorage?.available&&<div className="hhba-match-save-resume">
          <label><input type="checkbox" checked={resumeStorage.consent} disabled={resumeStorage.saving}
           onChange={e=>resumeStorage.onConsent(e.target.checked)}/>

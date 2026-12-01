@@ -10,6 +10,9 @@ const token=phone=>'test-resume-'+phone;
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const PDF=Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nstartxref\n0\n%%EOF\n');
 const docxMime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+// Cloudflare supplies FixedLengthStream. Node's test runtime uses the same
+// stream semantics without special Worker length metadata.
+if(typeof globalThis.FixedLengthStream!=='function')globalThis.FixedLengthStream=class extends TransformStream {constructor(_size){super({});}};
 
 function createDocx(names=['[Content_Types].xml','word/document.xml']){
  const locals=[],centrals=[];let offset=0;
@@ -38,8 +41,20 @@ function fixture(){
  const resumes=new Map(),events=[];
  const objects=new Map();
  const bucket={
-  async put(key,bytes){objects.set(key,Buffer.from(bytes));},
-  async get(key){const bytes=objects.get(key);return bytes?{body:new Blob([bytes]).stream()}:null;},
+  async put(key,bytes,options={}){
+   const content=typeof bytes?.getReader==='function'?
+    Buffer.from(await new Response(bytes).arrayBuffer()):Buffer.from(bytes);
+   if(options.sha256&&sha(content)!==options.sha256)throw Error('R2_CHECKSUM_MISMATCH');
+   objects.set(key,content);
+   return {size:content.length};
+  },
+  async get(key,options={}){
+   const stored=objects.get(key);if(!stored)return null;
+   const range=options.range;
+   const bytes=range?.suffix!==undefined?stored.subarray(-range.suffix):
+    range?.offset!==undefined?stored.subarray(range.offset,range.offset+(range.length||stored.length)):stored;
+   return {body:new Blob([bytes]).stream(),arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)};
+  },
   async delete(key){objects.delete(key);},
   async list({prefix='',limit=1000}={}){
    const keys=[...objects.keys()].filter(key=>key.startsWith(prefix));
@@ -95,7 +110,8 @@ async function invoke(f,path,phone,method='GET',body=null,opts={}){
   ...(method!=='GET'?{Origin:opts.origin||'https://hhba.work'}:{}),
   ...(body?{'Content-Type':opts.mime||'application/pdf',
    'X-HHBA-Resume-Name':encodeURIComponent(opts.filename||'我的简历.pdf'),
-   'X-HHBA-Storage-Consent':opts.consent===false?'': 'private-resume-storage-v1'}:{})
+   'X-HHBA-Storage-Consent':opts.consent===false?'': 'private-resume-storage-v1',
+   ...(opts.sha256?{'X-HHBA-Resume-SHA256':opts.sha256,'X-HHBA-Resume-Size':String(body.length)}:{})}:{})
  };
  const response=await onRequest({request:new Request(URL_BASE+path,{
   method,headers,body:body||undefined,
@@ -148,9 +164,42 @@ test('explicit storage consent, same-origin and actual file format are required'
  assert.equal((await invoke(f,'',PHONE_A,'POST',PDF,{filename:'../../secret.pdf'})).response.status,400);
  assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(48,5))).response.status,400);
  assert.equal((await invoke(f,'',PHONE_A,'POST',PDF,{mime:docxMime})).response.status,415);
- assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(3*1024*1024+1,5))).response.status,413);
+ assert.equal((await invoke(f,'',PHONE_A,'POST',Buffer.alloc(12*1024*1024+1,5),{filename:'oversized.docx',mime:docxMime})).response.status,413);
  assert.equal(f.objects.size,0);
  assert.equal(f.resumes.size,0);
+});
+test('PDF larger than the old 3 MB vault ceiling now saves with authenticated attachment access',async()=>{
+ const f=fixture();
+ const large=Buffer.concat([
+  Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n'),
+  Buffer.alloc(3*1024*1024,32),
+  Buffer.from('\n%%EOF\n')
+ ]);
+ const saved=await invoke(f,'',PHONE_A,'POST',large);
+ assert.equal(saved.response.status,201);
+ assert.equal(saved.payload.item.size,large.length);
+ const downloaded=await invoke(f,'/'+saved.payload.item.id+'/download',PHONE_A);
+ assert.equal(downloaded.response.status,200);
+ assert.equal(Number(downloaded.response.headers.get('Content-Length')),large.length);
+ assert.equal((await invoke(f,'/'+saved.payload.item.id+'/download',PHONE_B)).response.status,404);
+});
+
+test('large PDF is streamed to private R2 with a verified SHA-256, not buffered in a Worker',async()=>{
+ const f=fixture();
+ const large=Buffer.concat([
+  Buffer.from('%PDF-1.7\n'),Buffer.alloc(12*1024*1024,32),Buffer.from('\n%%EOF\n')
+ ]);
+ const valid=await invoke(f,'',PHONE_A,'POST',large,{sha256:sha(large)});
+ assert.equal(valid.response.status,201);
+ assert.equal(valid.payload.item.size,large.length);
+ const saved=await invoke(f,'/'+valid.payload.item.id+'/download',PHONE_A);
+ assert.equal(saved.response.status,200);
+ assert.equal(Number(saved.response.headers.get('Content-Length')),large.length);
+ const f2=fixture();
+ const invalid=await invoke(f2,'',PHONE_A,'POST',large,{sha256:'a'.repeat(64)});
+ assert.notEqual(invalid.response.status,201,'checksum mismatch must not create a resume');
+ assert.equal(f2.resumes.size,0);
+ assert.equal(f2.objects.size,0);
 });
 test('valid document container passes; macros and zip bombs are rejected',()=>{
  const docx=createDocx();
@@ -297,7 +346,7 @@ test('duplicate preflight rejects malformed fingerprints and cross-site requests
   {sha256:'abc',size:PDF.length},
   {sha256:'a'.repeat(64),size:0},
   {sha256:'a'.repeat(64),size:'75'},
-  {sha256:'a'.repeat(64),size:3*1024*1024+1},
+  {sha256:'a'.repeat(64),size:64*1024*1024+1},
  ];
  for(const body of bad){
   const response=await invoke(f,'/check',PHONE_A,'POST',Buffer.from(JSON.stringify(body)),{mime:'application/json'});

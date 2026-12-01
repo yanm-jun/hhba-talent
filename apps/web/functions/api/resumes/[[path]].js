@@ -2,7 +2,7 @@
 // analytics or AI pipelines. A verified PNVS bearer session owns every action.
 import {getUserByPhone,sessionOfBearer,sha256Hex} from '../../_lib/real-auth.js';
 import {
- RESUME_LIMIT_BYTES,RESUME_MAX_PER_ACCOUNT,STORAGE_CONSENT_VERSION,
+ RESUME_LIMIT_BYTES,RESUME_MAX_PER_ACCOUNT,STORAGE_CONSENT_VERSION,resumeLimitForName,
  normalizeResumeName,validateResumeBytes,ResumeValidationError,
 } from '../../_lib/private-resume-validation.js';
 
@@ -45,6 +45,14 @@ async function boundedBytes(request,limit=RESUME_LIMIT_BYTES){
  const bytes=new Uint8Array(total);let offset=0;
  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  return bytes;
+}
+async function verifyStoredPdf(bucket,key){
+ const start=await bucket.get(key,{range:{offset:0,length:8}});
+ const end=await bucket.get(key,{range:{suffix:1024}});
+ if(!start||!end)return false;
+ const header=new TextDecoder().decode(new Uint8Array(await start.arrayBuffer()));
+ const footer=new TextDecoder().decode(new Uint8Array(await end.arrayBuffer()));
+ return header.startsWith('%PDF-')&&footer.includes('%%EOF');
 }
 export async function onRequest({request,env}){
  const db=env.HHBA_PNVS_AUTH_DB,bucket=env.HHBA_PRIVATE_RESUMES;
@@ -101,7 +109,30 @@ export async function onRequest({request,env}){
    if(request.headers.get('X-HHBA-Storage-Consent')!==STORAGE_CONSENT_VERSION)
     return err('STORAGE_CONSENT_REQUIRED',400);
    const filename=normalizeResumeName(request.headers.get('X-HHBA-Resume-Name'));
-   const bytes=await boundedBytes(request),format=validateResumeBytes(bytes,filename);
+   // A large PDF must not be assembled in the 128 MiB Worker heap. R2
+   // verifies its client-computed SHA-256 during the direct stream upload.
+   // Smaller files and DOCX still receive full ZIP/container validation.
+   const fingerprint=request.headers.get('X-HHBA-Resume-SHA256');
+   const streamPdf=/\.pdf$/i.test(filename)&&fingerprint!==null;
+   const declared=request.headers.get('Content-Length');
+   let bytes,format,hash;
+   if(streamPdf){
+    if(!/^[a-f0-9]{64}$/.test(fingerprint||''))return err('INVALID_RESUME_DIGEST',400);
+    const expectedSize=request.headers.get('X-HHBA-Resume-Size');
+    if(!/^\d+$/.test(expectedSize||'')||Number(expectedSize)<30||
+      Number(expectedSize)>RESUME_LIMIT_BYTES||
+      (declared!==null&&(!/^\d+$/.test(declared)||Number(declared)!==Number(expectedSize))))
+      return err('INVALID_RESUME_SIZE',413);
+    if(!request.body)return err('INVALID_RESUME_SIZE',413);
+    hash=fingerprint;format={mime:'application/pdf',ext:'pdf',size:Number(expectedSize)};
+   }else{
+    // The absent-checksum fallback is intentionally capped to 12 MiB,
+    // never a silent 64 MiB in-memory allocation.
+    bytes=await boundedBytes(request,Math.min(resumeLimitForName(filename),12*1024*1024));
+    format=validateResumeBytes(bytes,filename);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('');
+   }
    const inputMime=(request.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
    if(inputMime!==format.mime&&inputMime!=='application/octet-stream')
     return err('FILE_TYPE_MISMATCH',415);
@@ -109,8 +140,6 @@ export async function onRequest({request,env}){
    // idempotent. Return its original private ID, without re-uploading to R2,
    // consuming another slot or blocking the AI match with a misleading 409.
    // The caller still had to grant the normal explicit storage consent above.
-   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-   const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('');
    const existing=await db.prepare(
     'SELECT id,filename,media_type,size_bytes,created_at FROM hhba_candidate_resumes WHERE phone=? AND sha256=?'
    ).bind(phone,hash).first();
@@ -130,7 +159,30 @@ export async function onRequest({request,env}){
    const id=crypto.randomUUID(),owner=await sha256Hex('candidate-resume:'+phone);
    const key='candidates/'+owner.slice(0,24)+'/'+id+'.'+format.ext;
    const createdAt=stamp();
-   await bucket.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
+   if(streamPdf){
+    // Incoming browser fetch bodies are not guaranteed to carry a known
+    // Content-Length. R2 requires a known-length stream, so use the verified
+    // declared file size to bound the upstream stream without buffering.
+    const {readable,writable}=new FixedLengthStream(format.size);
+    const pumping=request.body.pipeTo(writable);
+    const writing=bucket.put(key,readable,{
+     httpMetadata:{contentType:'application/octet-stream'},sha256:hash
+    });
+    let stored;
+    try{[stored]=await Promise.all([writing,pumping]);}
+    catch(e){await bucket.delete(key).catch(()=>{});throw e;}
+    if(!stored||!Number.isSafeInteger(stored.size)||stored.size<30||
+       stored.size>RESUME_LIMIT_BYTES||
+       stored.size!==format.size){
+     await bucket.delete(key);
+     return err('INVALID_RESUME_SIZE',413);
+    }
+    format.size=stored.size;
+    if(!await verifyStoredPdf(bucket,key)){
+     await bucket.delete(key);
+     return err('INVALID_PDF_CONTAINER',400);
+    }
+   }else await bucket.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
    let inserted=false;
    try{
     const saved=await db.prepare(

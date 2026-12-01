@@ -12,7 +12,7 @@ const read16=(d,p)=>d.getUint16(p,true);
 const read32=(d,p)=>d.getUint32(p,true);
 const write16=(d,p,v)=>d.setUint16(p,v,true);
 const write32=(d,p,v)=>d.setUint32(p,v,true);
-const MAX_DOCX=3*1024*1024,MAX_XML=2*1024*1024,MAX_ENTRIES=1200;
+const MAX_DOCX=12*1024*1024,MAX_XML=2*1024*1024,MAX_ENTRIES=1200;
 const textOnly=(s)=>typeof s==='string'&&s.length>1&&
  !/[\r\n\t\u0000-\u001f]/.test(s)&&s===s.trim();
 // The same lossless ZIP validation runs inside the browser and Workers Free.
