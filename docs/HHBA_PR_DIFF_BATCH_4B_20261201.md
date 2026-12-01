@@ -1,0 +1,499 @@
+# 批次 4B：旧账号、网页样式、早期扩展及静态数据
+
+> GitHub 实际 changed files；重点保留账户安全测试，不恢复旧双端身份模型、旧招聘市场或主动网申。
+
+## #183 — HOLD_AUTH：旧多端认证协议需要当前版本完整回归
+https://github.com/yanm-jun/hhba-talent/pull/183 · 11 个变更文件
+
+- added: `.github/workflows/hhba-d1-auth-preview.yml` (+48/-0)
+- added: `apps/web/d1/0001_dual_role_auth.sql` (+17/-0)
+- added: `apps/web/functions/_lib/auth.js` (+117/-0)
+- added: `apps/web/functions/api/v1/[[path]].js` (+3/-0)
+- added: `apps/web/scripts/auth-api.contract.test.mjs` (+54/-0)
+- modified: `apps/web/src/main.tsx` (+6/-3)
+- modified: `apps/web/src/pages/AuthPage.tsx` (+166/-13)
+- modified: `apps/web/src/pages/PhoneAuthPage.tsx` (+4/-4)
+- modified: `apps/web/src/services/api.ts` (+7/-2)
+- modified: `apps/web/src/styles/role-auth.css` (+9/-0)
+- added: `docs/CLOUDFLARE_D1_AUTH_PREVIEW.md` (+42/-0)
+
+## #126 — REVIEW_CONTENT：地方政策需更新来源日期后使用
+https://github.com/yanm-jun/hhba-talent/pull/126 · 11 个变更文件
+
+- added: `.github/workflows/hhba-shanxi-branch-ci.yml` (+48/-0)
+- added: `apps/web/scripts/test-shanxi-city-v51.mjs` (+28/-0)
+- modified: `apps/web/src/components/talent/UnifiedTalentRecordDetail.tsx` (+2/-1)
+- added: `apps/web/src/data/shanxiGuides.ts` (+27/-0)
+- added: `apps/web/src/data/shanxiHousingRecords.ts` (+349/-0)
+- added: `apps/web/src/data/shanxiPolicyRecords.ts` (+1048/-0)
+- modified: `apps/web/src/data/talentCityRegistry.ts` (+2/-1)
+- modified: `apps/web/src/data/talentHousingRecords.ts` (+2/-0)
+- modified: `apps/web/src/data/talentPolicyRecords.ts` (+2/-0)
+- modified: `apps/web/src/pages/TalentServiceRoutes.tsx` (+6/-1)
+- added: `docs/TALENT_SHANXI_11CITY_V51_20261031.md` (+20/-0)
+
+## #96 — REVIEW_UI：旧企业页面与 Logo，不覆盖当前 C 端
+https://github.com/yanm-jun/hhba-talent/pull/96 · 126 个变更文件
+
+- added: `.github/workflows/hhba-integrate-employer-v2-review.yml` (+99/-0)
+- added: `.github/workflows/hhba-integrated-v2-pages-preview.yml` (+195/-0)
+- added: `.github/workflows/hhba-southern-026-intake.yml` (+58/-0)
+- added: `.github/workflows/hhba-southern-media-source-probe.yml` (+46/-0)
+- modified: `apps/web/public/images/autumn-real-logos/cn-autumn-008.svg` (+4/-1)
+- added: `apps/web/public/images/boyu-user/boyu-exterior.webp` (+0/-0)
+- added: `apps/web/public/images/boyu-user/boyu-lobby.webp` (+0/-0)
+- added: `apps/web/public/images/boyu-user/boyu-logo.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-012/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-012/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-012/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-013/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-013/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-013/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-013/source-manifest.json` (+5/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-014/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-014/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-014/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-014/source-manifest.json` (+5/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-015/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-015/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-015/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-015/source-manifest.json` (+5/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-016/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-016/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-016/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-016/source-manifest.json` (+5/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-017/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-017/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-017/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-017/source-manifest.json` (+5/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-018/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-018/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-018/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-018/source-manifest.json` (+23/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-019/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-019/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-019/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-019/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-020/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-020/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-020/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-020/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-021/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-021/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-021/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-021/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-022/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-022/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-022/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-022/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-023/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-023/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-023/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-023/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-024/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-024/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-024/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-024/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-025/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-025/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-025/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-025/source-manifest-v2.json` (+33/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-026/logo.png` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-026/photo1.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-026/photo2.webp` (+0/-0)
+- added: `apps/web/public/images/employer-profiles/cn-autumn-026/source-manifest-v2.json` (+45/-0)
+- added: `apps/web/public/images/laifen-user/laifen-dryer.webp` (+0/-0)
+- added: `apps/web/public/images/laifen-user/laifen-logo.webp` (+0/-0)
+- added: `apps/web/public/images/laifen-user/laifen-toothbrush.webp` (+0/-0)
+- added: `apps/web/public/images/shkp-user/shkp-icc.webp` (+0/-0)
+- added: `apps/web/public/images/shkp-user/shkp-logo.webp` (+0/-0)
+- added: `apps/web/public/images/shkp-user/shkp-mall.webp` (+0/-0)
+- modified: `apps/web/scripts/all-company-major-chips.contract.test.mjs` (+1/-1)
+- added: `apps/web/scripts/company-brand-unified.contract.test.mjs` (+28/-0)
+- added: `apps/web/scripts/company-single-char-search.contract.test.mjs` (+30/-0)
+- modified: `apps/web/scripts/domestic-rebuild-v2.contract.test.mjs` (+9/-8)
+- added: `apps/web/scripts/employer-factory-check.mjs` (+57/-0)
+- added: `apps/web/scripts/factory-v2-browser.mjs` (+143/-0)
+- added: `apps/web/scripts/factory-v2-media.py` (+138/-0)
+- added: `apps/web/scripts/factory-v2-public-search.mjs` (+64/-0)
+- added: `apps/web/scripts/factory-v2-routes.mjs` (+34/-0)
+- added: `apps/web/scripts/factory-v2-southern-media.py` (+82/-0)
+- added: `apps/web/scripts/factory-v2-validate.mjs` (+95/-0)
+- added: `apps/web/scripts/integrate-employer-v2-into-unified.py` (+165/-0)
+- modified: `apps/web/scripts/major-company-job-flow.contract.test.mjs` (+5/-1)
+- modified: `apps/web/src/components/AICompanySearch.tsx` (+27/-7)
+- modified: `apps/web/src/components/AutumnCompanyBrand.tsx` (+6/-28)
+- added: `apps/web/src/components/DomesticBrandMark.tsx` (+13/-0)
+- modified: `apps/web/src/components/DomesticCompanyResults.tsx` (+29/-18)
+- modified: `apps/web/src/components/EmployerBrandLogo.tsx` (+12/-2)
+- modified: `apps/web/src/components/HomeCompanyMarquee.tsx` (+6/-1)
+- modified: `apps/web/src/components/UnifiedJobMarket.tsx` (+25/-9)
+- added: `apps/web/src/data/domesticBoyu2026OfficialSchoolRoles20261030.json` (+42/-0)
+- added: `apps/web/src/data/domesticLaifenSourcedRoles20261030.json` (+159/-0)
+- added: `apps/web/src/data/domesticShkp2026SourcedRoles20261030.json` (+211/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-011.json` (+112/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-012.json` (+269/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-013.json` (+302/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-014.json` (+254/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-015.json` (+319/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-016.json` (+425/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-017.json` (+350/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-018.json` (+481/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-019.json` (+209/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-020.json` (+298/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-021.json` (+392/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-022.json` (+266/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-023.json` (+408/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-024.json` (+209/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-025.json` (+336/-0)
+- added: `apps/web/src/data/employerProfiles/cn-autumn-026.json` (+319/-0)
+- modified: `apps/web/src/main.tsx` (+9/-1)
+- modified: `apps/web/src/pages/AnkerCompactProfilePage.tsx` (+2/-2)
+- added: `apps/web/src/pages/BoyuCompactProfilePage.tsx` (+37/-0)
+- added: `apps/web/src/pages/ConfiguredEmployerProfilePage.tsx` (+54/-0)
+- added: `apps/web/src/pages/LaifenCompactProfilePage.tsx` (+60/-0)
+- added: `apps/web/src/pages/ShkpCompactProfilePage.tsx` (+59/-0)
+- modified: `apps/web/src/router.tsx` (+2/-1)
+- added: `apps/web/src/services/domesticCompanyBrand.ts` (+64/-0)
+- modified: `apps/web/src/services/domesticCompanySearch.ts` (+55/-1)
+- modified: `apps/web/src/services/domesticRebuildJobs.ts` (+80/-6)
+- added: `apps/web/src/services/employerProfiles.ts` (+49/-0)
+- modified: `apps/web/src/services/liveRecruitment.ts` (+43/-4)
+- modified: `apps/web/src/styles/kpmg-compact-profile.css` (+19/-2)
+- added: `docs/HHBA_EMPLOYER_V2_STANDARD.md` (+41/-0)
+
+## #84 — KEEP_EXTRACT：老版发布断言可供 CI 对照
+https://github.com/yanm-jun/hhba-talent/pull/84 · 4 个变更文件
+
+- modified: `apps/web/scripts/candidate-dashboard.contract.test.mjs` (+4/-1)
+- modified: `apps/web/scripts/featured-fastload.contract.test.mjs` (+4/-1)
+- modified: `apps/web/scripts/home-hero-layout.contract.test.mjs` (+4/-1)
+- modified: `apps/web/scripts/home-promo-alignment.contract.test.mjs` (+1/-1)
+
+## #83 — HOLD_SECURITY：国内智能网申浏览器扩展未获得当前产品授权
+https://github.com/yanm-jun/hhba-talent/pull/83 · 21 个变更文件
+
+- added: `.github/workflows/hhba-apply-assistant-ci.yml` (+79/-0)
+- added: `.github/workflows/hhba-apply-assistant-package.yml` (+45/-0)
+- added: `apps/api/apply_intelligence.py` (+141/-0)
+- added: `apps/api/tests/test_apply_intelligence.py` (+71/-0)
+- added: `apps/browser-extension/README.md` (+57/-0)
+- added: `apps/browser-extension/content.js` (+148/-0)
+- added: `apps/browser-extension/core.mjs` (+106/-0)
+- added: `apps/browser-extension/manifest.json` (+19/-0)
+- added: `apps/browser-extension/popup.css` (+20/-0)
+- added: `apps/browser-extension/popup.html` (+11/-0)
+- added: `apps/browser-extension/popup.js` (+131/-0)
+- added: `apps/browser-extension/tests/browser_e2e.py` (+78/-0)
+- added: `apps/browser-extension/tests/core.test.mjs` (+49/-0)
+- added: `apps/browser-extension/tests/form-domestic.html` (+23/-0)
+- added: `apps/web/scripts/apply-assistant.contract.test.mjs` (+27/-0)
+- modified: `apps/web/src/main.tsx` (+2/-1)
+- added: `apps/web/src/pages/CandidateApplyAssistantPage.tsx` (+136/-0)
+- modified: `apps/web/src/pages/CandidateDashboardPage.tsx` (+4/-0)
+- modified: `apps/web/src/pages/PersonalCenterPage.tsx` (+1/-0)
+- added: `apps/web/src/styles/candidate-apply-assistant.css` (+40/-0)
+- added: `docs/APPLY_ASSISTANT_AI_BILLING.md` (+32/-0)
+
+## #82 — HOLD_PRODUCT：静态企业数据库不等于最新招聘 JD
+https://github.com/yanm-jun/hhba-talent/pull/82 · 289 个变更文件（完整分页）
+
+- added: `.github/workflows/hhba-all-company-chips-ci.yml` (+40/-0)
+- added: `.github/workflows/hhba-anker-2027-ci.yml` (+40/-0)
+- added: `.github/workflows/hhba-brand-v2-check.yml` (+41/-0)
+- added: `.github/workflows/hhba-hypergryph-ci.yml` (+55/-0)
+- added: `.github/workflows/hhba-hypergryph-major-choices-ci.yml` (+35/-0)
+- added: `.github/workflows/hhba-major-flow-ci.yml` (+37/-0)
+- modified: `apps/api/evidence_domain.py` (+1/-0)
+- added: `apps/api/recruitment_responsibility_domain.py` (+76/-0)
+- added: `apps/api/recruitment_responsibility_routes.py` (+70/-0)
+- added: `apps/api/recruitment_responsibility_store.py` (+152/-0)
+- added: `apps/api/tests/test_recruitment_responsibility.py` (+108/-0)
+- added: `apps/real-backend/README.md` (+102/-0)
+- added: `apps/real-backend/pnvs.mjs` (+144/-0)
+- added: `apps/real-backend/server.mjs` (+382/-0)
+- modified: `apps/web/index.html` (+1/-1)
+- added: `apps/web/public/data/domestic-autumn-industry-photos.json` (+337/-0)
+- added: `apps/web/public/images/anker-user/anker-brand-vision.png` (+0/-0)
+- added: `apps/web/public/images/anker-user/anker-building.png` (+0/-0)
+- added: `apps/web/public/images/anker-user/anker-logo.png` (+0/-0)
+- added: `apps/web/public/images/autumn-ai-scenes/cn-autumn-001-01.avif` (+0/-0)
+- added: `apps/web/public/images/autumn-ai-scenes/cn-autumn-001-02.avif` (+0/-0)
+- added: `apps/web/public/images/autumn-ai-scenes/cn-autumn-002-01.avif` (+0/-0)
+- added: `apps/web/public/images/autumn-ai-scenes/cn-autumn-002-02.avif` (+0/-0)
+- added: `apps/web/public/images/autumn-ai-scenes/cn-autumn-025-01.webp` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/README-SOURCES.txt` (+2/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-002-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-002-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-004-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-004-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-010-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-010-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-014-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-014-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-029-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-029-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-063-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-075-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-079-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-093-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-093-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-128-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-128-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-155-01.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-industry-references/cn-autumn-155-02.jpg` (+0/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-002.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-003.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-004.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-008.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-010.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-022.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-025.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-073.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-074.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-075.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-076.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-078.svg` (+12/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-083.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-087.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-091.svg` (+22/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-095.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-096.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-097.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-133.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-137.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-140.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-141.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-144.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-146.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-147.svg` (+1/-0)
+- added: `apps/web/public/images/autumn-real-logos/cn-autumn-154.svg` (+1/-0)
+- added: `apps/web/public/images/csair-user/csair-aircraft.webp` (+0/-0)
+- added: `apps/web/public/images/csair-user/csair-building.webp` (+0/-0)
+- added: `apps/web/public/images/csair-user/csair-logo.png` (+0/-0)
+- added: `apps/web/public/images/hhba-founder-signature.webp` (+0/-0)
+- added: `apps/web/public/images/hhba-join-team.webp` (+0/-0)
+- added: `apps/web/public/images/hhba-logo.svg` (+74/-0)
+- added: `apps/web/public/images/hhba-people-group-hd.avif` (+0/-0)
+- added: `apps/web/public/images/hhba-people-group.webp` (+0/-0)
+- added: `apps/web/public/images/hypergryph-user/hypergryph-logo.png` (+0/-0)
+- added: `apps/web/public/images/hypergryph-user/hypergryph-reception.png` (+0/-0)
+- added: `apps/web/public/images/hypergryph-user/hypergryph-recruitment-art.png` (+0/-0)
+- added: `apps/web/public/images/netease-user/netease-building.png` (+0/-0)
+- added: `apps/web/public/images/netease-user/netease-logo.png` (+0/-0)
+- added: `apps/web/public/images/netease-user/netease-team.png` (+0/-0)
+- added: `apps/web/public/images/pfizer-user/pfizer-building.webp` (+0/-0)
+- added: `apps/web/public/images/pfizer-user/pfizer-laboratory.webp` (+0/-0)
+- added: `apps/web/public/images/pfizer-user/pfizer-logo.webp` (+0/-0)
+- added: `apps/web/public/images/sf-user/sf-building.webp` (+0/-0)
+- added: `apps/web/public/images/sf-user/sf-logistics.webp` (+0/-0)
+- added: `apps/web/public/images/sf-user/sf-logo.webp` (+0/-0)
+- added: `apps/web/public/letter/index.html` (+26/-0)
+- added: `apps/web/public/preview-admin/dashboard.js` (+244/-0)
+- added: `apps/web/public/preview-admin/data/growth.json` (+28/-0)
+- added: `apps/web/public/preview-admin/data/jobs.json` (+18/-0)
+- added: `apps/web/public/preview-admin/data/workspace.json` (+120/-0)
+- added: `apps/web/public/preview-admin/favicon.svg` (+1/-0)
+- added: `apps/web/public/preview-admin/index.html` (+167/-0)
+- added: `apps/web/public/preview-admin/styles.css` (+246/-0)
+- added: `apps/web/public/preview-admin/unified-workbench.css` (+43/-0)
+- added: `apps/web/public/preview-admin/unified-workbench.js` (+184/-0)
+- added: `apps/web/scripts/all-company-major-chips.contract.test.mjs` (+38/-0)
+- added: `apps/web/scripts/all-recruitment-source-login-gate.contract.test.mjs` (+84/-0)
+- added: `apps/web/scripts/anker-2027.contract.test.mjs` (+49/-0)
+- added: `apps/web/scripts/audit-talent-service.mjs` (+142/-0)
+- added: `apps/web/scripts/autumn-approved-industry-images.contract.test.mjs` (+42/-0)
+- added: `apps/web/scripts/autumn-company-profiles.contract.test.mjs` (+105/-0)
+- added: `apps/web/scripts/autumn-dossier-content.contract.test.mjs` (+49/-0)
+- added: `apps/web/scripts/brand-v2.contract.test.mjs` (+42/-0)
+- added: `apps/web/scripts/build_independent_photo_zip.py` (+134/-0)
+- modified: `apps/web/scripts/company200-integration.contract.test.mjs` (+3/-0)
+- modified: `apps/web/scripts/demo-account.contract.test.mjs` (+4/-2)
+- added: `apps/web/scripts/domestic-autumn-market.contract.test.mjs` (+36/-0)
+- added: `apps/web/scripts/domestic-rebuild-v2.contract.test.mjs` (+250/-0)
+- modified: `apps/web/scripts/employer-growth.contract.test.mjs` (+1/-1)
+- added: `apps/web/scripts/hhba-unified-static.contract.test.mjs` (+98/-0)
+- modified: `apps/web/scripts/home-company-marquee.contract.test.mjs` (+77/-56)
+- modified: `apps/web/scripts/home-hero-layout.contract.test.mjs` (+1/-1)
+- added: `apps/web/scripts/home-open-letter.contract.test.mjs` (+46/-0)
+- added: `apps/web/scripts/home-people-banner.contract.test.mjs` (+43/-0)
+- modified: `apps/web/scripts/home-promo-alignment.contract.test.mjs` (+1/-1)
+- added: `apps/web/scripts/hypergryph-major-choices.contract.test.mjs` (+32/-0)
+- added: `apps/web/scripts/import-reviewed-autumn-industry-photos.py` (+106/-0)
+- added: `apps/web/scripts/kpmg-deep-editorial.contract.test.mjs` (+57/-0)
+- added: `apps/web/scripts/kpmg-recruitment-first.contract.test.mjs` (+37/-0)
+- added: `apps/web/scripts/major-company-job-flow.contract.test.mjs` (+47/-0)
+- added: `apps/web/scripts/materialize-autumn-photo-research.py` (+111/-0)
+- added: `apps/web/scripts/official-recruitment-gate-photos.contract.test.mjs` (+110/-0)
+- added: `apps/web/scripts/overseas-curated100-unified.contract.test.mjs` (+74/-0)
+- added: `apps/web/scripts/pfizer-static-regression.contract.test.mjs` (+25/-0)
+- added: `apps/web/scripts/prepare-home-xingshu-font.py` (+52/-0)
+- added: `apps/web/scripts/recruitment-responsibility.contract.test.mjs` (+50/-0)
+- added: `apps/web/scripts/schneider-recruitment-first.contract.test.mjs` (+50/-0)
+- added: `apps/web/scripts/strict-auth-no-photo-outlinks.behavior.test.mjs` (+99/-0)
+- added: `apps/web/scripts/test-jinan-policy-preview.mjs` (+50/-0)
+- added: `apps/web/scripts/test-jinan-talent-guide-preview.mjs` (+67/-0)
+- added: `apps/web/scripts/test-talent-cities.mjs` (+67/-0)
+- added: `apps/web/scripts/test-talent-match.mjs` (+69/-0)
+- added: `apps/web/scripts/test-talent-shandong-depth.mjs` (+22/-0)
+- added: `apps/web/scripts/test-talent-shandong.mjs` (+43/-0)
+- added: `apps/web/scripts/three-entry-experience.contract.test.mjs` (+105/-0)
+- added: `apps/web/scripts/v2-market-search.contract.test.mjs` (+41/-0)
+- modified: `apps/web/src/components/AICompanySearch.tsx` (+2/-2)
+- added: `apps/web/src/components/AutumnCompanyBrand.tsx` (+31/-0)
+- added: `apps/web/src/components/AutumnCompanyCover.tsx` (+37/-0)
+- added: `apps/web/src/components/AutumnIndustryReferenceGallery.tsx` (+83/-0)
+- added: `apps/web/src/components/BrandMark.tsx` (+12/-0)
+- added: `apps/web/src/components/CompanyMajorChips.tsx` (+57/-0)
+- added: `apps/web/src/components/CompanyMajorJobs.tsx` (+70/-0)
+- modified: `apps/web/src/components/CompanyVisualStory.tsx` (+7/-8)
+- modified: `apps/web/src/components/CuratedJobMarket.tsx` (+1/-1)
+- added: `apps/web/src/components/DomesticAutumnMarket.tsx` (+159/-0)
+- modified: `apps/web/src/components/DomesticCompanyResults.tsx` (+2/-2)
+- modified: `apps/web/src/components/EmployerApplicantPanel.tsx` (+18/-8)
+- modified: `apps/web/src/components/EmployerBrandLogo.tsx` (+32/-0)
+- modified: `apps/web/src/components/HomeCompanyMarquee.tsx` (+74/-69)
+- modified: `apps/web/src/components/HomeFeaturedEmployers.tsx` (+1/-1)
+- added: `apps/web/src/components/HomeOpenLetter.tsx` (+151/-0)
+- added: `apps/web/src/components/HomePeopleBanner.tsx` (+25/-0)
+- added: `apps/web/src/components/MajorEmployerRecommendations.tsx` (+55/-0)
+- added: `apps/web/src/components/RecruitmentDue.tsx` (+15/-0)
+- modified: `apps/web/src/components/RecruitmentMarketplace.tsx` (+4/-4)
+- modified: `apps/web/src/components/Shell.tsx` (+96/-6)
+- added: `apps/web/src/components/TalentHousingSection.tsx` (+53/-0)
+- added: `apps/web/src/components/TalentPolicySearch.tsx` (+90/-0)
+- modified: `apps/web/src/components/UnifiedJobMarket.tsx` (+69/-29)
+- added: `apps/web/src/components/V2EmployerSearchResults.tsx` (+72/-0)
+- added: `apps/web/src/data/domesticAnker2027OfficialRoles20261030.json` (+695/-0)
+- added: `apps/web/src/data/domesticAutumnAiScenes.json` (+78/-0)
+- added: `apps/web/src/data/domesticAutumnBrandMediaRegistry.json` (+223/-0)
+- added: `apps/web/src/data/domesticAutumnBusinessDraft001.json` (+1339/-0)
+- added: `apps/web/src/data/domesticAutumnBusinessDraft002.json` (+1283/-0)
+- added: `apps/web/src/data/domesticAutumnImageProductionQueue20261029.json` (+3755/-0)
+- added: `apps/web/src/data/domesticAutumnMilestonesVerified20261029.json` (+533/-0)
+- added: `apps/web/src/data/domesticAutumnOfficialEvidence20261028.json` (+115/-0)
+- added: `apps/web/src/data/domesticAutumnScreenshot20261028.json` (+1417/-0)
+- added: `apps/web/src/data/domesticAutumnVerifiedJobs20261028.json` (+786/-0)
+- modified: `apps/web/src/data/domesticCareerProfiles.json` (+43/-0)
+- added: `apps/web/src/data/domesticCiticsSecuritiesRoles20261029.json` (+144/-0)
+- added: `apps/web/src/data/domesticCsairVerifiedPositions20261029.json` (+125/-0)
+- added: `apps/web/src/data/domesticGuangfaSecuritiesRoles20261029.json` (+232/-0)
+- added: `apps/web/src/data/domesticHuaanSecuritiesRoles20261029.json` (+216/-0)
+- added: `apps/web/src/data/domesticHuayuVisionRoles20261029.json` (+289/-0)
+- added: `apps/web/src/data/domesticHypergryph2027Roles20261029.json` (+570/-0)
+- added: `apps/web/src/data/domesticKpmgConcreteJobs20261029.json` (+127/-0)
+- added: `apps/web/src/data/domesticKpmgDetailedDossier20261029.json` (+357/-0)
+- added: `apps/web/src/data/domesticNeteaseCampusRoleDirections20261029.json` (+410/-0)
+- added: `apps/web/src/data/domesticPfizerOfficialJobs20261029.json` (+96/-0)
+- added: `apps/web/src/data/domesticSchneiderDetailedDossier20261029.json` (+383/-0)
+- added: `apps/web/src/data/domesticSfTechCampusRoles20261029.json` (+484/-0)
+- added: `apps/web/src/data/publicLetter.ts` (+49/-0)
+- added: `apps/web/src/data/talentCityRegistry.ts` (+415/-0)
+- added: `apps/web/src/data/talentHousingRecords.ts` (+31/-0)
+- added: `apps/web/src/data/talentMatchEngine.ts` (+164/-0)
+- added: `apps/web/src/data/talentPolicyRecords.ts` (+409/-0)
+- modified: `apps/web/src/main.tsx` (+31/-4)
+- modified: `apps/web/src/pages/AdminRecruitmentPage.tsx` (+16/-2)
+- added: `apps/web/src/pages/AnkerCompactProfilePage.tsx` (+62/-0)
+- added: `apps/web/src/pages/AuthChoicePage.tsx` (+38/-0)
+- modified: `apps/web/src/pages/AuthPage.tsx` (+1/-1)
+- added: `apps/web/src/pages/AutumnCompanyProfilePage.tsx` (+303/-0)
+
+## #80 — REVIEW_UI：旧品牌/照片方案不覆盖当前视觉
+https://github.com/yanm-jun/hhba-talent/pull/80 · 3 个变更文件
+
+- added: `apps/web/public/images/hhba-brand-manifesto.webp` (+0/-0)
+- modified: `apps/web/scripts/join-us.contract.test.mjs` (+1/-1)
+- added: `docs/join-manifesto-scroll-preview-20261025.md` (+7/-0)
+
+## PR #82 — 第 3 页补充（89 个文件；总数 289）
+
+- modified: `apps/web/src/pages/CandidateJobsPage.tsx`
+- modified: `apps/web/src/pages/CandidateMatchPage.tsx`
+- added: `apps/web/src/pages/CiticsSecuritiesCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/CompanyProfilePage.tsx`
+- added: `apps/web/src/pages/CsairCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/DemoAuthPage.tsx`
+- added: `apps/web/src/pages/DomesticAutumnPage.tsx`
+- modified: `apps/web/src/pages/DomesticCompanyPage.tsx`
+- modified: `apps/web/src/pages/EmployerGrowthHubPage.tsx`
+- modified: `apps/web/src/pages/EmployerPublicJobsPage.tsx`
+- added: `apps/web/src/pages/GuangfaSecuritiesCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/HomePage.tsx`
+- added: `apps/web/src/pages/HuaanSecuritiesCompactProfilePage.tsx`
+- added: `apps/web/src/pages/HuayuVisionCompactProfilePage.tsx`
+- added: `apps/web/src/pages/HypergryphCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/IndexedCompanyPage.tsx`
+- added: `apps/web/src/pages/JoinUsPage.tsx`
+- added: `apps/web/src/pages/KpmgCompactProfilePage.tsx`
+- modified: `apps/web/src/pages/MajorCompaniesPage.tsx`
+- modified: `apps/web/src/pages/MyEmployerApplicationsPage.tsx`
+- added: `apps/web/src/pages/NeteaseGamesCompactProfilePage.tsx`
+- added: `apps/web/src/pages/OfficialRecruitmentContinuePage.tsx`
+- added: `apps/web/src/pages/PfizerCompactProfilePage.tsx`
+- added: `apps/web/src/pages/PhoneAuthPage.tsx`
+- modified: `apps/web/src/pages/ResumeMatchPage.tsx`
+- added: `apps/web/src/pages/SchneiderCompactProfilePage.tsx`
+- added: `apps/web/src/pages/SfExpressCompactProfilePage.tsx`
+- added: `apps/web/src/pages/TalentCityDirectory.tsx`
+- added: `apps/web/src/pages/TalentJinanGuidePreview.tsx`
+- added: `apps/web/src/pages/TalentJinanPolicyPreview.tsx`
+- added: `apps/web/src/pages/TalentMatchingPage.tsx`
+- added: `apps/web/src/pages/TalentServicePage.tsx`
+- added: `apps/web/src/pages/TalentServiceRoutes.tsx`
+- added: `apps/web/src/pages/UnifiedV2CompanyPage.tsx`
+- added: `apps/web/src/pages/VisionPage.tsx`
+- added: `apps/web/src/pages/talentJinanPolicyPreview.css`
+- modified: `apps/web/src/router.tsx`
+- modified: `apps/web/src/services/api.ts`
+- modified: `apps/web/src/services/companyDirectory.ts`
+- added: `apps/web/src/services/domesticRebuildJobs.ts`
+- modified: `apps/web/src/services/featuredOfficialJobs.ts`
+- modified: `apps/web/src/services/liveRecruitment.ts`
+- added: `apps/web/src/services/majorJobMatching.ts`
+- added: `apps/web/src/services/realAuth.ts`
+- added: `apps/web/src/services/recruitmentOutbound.ts`
+- modified: `apps/web/src/styles/company-profiles.css`
+- modified: `apps/web/src/styles/company-visual-story.css`
+- added: `apps/web/src/styles/domestic-autumn-market.css`
+- modified: `apps/web/src/styles/domestic-company-search.css`
+- added: `apps/web/src/styles/employer-v2-search.css`
+- added: `apps/web/src/styles/experience-navigation.css`
+- added: `apps/web/src/styles/hhba-brand.css`
+- added: `apps/web/src/styles/home-open-letter.css`
+- added: `apps/web/src/styles/home-people-banner.css`
+- added: `apps/web/src/styles/join-vision.css`
+- added: `apps/web/src/styles/kpmg-compact-profile.css`
+- added: `apps/web/src/styles/major-company-flow.css`
+- added: `apps/web/src/styles/recruitment-outbound.css`
+- added: `apps/web/src/styles/recruitment-responsibility.css`
+- added: `apps/web/src/styles/role-auth.css`
+- added: `apps/web/src/styles/schneider-compact-profile.css`
+- added: `apps/web/src/styles/talent-carousel.css`
+- added: `apps/web/src/styles/talent-city-directory.css`
+- added: `apps/web/src/styles/talent-home-v4-final.css`
+- added: `apps/web/src/styles/talent-housing.css`
+- added: `apps/web/src/styles/talent-jinan-guide-preview.css`
+- added: `apps/web/src/styles/talent-matching.css`
+- added: `apps/web/src/styles/talent-policy-search.css`
+- added: `apps/web/src/styles/talent-portal.css`
+- added: `apps/web/src/styles/talent-service.css`
+- added: `apps/web/src/styles/talent-subpages.css`
+- added: `apps/web/src/styles/talent-v4.css`
+- added: `apps/web/src/styles/unified-v2-company.css`
+- added: `docs/HHBA_156_COMPANIES_IMAGE_TASK.md`
+- added: `docs/HHBA_156_DOMESTIC_PHOTO_QA_20261029.md`
+- added: `docs/HHBA_156_EMPLOYER_CONTENT_COVERAGE_20261029.md`
+- added: `docs/HHBA_DOMESTIC_REBUILD_STANDARD_20261029.md`
+- added: `docs/HHBA_RECRUITMENT_RESPONSIBILITY_PHASE1.md`
+- added: `docs/TALENT_HOUSING_MUNICIPALITIES_20261030.md`
+- added: `docs/TALENT_JINAN_APPLICATION_GUIDE_V31_20261030.md`
+- added: `docs/TALENT_JINAN_POLICY_LAYOUT_V3_SAMPLE_20261030.md`
+- added: `docs/TALENT_MATCHING_V4_20261030.md`
+- added: `docs/TALENT_MUNICIPAL_POLICIES_20261030.md`
+- added: `docs/TALENT_NATIONAL_SEARCH_V45.md`
+- added: `docs/TALENT_POLICY_DATA_GOVERNANCE.md`
+- added: `docs/TALENT_SHANDONG_V46_20261030.md`
+- added: `docs/TALENT_SHANDONG_V47_20261030.md`
+- added: `infra/migrations/20261026_recruitment_responsibility.sql`
+- modified: `ops/legacy-marketplace/admin-ui/unified-workbench.js`
