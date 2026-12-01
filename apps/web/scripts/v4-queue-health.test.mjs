@@ -12,7 +12,15 @@ test('V4 queue health distinguishes pending work, expired leases and stale rows 
  put.run(task,0,'verification',job(1),revision,'PENDING',null,0,0,now-200000000,now-200000000);
  put.run(task,0,'verification',job(2),revision,'LEASED','test-owner',now-1,1,now-200000000,now-100000000);
  put.run(task,0,'reporting',job(3),revision,'LEASED','test-owner',now+150000,1,now-10000000,now-10000);
- const cloud={prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)};}};}}};
+ const cloud={
+  prepare(statement){
+   return {
+    bind(...args){
+     return {async all(){return {results:db.prepare(statement).all(...args)};}};
+    }
+   };
+  }
+ };
  const result=await readV4QueueHealth(cloud,{now});
  assert.equal(result.quality,'collected');
  assert.deepEqual(result.summary,{unfinished:3,duePending:1,expiredLeases:1,activeLeases:1,older24Hours:2,older48Hours:1});
