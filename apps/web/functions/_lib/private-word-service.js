@@ -1,5 +1,5 @@
 // Private Cloudflare→HHBA Word renderer transport. Never expose document URLs.
-export const WORD_MAX_BYTES=3*1024*1024;
+export const WORD_MAX_BYTES=12*1024*1024;
 const base64=(bytes)=>{
  let output='';
  for(let i=0;i<bytes.length;i+=8192)
@@ -63,7 +63,7 @@ export async function wordRequest(env,action,{original,edited,oldText,newText,fe
   const declared=response.headers.get('Content-Length');
   if(declared!==null&&Number(declared)>12*1024*1024)throw Error('WORD_RENDER_FAILED');
   const bytes=new Uint8Array(await response.arrayBuffer());
-  if(bytes.length<500||bytes.length>12*1024*1024||
+  if(bytes.length<500||bytes.length>24*1024*1024||
    bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70)
    throw Error('WORD_RENDER_FAILED');
   return bytes;
