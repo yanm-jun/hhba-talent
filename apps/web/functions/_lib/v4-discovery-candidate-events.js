@@ -32,11 +32,11 @@ export function createV4DiscoveryCandidateEvents({round,lane=0,signal,onCandidat
 // Distinct job URLs remain distinct even when company/title/city match:
 // those fields are not proof that two requisitions are the same.
 import {v4PublicJobUrl} from './v4-open-job-evidence.js';
-import {curatedUrl} from './v4-curated-reports.js';
+import {v4PostingIdentity} from './v4-posting-identity.js';
 
 export function v4DiscoveryCandidateKey(value){
  const url=v4PublicJobUrl(value);
- return url?curatedUrl(url):null;
+ return url?v4PostingIdentity(url):null;
 }
 
 export function createV4DiscoveryIdentityIndex(previousUrls=[]){
