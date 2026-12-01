@@ -2,13 +2,14 @@ import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type KeyboardEve
 import {createPortal} from 'react-dom';
 import {ArrowUpRight,ArrowLeft,BriefcaseBusiness,FileText,X,LoaderCircle} from 'lucide-react';
 import {ReportFirstErrorBoundary,ReportFirstMatchExperience} from './ReportFirstMatchExperience';
-import {isVerifiedMatchReport,verifiedMatchReports,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
+import {isVerifiedMatchReport,verifiedMatchReports,readableMatchReport,readableMatchReports} from '../services/verifiedMatchPresentation.mjs';
 import type {MatchResponse,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import type {PrivateResume} from '../services/privateResumes';
 import type {CandidateProfile,JobMatch} from '../services/resumeMatching';
 import {capturePriorMatchAnalysis} from '../services/jobJdArchive';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
+import {readCurrentSavedV4ReportStatus} from '../services/matchHistory';
 // Load Siri/Word only after a candidate explicitly chooses a job, so the
 // existing search-results dialog retains its original performance and look.
 const TargetedResumeOptimization=lazy(()=>import('./TargetedResumeOptimization')
@@ -58,6 +59,24 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  const [confirmTerminate,setConfirmTerminate]=useState(false);
  const initialArchivedJob=(initialOptimizationJob?reopenableArchivedReport(initialOptimizationJob):null)||
   result.matches.map(reopenableArchivedReport).find(job=>job?.id===initialOptimizedJobId)||null;
+ const [persistenceConfirmed,setPersistenceConfirmed]=useState(false);
+ const researchTaskId=result.research_task_id||null;
+ const completedReportCount=readableMatchReports([...researchJobs,...result.matches]).length;
+ useEffect(()=>{setPersistenceConfirmed(false)},[researchTaskId]);
+ useEffect(()=>{
+  if(!researchTaskId||completedReportCount<21||persistenceConfirmed)return;
+  let active=true;
+  const verify=async()=>{
+   try{
+    const status=await readCurrentSavedV4ReportStatus();
+    if(active&&status.confirmed&&status.task_id===researchTaskId&&status.saved_count>=21)
+     setPersistenceConfirmed(true);
+   }catch{/* Unknown is not permission to claim report persistence. */}
+  };
+  void verify();
+  const timer=window.setInterval(()=>void verify(),7000);
+  return()=>{active=false;window.clearInterval(timer)};
+ },[researchTaskId,completedReportCount,persistenceConfirmed]);
  const [optimizedJobUrl,setOptimizedJobUrl]=useState<string|null>(()=>initialArchivedJob?.official_url||null);
  const [optimizationDirty,setOptimizationDirty]=useState(false);
  // Retain the exact report clicked by this user. A newer polling snapshot
@@ -193,7 +212,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      {notice&&<p className="hhba-match-disclaimer" role="alert">{notice}{result.matches.length>0?' 已显示本次收到的岗位；请核对招聘原始页面。':''}</p>}
      {!optimizedJobUrl&&<ReportFirstErrorBoundary>
       <ReportFirstMatchExperience profile={result.profile} report={researchReport} jobs={researchJobs} officialJobs={result.matches}
-       researchTaskId={result.research_task_id||'match-session'} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
+       researchTaskId={result.research_task_id||'match-session'} persistenceConfirmed={persistenceConfirmed} pending={pending} failed={taskFailed} progressStage={progressStage} activity={progressActivity} execution={execution} elapsed={elapsed}
        initialSelectedUrl={selectedJobUrl||undefined} onOptimize={optimizeJob} optimizationAvailable={!!parsedProfile}/>
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?
