@@ -91,7 +91,7 @@ function renderDailyOperations(report){
  status.textContent=rows.length+' 天 · '+(report.collectorStartedAt?'运营事件起始于 '+report.collectorStartedAt.slice(0,10):'运营事件采集时间尚未核实');
 }
 function updateGrowth(){
- renderAiUsage();renderV4Operations();renderV4JobOperations();renderV5TaskHealth();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
+ renderAiUsage();renderV4Operations();renderV4JobOperations();renderV5TaskHealth();renderV5ProviderOps();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
  renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
@@ -511,6 +511,23 @@ function renderV5TaskHealth(){
  add('已完成任务状态时间跨度',Number.isFinite(s.averageCompletedMs)?(s.averageCompletedMs/60000).toFixed(1)+' 分钟（创建到最后状态更新，非 AI 纯耗时）':'—');
  for(const x of data.phases||[])add('当前阶段 '+x.phase,fmt.format(x.tasks)+' 份任务');
  for(const x of data.lastErrors||[])add('最近记录的错误码 '+x.code,fmt.format(x.tasks)+' 份任务（不是错误发生次数）');
+}
+function renderV5ProviderOps(){
+ const data=growth?.v5ProviderOps,state=byId('v5-provider-ops-state'),root=byId('v5-provider-ops-details');
+ if(!state||!root)return;root.replaceChildren();
+ if(data?.quality!=='collected'){
+  state.textContent=data?.quality==='no_records'?'所选日期尚无 V5 AI 请求指标，不等于零成本':'V5 AI 调用统计暂不可用（请确认 D1 表已部署）';return;
+ }
+ const add=(k,v)=>{const row=document.createElement('div'),key=document.createElement('span'),value=document.createElement('strong');
+  key.textContent=k;value.textContent=v;row.append(key,value);root.append(row);};
+ const s=data.summary||{};
+ state.textContent='匿名调用统计（UTC）；失败调用没有完整 Token 返回时标记为未知，不会计作零成本。';
+ add('整体模型调用','总请求 '+fmt.format(s.attempts)+' · 成功 '+fmt.format(s.successful)+' · 失败 '+fmt.format(s.failed)+' · 用量未知 '+fmt.format(s.unknownUsageCalls));
+ add('已知 Token（不是总费用）','输入 '+fmt.format(s.knownInputTokens)+' · 输出 '+fmt.format(s.knownOutputTokens));
+ for(const x of data.stages||[])add(x.stage,'请求 '+fmt.format(x.attempts)+' · 失败 '+fmt.format(x.failed)+
+  ' · 平均墙钟 '+(Number.isFinite(x.averageElapsedMs)?(x.averageElapsedMs/1000).toFixed(1)+' 秒':'—')+
+  ' · 用量未知 '+fmt.format(x.unknownUsageCalls));
+ for(const x of data.errors||[])add('上游错误 '+x.code,x.stage+' · '+fmt.format(x.attempts)+' 次');
 }
 function renderV4MinuteOps(){
  const data=growth?.v4MinuteOps,state=byId('v4-minute-ops-state'),root=byId('v4-minute-ops-details');
