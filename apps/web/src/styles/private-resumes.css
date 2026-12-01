@@ -127,3 +127,24 @@
 .hhba-private-attach-reports button{display:inline-flex;align-items:center;gap:6px;background:#256cb2;color:white;border:0;border-radius:7px;padding:9px 11px;font-size:12px;cursor:pointer}
 .hhba-private-attach-reports button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:740px){.hhba-saved-report-toggle{flex-wrap:wrap}.hhba-private-match-reports{padding-left:10px}.hhba-private-match-run{padding:8px}}
+
+/* The saved report and the live report lead into one unchanged Word optimizer. */
+.hhba-saved-report-optimize{
+ display:grid;justify-items:start;gap:9px;padding:14px 15px;
+ background:linear-gradient(105deg,#f0f5ff,#fff);
+ border:1px solid #d9e5fa;border-radius:12px;
+}
+.hhba-saved-report-optimize>strong{
+ display:inline-flex;align-items:center;gap:7px;
+ color:#2d436c;font-size:13px;
+}
+.hhba-saved-report-optimize>p{margin:0;color:#677c95;font-size:11px;line-height:1.75}
+.hhba-saved-report-optimize>button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:41px;padding:10px 16px;border:1px solid #3b65c9;
+ background:#436bce;color:#fff;border-radius:10px;
+ font:inherit;font-size:12px;font-weight:720;cursor:pointer;
+}
+.hhba-saved-report-optimize>button:hover{background:#315cb6}
+.hhba-saved-report-optimize>button:focus-visible{outline:3px solid #96b8ff;outline-offset:2px}
+@media(max-width:740px){.hhba-saved-report-optimize>button{width:100%}}
