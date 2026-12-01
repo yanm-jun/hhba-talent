@@ -16,6 +16,11 @@ class ReleaseHealthTests(unittest.TestCase):
                            web_search="AI_PROVIDER_UPSTREAM_ERROR",
                            native_stream="FINAL_RESPONSE_OK", format="NOT_TESTED",
                            model_job_rows=0)
+    def test_production_build_never_calls_paid_provider_without_strict_opt_in(self):
+        self.assertFalse(release.should_run_live_health("main", False))
+        self.assertTrue(release.should_run_live_health("main", True))
+        self.assertTrue(release.should_run_live_health("qa/v4-resume-live-acceptance-20261201", False))
+
     def test_observed_outage_is_degraded_not_passed(self):
         self.assertTrue(release.external_health_degraded(self.report))
         result = subprocess.CompletedProcess(["node"], 1, stdout="HHBA_V4_LIVE_SMOKE="+json.dumps(self.report)+"\n")
