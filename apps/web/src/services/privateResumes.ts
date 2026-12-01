@@ -57,7 +57,8 @@ async function request(path:string,method:string,body?:File,consent=false,signal
   // Cloudflare Workers keep 128 MiB memory even on paid plans. The server
   // streams large PDFs directly to R2 and R2 checks this SHA-256 checksum.
   if(method==='POST'&&/\.pdf$/i.test(body.name)&&body.size>12*1024*1024)
-   headers['X-HHBA-Resume-SHA256']=await fileFingerprint(body);
+   {headers['X-HHBA-Resume-SHA256']=await fileFingerprint(body);
+   headers['X-HHBA-Resume-Size']=String(body.size);} 
  }
  const res=await fetch(API+path,{
   method,headers,body:body||undefined,credentials:'same-origin',cache:'no-store',signal,
