@@ -46,8 +46,8 @@ const itemUrl=job=>job?.research_candidate_url||job?.official_url||job?.url||'';
 // UNAVAILABLE is retryable, never a fake successful report.
 const doneReport=job=>qualifiedReport(job)||completedReferenceReport(job);
 const screenedOut=job=>job?.report_status==='DECLINED'&&job?.curated_suitable===false;
-async function persistCompletedReport(env,{phone,taskKey,generation,resumeId,role,job,checkpoint}){
- const result=await archiveAcceptedV4Report(env.HHBA_PNVS_AUTH_DB,{
+export async function persistCompletedReport(env,{phone,taskKey,generation,resumeId,role,job,checkpoint},save=archiveAcceptedV4Report){
+ const result=await save(env.HHBA_PNVS_AUTH_DB,{
   phone,taskKey,generation,resumeId,roleHint:role||'',job,
   deliveryLimit:v4ArchiveReportDeliveryLimit(checkpoint)
  });
