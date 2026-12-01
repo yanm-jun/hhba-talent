@@ -12,7 +12,7 @@ import {redactForModel} from '../../_lib/resume-match-core.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
 import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
- v5Digest,v5Cancel,v5Delete,v5FindHistory,v5RebindSession} from '../../_lib/v5-store.js';
+ v5Digest,v5Cancel,v5Delete,v5FindHistory,v5TaskHistoryPage,v5RebindSession} from '../../_lib/v5-store.js';
 import {v5Execute,v5Progress,v5ArchiveOnCompletion} from '../../_lib/v5-executor.js';
 import {v5EventStream} from '../../_lib/v5-events.js';
 import {v5ArchiveCreate,v5ArchiveGet,v5ArchivePage,v5ArchiveList,v5ArchiveDelete} from '../../_lib/v5-archive.js';
@@ -93,7 +93,7 @@ export async function onRequest(context){
   if(route==='/active'){
    const row=await v5FindActive(env,owner);return reply({ok:true,task_id:row?.task_id||null,phase:row?.phase||null});
   }
-  if(route==='/history')return reply({ok:true,tasks:await v5FindHistory(env,owner)});
+  if(route==='/history')return reply({ok:true,...await v5TaskHistoryPage(env,owner,{cursor:new URL(request.url).searchParams.get('cursor')})});
   if(route==='/archives')return reply({ok:true,...await v5ArchivePage(env,owner,{cursor:new URL(request.url).searchParams.get('cursor')})});
   if(route==='/archive'&&request.method==='GET')
    return reply({ok:true,...await v5ArchiveGet(env,new URL(request.url).searchParams.get('id'),owner)});

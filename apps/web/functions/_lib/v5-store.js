@@ -69,6 +69,27 @@ export async function v5FindHistory(env,owner){
  ).bind(owner,Date.now()).all();
  return rows.results||[];
 }
+
+// Owner-scoped keyset history; no silent 12-task truncation. Expired temporary
+// checkpoint rows are never presented as retrievable private R2 documents.
+export async function v5TaskHistoryPage(env,owner,{cursor=null,now=Date.now()}={}){
+ let after=null;
+ if(cursor!==null){
+  const match=typeof cursor==='string'&&/^(\d{1,16})\.([a-f0-9-]{36})$/i.exec(cursor);
+  if(!match||!validId(match[2]))throw v5Error('V5_HISTORY_CURSOR_INVALID',400);
+  after={time:Number(match[1]),id:match[2]};
+  if(!Number.isSafeInteger(after.time)||after.time<=0)throw v5Error('V5_HISTORY_CURSOR_INVALID',400);
+ }
+ const sql='SELECT task_id,state,phase,created_at_ms,updated_at_ms,expires_at_ms FROM hhba_v5_tasks '+
+  'WHERE owner_hash=? AND expires_at_ms>? '+
+  (after?'AND (created_at_ms<? OR (created_at_ms=? AND task_id<?)) ':'')+
+  'ORDER BY created_at_ms DESC,task_id DESC LIMIT 51';
+ const args=after?[owner,now,after.time,after.time,after.id]:[owner,now];
+ const rows=(await env.HHBA_PNVS_AUTH_DB.prepare(sql).bind(...args).all()).results||[];
+ const tasks=rows.slice(0,50),last=tasks.at(-1);
+ return {tasks,next_cursor:rows.length>50&&last?last.created_at_ms+'.'+last.task_id:null};
+}
+
 export async function v5Create(env,owner,inputDigest,state){
  const now=Date.now();
  if(!v5Ready(env))throw v5Error('V5_STORAGE_NOT_READY');
