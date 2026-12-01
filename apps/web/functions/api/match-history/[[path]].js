@@ -2,7 +2,7 @@
 // Creation is server-owned by /api/match-native; the client cannot upload results.
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {listMatchHistory,getMatchHistory,deleteMatchHistory,linkSavedResumeToHistory} from '../../_lib/match-history.js';
-import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report,rememberSavedV4ReportView}
+import {listSavedV4Reports,getSavedV4Report,attachSavedV4Run,archiveAcceptedV4Report,rememberSavedV4ReportView,savedV4ReportRunId}
  from '../../_lib/v4-saved-match-reports.js';
 import {getSessionTask,researchTaskKey} from '../../_lib/v4-session-match-task.js';
 import {readMatchTask} from '../../_lib/v4-match-checkpoint-storage.js';
@@ -41,6 +41,19 @@ export async function onRequest({request,env}){
   if(savedDetail&&method==='GET'){
    const report=await getSavedV4Report(db,session.phone,savedDetail.toLowerCase());
    return report?send({ok:true,kind:KIND,report}):error('MATCH_HISTORY_NOT_FOUND',404);
+  }
+  if(route==='/saved-reports/status'&&method==='GET'){
+   // Read ONLY current authenticated session's research task; this is proof
+   // that reports were written to account-owned D1, not an AI progress estimate.
+   const task=await getSessionTask(env,session);
+   if(!task)return send({ok:true,kind:KIND,task_id:null,saved_count:0,confirmed:false});
+   const key=await researchTaskKey(env,session,task);
+   const runId=await savedV4ReportRunId(key,task.generation);
+   const row=await db.prepare(
+    'SELECT COUNT(*) AS n FROM hhba_v4_saved_match_reports WHERE phone=? AND run_id=?'
+   ).bind(session.phone,runId).first();
+   return send({ok:true,kind:KIND,task_id:task.id,generation:task.generation,
+    saved_count:Number(row?.n)||0,confirmed:true});
   }
   if(route==='/saved-reports/view'&&method==='POST'){
    let body;
