@@ -2,7 +2,7 @@
 // analytics or AI pipelines. A verified PNVS bearer session owns every action.
 import {getUserByPhone,sessionOfBearer,sha256Hex} from '../../_lib/real-auth.js';
 import {
- RESUME_LIMIT_BYTES,RESUME_MAX_PER_ACCOUNT,STORAGE_CONSENT_VERSION,
+ RESUME_LIMIT_BYTES,RESUME_MAX_PER_ACCOUNT,STORAGE_CONSENT_VERSION,resumeLimitForName,
  normalizeResumeName,validateResumeBytes,ResumeValidationError,
 } from '../../_lib/private-resume-validation.js';
 
@@ -101,7 +101,7 @@ export async function onRequest({request,env}){
    if(request.headers.get('X-HHBA-Storage-Consent')!==STORAGE_CONSENT_VERSION)
     return err('STORAGE_CONSENT_REQUIRED',400);
    const filename=normalizeResumeName(request.headers.get('X-HHBA-Resume-Name'));
-   const bytes=await boundedBytes(request),format=validateResumeBytes(bytes,filename);
+   const bytes=await boundedBytes(request,resumeLimitForName(filename)),format=validateResumeBytes(bytes,filename);
    const inputMime=(request.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
    if(inputMime!==format.mime&&inputMime!=='application/octet-stream')
     return err('FILE_TYPE_MISMATCH',415);
