@@ -104,7 +104,8 @@ test('lease contention becomes normal WAIT; legacy RETRY observations remain sep
  assert.equal(oldWire.error_code,'AI_JOB_CLAIM_UNAVAILABLE');
  assert.equal(wait.outcome,'CONTINUE'); assert.equal(wait.error_code,'AI_JOB_CLAIM_UNAVAILABLE');
  assert.equal(await recordV4JobOps(cloud,wait),true);
- assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+1300,lane:'reporting',status:'RETRY',error:'AI_JOB_LEASE_WAIT'})),true);
+ const oldRecord={...v4JobMetricSample({started,finished:started+1300,lane:'reporting',status:'WAIT',error:'AI_JOB_LEASE_WAIT'}),outcome:'RETRY'};
+ assert.equal(await recordV4JobOps(cloud,oldRecord),true,'simulate an actual legacy D1 row written before the fix');
  assert.equal(await recordV4JobOps(cloud,v4JobMetricSample({started,finished:started+4000,lane:'reporting',status:'RETRY',error:'AI_PROVIDER_UPSTREAM_ERROR'})),true);
  const result=await readV4JobOps(cloud,'2026-12-01','2026-12-01');
  assert.equal(result.summary.waiting,1); assert.equal(result.summary.historicalLeaseRetries,1);
