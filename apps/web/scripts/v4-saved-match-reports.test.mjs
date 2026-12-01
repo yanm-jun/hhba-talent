@@ -157,7 +157,7 @@ test('completed account-owned reference dossiers reopen the exact Word editor; n
  assert.match(archived,/initialOptimizationJob=\{archivedJob\(editing.job,editing.id\)\}/);
  assert.match(archived,/accountScope=\{editing.id.slice\(0,64\)\}/);
  assert.match(archived,/reference_jd_basis/);
- assert.match(archived,/curated_suitable!==false/);
+ assert.match(eligibility,/curated_suitable===false/);
  assert.match(history,/setRequestedOptimizationJobId\(job.id\)/);
  assert.match(history,/<ArchivedPdfSourceReview/);
  assert.match(history,/reopenableArchivedReport\(requested\)/);
