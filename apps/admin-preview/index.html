@@ -226,6 +226,17 @@
         </article>
         <article class="panel"><div class="panel-heading"><div><h2>搜索、核验和报告实际执行</h2><p>同一阶段失败后的续接单独计数，不能把恢复请求当作已完成的岗位</p></div></div><div id="v4-ops-stages" class="quality-lines" aria-live="polite"></div></article>
         <article class="panel"><div class="panel-heading"><div><h2>首次成果与异常原因</h2><p>只有真实记录的首次候选、JD、报告耗时才显示，暂无数据用「—」</p></div></div><div id="v4-ops-details" class="quality-lines"></div></article>
+        <article class="panel" id="v4-saved-report-metrics">
+          <div class="panel-heading"><div><h2>真实报告交付 · 账户云端保存</h2><p>从用户私有 D1 归档表只读取汇总数量，区别于 AI 执行次数、研究中候选和临时浏览器结果。跨 UTC 日期的同一任务按累计已存报告判断目标达成。</p></div></div>
+          <p class="muted" id="v4-saved-report-state" role="status">正在等待有权限的真实报告归档数据</p>
+          <div class="investor-kpis">
+            <article><span>本周期落库报告</span><strong id="v4-saved-report-count">—</strong><small>写入 D1 的完整岗位报告总数</small></article>
+            <article><span>达成至少 20 份</span><strong id="v4-saved-runs20">—</strong><small>本周期有新增记录的任务，累计真实归档 ≥20</small></article>
+            <article><span>达成至少 21 份</span><strong id="v4-saved-runs21">—</strong><small>一份真实额外报告，不虚构 21/20</small></article>
+            <article><span>关联原始简历</span><strong id="v4-saved-run-linked">—</strong><small>至少有一份报告关联账户原始文件的任务</small></article>
+          </div>
+          <div id="v4-saved-report-details" class="quality-lines" aria-live="polite"></div>
+        </article>
         <article class="panel"><div class="panel-heading"><div><h2>独立 JD 核验与报告执行</h2><p>与研究主阶段分开统计：成功、冷却重试、评分及实际完成报告，不包含求职者或岗位识别信息</p></div></div><p class="muted" id="v4-job-ops-state">等待已授权的匿名核验指标</p><div id="v4-job-ops-details" class="quality-lines" aria-live="polite"></div></article>
         <article class="panel"><div class="panel-heading"><div><h2>500 个真实候选岗位 · 搜索速度</h2><p>从任务首次执行开始计时，按实际发现的去重具体岗位计数；与 JD 核验和报告生成分开。</p></div></div><p class="muted" id="v4-search-speed-state">等待新任务产生真实测速样本；不使用推算速度。</p><div id="v4-search-speed-milestones" class="quality-lines" aria-live="polite"></div></article>
         <article class="panel"><div class="panel-heading"><div><h2>每分钟真实岗位研究成果</h2><p>候选发现、JD 核验、评分、报告分别按实际观测分钟聚合。独立核验与主流程分开，避免重复计数。</p></div></div><p id="v4-minute-ops-state" class="muted">等待已授权的逐分钟生产指标</p><div id="v4-minute-ops-details" class="quality-lines" aria-live="polite"></div></article>
