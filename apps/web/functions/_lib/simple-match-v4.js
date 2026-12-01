@@ -1274,10 +1274,14 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   // When a new employer-first task has reached its coverage target but has
   // not produced enough suitable reports, review another real employer wave.
   // The evidence-set signature prevents retrying the same exhausted pool.
+  const readableCompleted=new Set(ranked.filter(j=>
+   qualifiedReport(j)||completedReferenceReport(j)||completedReferenceReport(j?.reference_report))
+   .map(j=>j?.research_candidate_url||j?.official_url).filter(Boolean)).size;
+  const deliverySatisfied=employerDriven&&readableCompleted>=deliveryLimit;
   const employerReplenishGoal=employerDriven&&!independentExecutor&&!pipelineChild&&
-   sourceStopReached()&&final.length<deliveryLimit?
+   sourceStopReached()&&!deliverySatisfied&&final.length<deliveryLimit?
    Math.max(employerSearchGoal,employerCount()+Math.max(1,deliveryLimit-final.length)):null;
-  const needsReview=(!sourceStopReached()||adaptiveSourceTarget!==null||employerReplenishGoal!==null)&&
+  const needsReview=!deliverySatisfied&&(!sourceStopReached()||adaptiveSourceTarget!==null||employerReplenishGoal!==null)&&
    (!!globalRankError||final.length<deliveryLimit||(!sourceDriven&&concreteCount()<candidateTarget)||unresolved.length>0||[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
   if(!pipelineChild&&needsReview&&candidateSetSignature!==backfillSignature&&!reviewedOutcomes.has(candidateSetSignature)&&(!researchError||['AI_RESEARCH_NO_NEW_EVIDENCE','AI_RESEARCH_COMPLETION_UNCONFIRMED','AI_PROVIDER_INCOMPLETE','AI_WEB_SEARCH_NOT_USED'].includes(researchError))){
    if(final.length<finalTarget)note('UNDERFILLED_EXPANSION');
@@ -1285,7 +1289,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    onActivity('searching','AI 正在复盘候选覆盖与未完成核验的岗位，自主补充研究及官方证据。');
    return continuation('research',{...(adaptiveSourceTarget!==null?{source_stop_target:adaptiveSourceTarget}:{}),...(employerReplenishGoal!==null?{employer_search_goal:employerReplenishGoal}:{}),...(globalRankError&&globalRankState?.exhausted?{globalRankState:{...globalRankState,mode:'compare',exhausted:false,done:false}}:{}),pipelineActive:false,processedEarlier:[...rows.keys()],processedEvidence:[...rows.entries()].map(([u,j])=>[u,candidateEvidence(j)]),explicitRechecks:[],recheckedEvidence:[],actionSeen:[],submittedSources:[...reviewedSources.keys()],researchToolResult:null,backfillSignature:candidateSetSignature,priorState:{matches:combined,read:checkpoint.read||0,scored:checkpoint.scored||0,archived:checkpoint.archived||0,scoreFailures:checkpoint.scoreFailures||0,reportFailures},stalledStrategy:'',stalledSearches:[],providerRecovery:'',researchError:null,recoveryHint:'已尝试核验全部现有候选，当前有 '+final.length+' 份正式推荐，'+concreteCount()+' 个具体候选。请自主复盘搜索覆盖、失败原因及尚未解决的候选，可选择寻找新机会或补充旧岗位的新官方证据。不要重复无变化的候选，不凑数。若确无新增可信证据，请明确完成并说明原因。诊断：'+JSON.stringify(diag)});
   }
-  const incomplete=!!globalRankError||!!researchError||(searchResumePaged&&searchResumeOffset<resume.length)||(employerDriven&&(employerCount()<employerTarget||final.length<finalTarget))||(!sourceDriven&&concreteCount()<candidateTarget)||(!sourceStopReached()&&final.length<finalTarget)||!!checkpoint.scoreFailures||reportFailures>0||(!sourceStopReached()&&[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
+  const incomplete=!!globalRankError||!!researchError||(searchResumePaged&&searchResumeOffset<resume.length)||(employerDriven&&!deliverySatisfied&&(employerCount()<employerTarget||final.length<deliveryLimit))||(!sourceDriven&&concreteCount()<candidateTarget)||(!sourceStopReached()&&final.length<finalTarget)||!!checkpoint.scoreFailures||reportFailures>0||(!sourceStopReached()&&[...sourceLeads].some(u=>!rows.has(u)&&!reviewedSources.has(u)&&!excluded.has(u)&&!rejectedBoards.has(u)));
   if(!final.length)note('NO_FORMAL_RECOMMENDATIONS');
   const verified=ranked.filter(j=>j.jd_source_status==='VERIFIED_JD'&&j.source_type==='站外官方招聘').length;
   return {status:'COMPLETE',profile,matches:final,matched_official_jobs:final.length,research_report:report(),research_leads:ranked.filter(j=>!final.includes(j)),
@@ -1295,7 +1299,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
     +(sourceDriven?'':rows.size<candidateTarget?' 本轮真实候选不足'+candidateTarget+'个。':'')+(researchError?' 本轮联网研究未完整结束。':'')+(reportFailures?' 部分高分候选的深度报告未通过核验，已保留其评分并按顺序补位。':'')+(checkpoint.scoreFailures?' 部分岗位评分未通过原文证据核验，已保留线索与诊断。':''),
    native_search:{mode:'V4_SIMPLE_AI',stage:incomplete?'partial':'complete',diagnostics:{...diag},searches:round,candidate_links:rows.size,page_reads:checkpoint.read,visible_jobs:final.length,research_error:researchError||undefined,
     jd_verification:{eligible:rows.size,verified,failed:Math.max(0,rows.size-verified),scored:checkpoint.scored,archived:checkpoint.archived,reference_scored:ranked.filter(j=>j.evidence_score_status==='AI_REFERENCE_JD_SCORED').length,reference_selected:final.filter(j=>j.reference_jd_kind==='AI_GENERATED_REFERENCE').length},score_failures:checkpoint.scoreFailures,report_failures:reportFailures},
-   can_continue:allowContinue&&(!sourceStopReached()||(employerDriven&&final.length<finalTarget)),...(allowContinue&&(!sourceStopReached()||(employerDriven&&final.length<finalTarget))?{resume_checkpoint:continuation('research',{pipelineActive:false,processedEarlier:[...rows.keys()],processedEvidence:[...rows.entries()].map(([u,j])=>[u,candidateEvidence(j)]),explicitRechecks:[],recheckedEvidence:[],actionSeen:[],submittedSources:[...reviewedSources.keys()],researchToolResult:null,backfillSignature:'',priorState:{matches:combined,read:checkpoint.read||0,scored:checkpoint.scored||0,archived:checkpoint.archived||0,scoreFailures:checkpoint.scoreFailures||0,reportFailures},stalledStrategy:'',stalledSearches:[],reviewedStalls:[],reviewedOutcomes:[],providerRecovery:'',researchError:null,recoveryHint:'用户主动要求在已有研究成果上继续扩展。请自主探索新的官方招聘机会并复查未解决的来源；保留已有经核验评分和报告，按全部候选重新排序。'}).checkpoint}: {})};
+   can_continue:allowContinue&&(!sourceStopReached()||(employerDriven&&!deliverySatisfied&&final.length<deliveryLimit)),...(allowContinue&&(!sourceStopReached()||(employerDriven&&!deliverySatisfied&&final.length<deliveryLimit))?{resume_checkpoint:continuation('research',{pipelineActive:false,processedEarlier:[...rows.keys()],processedEvidence:[...rows.entries()].map(([u,j])=>[u,candidateEvidence(j)]),explicitRechecks:[],recheckedEvidence:[],actionSeen:[],submittedSources:[...reviewedSources.keys()],researchToolResult:null,backfillSignature:'',priorState:{matches:combined,read:checkpoint.read||0,scored:checkpoint.scored||0,archived:checkpoint.archived||0,scoreFailures:checkpoint.scoreFailures||0,reportFailures},stalledStrategy:'',stalledSearches:[],reviewedStalls:[],reviewedOutcomes:[],providerRecovery:'',researchError:null,recoveryHint:'用户主动要求在已有研究成果上继续扩展。请自主探索新的官方招聘机会并复查未解决的来源；保留已有经核验评分和报告，按全部候选重新排序。'}).checkpoint}: {})};
  }
  const startRound=round;
  let lastProviderEvent='';
@@ -1340,7 +1344,9 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   if(sourceStopReached()){
    const broader=expandForNewEmployers();if(broader)return broader;
    researchComplete=true;researchError=null;completionReason=employerDriven?
-    '已研究至少'+employerSearchGoal+'家不同企业的具体岗位来源，开始继续核验与形成完整报告。':
+    (completedBonusReports()>=deliveryLimit?
+     '21份真实独立岗位报告已交付，停止新增搜索并保存全部成果。':
+     '企业覆盖研究完成，正在继续核验独立岗位并交付报告。'):
     '本次已完成具体岗位候选与企业覆盖复核，停止新增搜索并处理已有成果。';
    note('AI_SOURCE_STOP_TARGET_REACHED');break;
   }
