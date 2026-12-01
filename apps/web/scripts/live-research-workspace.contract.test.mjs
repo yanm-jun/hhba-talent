@@ -115,3 +115,43 @@ test('21 of 20 is earned extra value, not a fake 105-percent progress or prematu
  assert.match(reportStyle,/hhba-rf-bonus-complete/);
  assert.match(reportStyle,/prefers-reduced-motion:reduce/);
 });
+
+test('each complete report has an accessible job-scoped optimization CTA even when JD is only a labelled reference',async()=>{
+ const dialog=read('../src/components/CandidateMatchNativeDialog.tsx');
+ const editor=read('../src/components/TargetedResumeOptimization.tsx');
+ const archive=read('../src/services/jobJdArchive.ts');
+ const visual=read('../src/styles/report-first-experience.css');
+ assert.match(main,/className="hhba-rf-optimize-cta"/);
+ assert.match(main,/data-hhba-report-optimize="true"/);
+ assert.match(main,/onOptimize&&<div/);
+ assert.match(main,/onClick=\{\(\)=>onOptimize\(current\)\}/);
+ assert.match(main,/> 优化简历 <ArrowRight/);
+ assert.match(main,/参考要求尚未经企业核验/);
+ assert.doesNotMatch(main,/onOptimize&&isVerifiedMatchReport\(current\)/);
+ assert.match(visual,/hhba-rf-optimize-button/);
+ assert.match(visual,/@media\(max-width:640px\)/);
+ assert.match(dialog,/const selected=readableMatchReport\(job\)/);
+ assert.match(dialog,/setOptimizationJob\(selected\)/);
+ assert.match(dialog,/optimizationJob\?\.official_url===optimizedJobUrl\?optimizationJob:null/);
+ assert.match(dialog,/initialSelectedUrl=\{selectedJobUrl\|\|undefined\}/);
+ assert.match(dialog,/当前岗位使用 AI 参考 JD，并非企业发布的官方任职要求/);
+ assert.match(dialog,/reference_jd:job\.reference_jd,reference_jd_basis:job\.reference_jd_basis/);
+ assert.match(dialog,/onDraftDirtyChange=\{setOptimizationDirty\}/);
+ assert.match(editor,/if\(job\.reference_jd_kind==='AI_GENERATED_REFERENCE'&&job\.reference_jd\?\.trim\(\)/);
+ assert.match(editor,/stablePostingScope\(job\.official_url\)/);
+ assert.match(archive,/capturePriorMatchAnalysis/);
+ const {readableMatchReport}=await import('../src/services/verifiedMatchPresentation.mjs');
+ const testJob=(url)=>({
+  official_url:url,company:'测试企业',title:'区域督导',location:'上海',
+  source_type:'站外官方招聘',reference_jd_kind:'AI_GENERATED_REFERENCE',
+  reference_jd:'工作内容：区域巡店',reference_jd_basis:'独立公开岗位线索，非官网原文',
+  evidence_score_status:'AI_REFERENCE_JD_SCORED',report_status:'COMPLETE',
+  curated_suitable:true,match_score:87,
+  research_detail:{score_explanation:'独立岗位匹配分析',comparisons:[{requirement:'区域巡店',resume_evidence:'真实经历',status:'supported',analysis:'相关'}]}
+ });
+ const first=testJob('https://careers.example.cn/jobs/one');
+ const second=testJob('https://careers.example.cn/jobs/two');
+ assert.equal(readableMatchReport(first)?.official_url,first.official_url);
+ assert.equal(readableMatchReport(second)?.official_url,second.official_url);
+ assert.equal(readableMatchReport({...first,report_status:'RETRY_PENDING'}),null,'only completed reports may unlock optimization');
+});

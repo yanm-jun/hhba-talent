@@ -30,7 +30,7 @@ type View='reports'|'explore'|'profile';
 type Props={
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];researchTaskId?:string;
  pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
- elapsed?:number;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
+ elapsed?:number;initialSelectedUrl?:string;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
 };
 // Untrusted model data must never break rendering or cancel an active task.
 const safeText=(v:unknown):string=>typeof v==='string'?v:'';
@@ -92,10 +92,10 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false}:Props){
  const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
- const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
+ const [selectedUrl,setSelectedUrl]=useState<string|null>(initialSelectedUrl||null);
  const touchStart=useRef<{x:number;y:number}|null>(null);
  // Prefer independently written research over a newer search-only preview.
  // A late poll must never erase an already completed report.
@@ -276,9 +276,21 @@ export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,res
      <div className="hhba-rf-report-footer">
       <div className="hhba-rf-trust"><ShieldCheck size={16}/><span>{current.reference_jd_kind==='AI_GENERATED_REFERENCE'?'岗位详情为 AI 编写的参考研究，并非企业发布的原文要求。':'以可核实的岗位资料为依据；申请条件以招聘页面为准。'} 匹配分不代表录用概率。</span></div>
       <div className="hhba-rf-actions">
-       {discoveryApplyDestination(current)&&<a href={discoveryApplyDestination(current)||undefined} target="_blank" rel="noopener noreferrer" data-hhba-recruitment-outbound="true">{isVerifiedMatchReport(current)?'投递官网':'查看岗位来源'}<ArrowUpRight size={15}/></a>}
-       {onOptimize&&isVerifiedMatchReport(current)&&current.reference_jd_kind!=='AI_GENERATED_REFERENCE'&&<button type="button" disabled={!optimizationAvailable} aria-label={'针对'+(current.title_zh||current.title)+'优化简历'} onClick={()=>onOptimize(current)}><Sparkles size={15}/>针对岗位优化简历</button>}
+       {discoveryApplyDestination(current)&&<a href={discoveryApplyDestination(current)||undefined} target="_blank" rel="noopener noreferrer" data-hhba-recruitment-outbound="true">{isVerifiedMatchReport(current)&&current.reference_jd_kind!=='AI_GENERATED_REFERENCE'?'投递官网':'查看岗位来源'}<ArrowUpRight size={15}/></a>}
       </div>
+      {onOptimize&&<div className="hhba-rf-optimize-cta" data-hhba-report-optimize="true">
+       <div className="hhba-rf-optimize-cta-copy">
+        <strong><Sparkles size={16} aria-hidden="true"/> 针对这份报告优化简历</strong>
+        <p>{current.reference_jd_kind==='AI_GENERATED_REFERENCE'?
+         '依据本岗位 AI 参考 JD 和你的真实经历生成独立简历版本；参考要求尚未经企业核验。':
+         '依据本岗位的 JD 和你的真实经历，优化专属简历版本，原始文件不受影响。'}</p>
+       </div>
+       <button className="hhba-rf-optimize-button" type="button"
+        disabled={!optimizationAvailable}
+        aria-label={'针对'+(current.title_zh||current.title)+'优化简历'}
+        onClick={()=>onOptimize(current)}><Sparkles size={16} aria-hidden="true"/> 优化简历 <ArrowRight size={16} aria-hidden="true"/></button>
+       {!optimizationAvailable&&<small role="status">请先完成简历识别，再使用岗位专属优化。</small>}
+      </div>}
      </div>
     </article>
     {pending&&<div className="hhba-rf-continuing"><LoaderCircle size={16} className="hhba-rf-spin"/><span>其他岗位正在继续研究，新的完整报告将自动加入这里。</span></div>}

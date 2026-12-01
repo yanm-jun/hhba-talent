@@ -219,6 +219,45 @@
 .hhba-rf-accordion>.hhba-rf-text{padding:0 0 22px}
 .hhba-rf-report-footer{background:#fbfcff}
 .hhba-rf-actions button{background:#465ac4;border-color:#465ac4}
+
+/* The primary action belongs to the currently visible report, never to a
+   page-global toolbar or a stale selected job. */
+.hhba-rf-optimize-cta{
+ display:flex;align-items:center;justify-content:space-between;gap:18px;
+ padding:18px 19px;margin-top:13px;border:1px solid #e2eafa;
+ border-radius:16px;background:linear-gradient(120deg,#f4f7ff,#fff);
+}
+.hhba-rf-optimize-cta-copy{flex:1;min-width:0}
+.hhba-rf-optimize-cta-copy strong{
+ display:flex;align-items:center;gap:8px;color:#273d66;
+ font-size:13px;line-height:1.5;font-weight:720;
+}
+.hhba-rf-optimize-cta-copy strong svg{color:#5578cf;flex:none}
+.hhba-rf-optimize-cta-copy p{
+ margin:6px 0 0;max-width:620px;color:#7987a2;
+ font-size:11px;line-height:1.75;overflow-wrap:anywhere;
+}
+.hhba-rf-optimize-cta .hhba-rf-optimize-button{
+ display:inline-flex;align-items:center;justify-content:center;gap:9px;
+ flex:none;min-width:150px;min-height:43px;padding:11px 17px;
+ border:1px solid #375fc3;border-radius:12px;background:#426acc;
+ box-shadow:0 4px 14px rgba(47,98,190,.14);
+ color:#fff;font:inherit;font-size:13px;font-weight:720;
+ cursor:pointer;transition:background .18s ease,transform .18s ease;
+}
+.hhba-rf-optimize-cta .hhba-rf-optimize-button:hover:not(:disabled){background:#345db9;transform:translateY(-1px)}
+.hhba-rf-optimize-cta .hhba-rf-optimize-button:focus-visible{outline:3px solid #94b7ff;outline-offset:3px}
+.hhba-rf-optimize-cta .hhba-rf-optimize-button:disabled{opacity:.5;cursor:not-allowed}
+.hhba-rf-optimize-cta>small{color:#6e7990;font-size:11px}
+@media(max-width:640px){
+ .hhba-rf-optimize-cta{flex-direction:column;align-items:stretch;gap:12px;padding:15px 13px}
+ .hhba-rf-optimize-cta .hhba-rf-optimize-button{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-rf-optimize-cta .hhba-rf-optimize-button{transition:none}
+ .hhba-rf-optimize-cta .hhba-rf-optimize-button:hover:not(:disabled){transform:none}
+}
+
 .hhba-rf-research-receipt{margin:18px 0 8px;border:1px solid #edf0f6;border-radius:13px;background:#fff;color:#7b869a;overflow:hidden;font-size:12px}
 .hhba-rf-research-receipt summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:14px 16px;font-weight:650;color:#75849f}
 .hhba-rf-research-receipt summary::-webkit-details-marker{display:none}
