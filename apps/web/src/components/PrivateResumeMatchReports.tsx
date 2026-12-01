@@ -19,6 +19,9 @@ function archivedJob(job:HistoryMatchedJob,id:string):MatchedJob{
  return {...job,id,company:job.company,title:job.title,title_zh:job.title,
   location:job.location,official_url:job.official_url,source:'MATCH_HISTORY',
   platform:job.recruitment_source_kind||'UNVERIFIED',remote:false,
+  recruitment_source_kind:job.recruitment_source_kind==='EMPLOYER_ATS'?'EMPLOYER_ATS':
+   job.recruitment_source_kind==='EMPLOYER_DOMAIN_CANDIDATE'?'EMPLOYER_DOMAIN_CANDIDATE':'UNVERIFIED',
+  jd_proof_method:job.jd_proof_method||undefined,
   reference_score:job.match_score??0,matched:job.matched||[],
   not_evidenced:job.not_evidenced||[],needs_verification:[],
   requirements_basis:job.requirements_basis||job.score_basis||''};
