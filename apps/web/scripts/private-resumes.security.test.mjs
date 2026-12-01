@@ -38,8 +38,20 @@ function fixture(){
  const resumes=new Map(),events=[];
  const objects=new Map();
  const bucket={
-  async put(key,bytes){objects.set(key,Buffer.from(bytes));},
-  async get(key){const bytes=objects.get(key);return bytes?{body:new Blob([bytes]).stream()}:null;},
+  async put(key,bytes,options={}){
+   const content=typeof bytes?.getReader==='function'?
+    Buffer.from(await new Response(bytes).arrayBuffer()):Buffer.from(bytes);
+   if(options.sha256&&sha(content)!==options.sha256)throw Error('R2_CHECKSUM_MISMATCH');
+   objects.set(key,content);
+   return {size:content.length};
+  },
+  async get(key,options={}){
+   const stored=objects.get(key);if(!stored)return null;
+   const range=options.range;
+   const bytes=range?.suffix!==undefined?stored.subarray(-range.suffix):
+    range?.offset!==undefined?stored.subarray(range.offset,range.offset+(range.length||stored.length)):stored;
+   return {body:new Blob([bytes]).stream(),arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)};
+  },
   async delete(key){objects.delete(key);},
   async list({prefix='',limit=1000}={}){
    const keys=[...objects.keys()].filter(key=>key.startsWith(prefix));
@@ -95,7 +107,8 @@ async function invoke(f,path,phone,method='GET',body=null,opts={}){
   ...(method!=='GET'?{Origin:opts.origin||'https://hhba.work'}:{}),
   ...(body?{'Content-Type':opts.mime||'application/pdf',
    'X-HHBA-Resume-Name':encodeURIComponent(opts.filename||'我的简历.pdf'),
-   'X-HHBA-Storage-Consent':opts.consent===false?'': 'private-resume-storage-v1'}:{})
+   'X-HHBA-Storage-Consent':opts.consent===false?'': 'private-resume-storage-v1',
+   ...(opts.sha256?{'X-HHBA-Resume-SHA256':opts.sha256}:{})}:{})
  };
  const response=await onRequest({request:new Request(URL_BASE+path,{
   method,headers,body:body||undefined,
@@ -168,6 +181,23 @@ test('PDF larger than the old 3 MB vault ceiling now saves with authenticated at
  assert.equal((await invoke(f,'/'+saved.payload.item.id+'/download',PHONE_B)).response.status,404);
 });
 
+test('large PDF is streamed to private R2 with a verified SHA-256, not buffered in a Worker',async()=>{
+ const f=fixture();
+ const large=Buffer.concat([
+  Buffer.from('%PDF-1.7\n'),Buffer.alloc(12*1024*1024,32),Buffer.from('\n%%EOF\n')
+ ]);
+ const valid=await invoke(f,'',PHONE_A,'POST',large,{sha256:sha(large)});
+ assert.equal(valid.response.status,201);
+ assert.equal(valid.payload.item.size,large.length);
+ const saved=await invoke(f,'/'+valid.payload.item.id+'/download',PHONE_A);
+ assert.equal(saved.response.status,200);
+ assert.equal(Number(saved.response.headers.get('Content-Length')),large.length);
+ const f2=fixture();
+ const invalid=await invoke(f2,'',PHONE_A,'POST',large,{sha256:'a'.repeat(64)});
+ assert.notEqual(invalid.response.status,201,'checksum mismatch must not create a resume');
+ assert.equal(f2.resumes.size,0);
+ assert.equal(f2.objects.size,0);
+});
 test('valid document container passes; macros and zip bombs are rejected',()=>{
  const docx=createDocx();
  assert.deepEqual(validateResumeBytes(new Uint8Array(docx),'sample.docx'),{
