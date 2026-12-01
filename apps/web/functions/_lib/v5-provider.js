@@ -1,5 +1,6 @@
 // HHBA V5 dedicated OpenAI Responses adapter. One bounded request per durable
 // invocation. No V4 orchestration, source ranking or legacy keyword weights.
+import {recordV5ProviderAttempt} from './v5-provider-metrics.js';
 const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
 const DEFAULT_MODEL='gpt-6.2-sol';
 export const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
@@ -65,7 +66,7 @@ export async function v5ReadResponseStream(response){
  const data=completed.output?.length?completed:{output:[{type:'message',content:[{type:'output_text',text}]}]};
  return {json:v5ParseJson(data),usage};
 }
-export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
+async function v5CallTransport(env,payload,stage,{fetcher=fetch}={}){
  const started=Date.now();
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
  const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
@@ -90,6 +91,19 @@ export async function v5Call(env,payload,stage,{fetcher=fetch}={}){
  let data;try{data=await response.json();}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
  if(data.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
  return {json:v5ParseJson(data),usage:data.usage||null,stage,latency_ms:Math.max(0,Date.now()-started)};
+}
+// Record a single durable anonymous metric for EVERY provider attempt, including
+// upstream failure/invalid JSON. Telemetry failures never interrupt research.
+export async function v5Call(env,payload,stage,options={}){
+ const started=Date.now();
+ try{
+  const response=await v5CallTransport(env,payload,stage,options);
+  await recordV5ProviderAttempt(env,{stage,outcome:'SUCCESS',started,finished:Date.now(),usage:response.usage}).catch(()=>false);
+  return response;
+ }catch(e){
+  await recordV5ProviderAttempt(env,{stage,outcome:'ERROR',started,finished:Date.now(),error:e?.code}).catch(()=>false);
+  throw e;
+ }
 }
 export function profilePrompt(state){
  return {
