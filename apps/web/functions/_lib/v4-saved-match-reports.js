@@ -84,7 +84,7 @@ export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resum
  }
  return {saved:true,run_id:run,job_hash:jobHash};
 }
-export async function listSavedV4Reports(db,phone){
+export async function listSavedV4Reports(db,phone,{cursor=null,limit=1000}={}){
  if(!sqlReady(db))throw Error('MATCH_REPORT_DB_UNAVAILABLE');
  const r=await db.prepare(
   'SELECT run_id,job_hash,resume_id,role_hint,created_at,updated_at,report_rank,'+
@@ -93,8 +93,11 @@ export async function listSavedV4Reports(db,phone){
   "json_extract(job_json,'$.location') location,"+
   "json_extract(job_json,'$.match_score') match_score,"+
   "json_extract(job_json,'$.reference_jd_kind') reference_jd_kind "+
-  'FROM hhba_v4_saved_match_reports WHERE phone=? ORDER BY created_at DESC LIMIT 1000'
- ).bind(phone).all();
+  'FROM hhba_v4_saved_match_reports WHERE phone=? '+
+   (cursor?'AND (created_at<? OR (created_at=? AND (run_id<? OR (run_id=? AND job_hash<?)))) ':'')+
+   'ORDER BY created_at DESC,run_id DESC,job_hash DESC LIMIT ?'
+  ).bind(...(cursor?[phone,cursor.created_at,cursor.created_at,cursor.run_id,cursor.run_id,cursor.job_hash,Math.max(1,Math.min(200,limit))]:
+   [phone,Math.max(1,Math.min(1000,limit))])).all();
  let viewed=new Map();
  try{
   const state=await db.prepare('SELECT run_id,job_hash FROM hhba_v4_saved_report_view_state WHERE phone=?')

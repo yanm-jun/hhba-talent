@@ -142,7 +142,7 @@ test('V5 reuses only fresh, public official source hints and never caches applic
  const db={prepare:q=>{queries.push(q);return {
   bind:(...args)=>{
    bindings.push(args);
-   return {all:async()=>({results:[{
+   return {all:async()=>({results:q.includes("source_status='CLOSED' AND url IN")?[]:[{
     url:'https://careers.example.cn/jobs/123',company:'测试公司',
     title:'区域督导',location:'济南',checked_at:new Date().toISOString()
    }]})};
