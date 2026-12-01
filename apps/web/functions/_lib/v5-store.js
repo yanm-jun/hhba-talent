@@ -257,5 +257,7 @@ export async function v5Delete(env,id,owner){
   "DELETE FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=? AND state='CANCELLED'"
  ).bind(id,owner).run();
  if(deleted.meta?.changes!==1)throw v5Error('V5_DELETE_DB_FAILED');
+ // The private task's non-identifying delivery-counter row must also go.
+ await env.HHBA_PNVS_AUTH_DB.prepare('DELETE FROM hhba_v5_delivery_observability WHERE task_id=?').bind(id).run().catch(()=>{});
  return true;
 }
