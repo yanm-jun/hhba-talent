@@ -2,11 +2,12 @@ import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type KeyboardEve
 import {createPortal} from 'react-dom';
 import {ArrowUpRight,ArrowLeft,BriefcaseBusiness,FileText,X,LoaderCircle} from 'lucide-react';
 import {ReportFirstErrorBoundary,ReportFirstMatchExperience} from './ReportFirstMatchExperience';
-import {isVerifiedMatchReport,verifiedMatchReports} from '../services/verifiedMatchPresentation.mjs';
+import {isVerifiedMatchReport,verifiedMatchReports,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import type {MatchResponse,MatchResearchReport,MatchedJob,NativeMatchActivity,NativeMatchProgress,MatchExecution} from '../services/resumeMatch';
 import type {PrivateResume} from '../services/privateResumes';
 import type {CandidateProfile,JobMatch} from '../services/resumeMatching';
 import {capturePriorMatchAnalysis} from '../services/jobJdArchive';
+import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
 // Load Siri/Word only after a candidate explicitly chooses a job, so the
 // existing search-results dialog retains its original performance and look.
 const TargetedResumeOptimization=lazy(()=>import('./TargetedResumeOptimization')
@@ -60,6 +61,9 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  const [optimizedJobUrl,setOptimizedJobUrl]=useState<string|null>(()=>
   result.matches.find(job=>job.id===initialOptimizedJobId&&archivedHistoryJob(job))?.official_url||null);
  const [optimizationDirty,setOptimizationDirty]=useState(false);
+ // Retain the exact report clicked by this user. A newer polling snapshot
+ // must not replace its JD/score or cause the editor to disappear.
+ const [optimizationJob,setOptimizationJob]=useState<MatchedJob|null>(null);
  const [elapsed,setElapsed]=useState(0);
  useEffect(()=>{
   if(!pending)return;
@@ -79,12 +83,19 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  const [,setSelectedJobUrl]=useState<string|null>(optimizedJobUrl);
  const showResults=!optimizedJobUrl;
  const matchListScroll=useRef(0);
- const activeJob=verifiedMatchReports(result.matches).find(job=>job.official_url===optimizedJobUrl)||result.matches.find(job=>job.official_url===optimizedJobUrl&&job.id===initialOptimizedJobId&&archivedHistoryJob(job));
- const parsedProfile=result.profile?({...result.profile,experiences:[]} as CandidateProfile):null;
+ const activeJob=(optimizationJob?.official_url===optimizedJobUrl?optimizationJob:null)||
+  verifiedMatchReports(result.matches).find(job=>job.official_url===optimizedJobUrl)||
+  result.matches.find(job=>job.official_url===optimizedJobUrl&&job.id===initialOptimizedJobId&&archivedHistoryJob(job));
+ const rawProfile=result.profile||researchReport?.profile;
+ const parsedProfile=rawProfile?({...rawProfile,experiences:[]} as CandidateProfile):null;
  function optimizeJob(job:MatchedJob){
-  if(!parsedProfile||!isVerifiedMatchReport(job))return;
+  // Readable reports include independent, clearly labelled AI reference JDs.
+  // Those are eligible for *reference-based editing*, not for official JD claims.
+  const selected=readableMatchReport(job);
+  if(!parsedProfile||!selected)return;
   matchListScroll.current=ref.current?.querySelector<HTMLElement>('.hhba-match-modal-content')?.scrollTop||0;
-  setSelectedJobUrl(job.official_url);setOptimizationDirty(false);setOptimizedJobUrl(job.official_url);
+  setOptimizationJob(selected);
+  setSelectedJobUrl(selected.official_url);setOptimizationDirty(false);setOptimizedJobUrl(selected.official_url);
  }
  function asTargetJob(job:MatchResponse['matches'][number]):JobMatch{
   return {
@@ -108,7 +119,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  },[optimizedJobUrl]);
  function backToMatches(){
   if(optimizationDirty&&!window.confirm('这份岗位简历有尚未保存的文字草稿。返回后草稿可能丢失，确定返回岗位匹配结果吗？'))return;
-  setOptimizationDirty(false);setOptimizedJobUrl(null);
+  setOptimizationDirty(false);setOptimizedJobUrl(null);setOptimizationJob(null);
  }
  function handleClose(){
   if(optimizedJobUrl){backToMatches();return}
@@ -188,7 +199,9 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
      </ReportFirstErrorBoundary>}
      {activeJob&&parsedProfile?
       <section className="hhba-match-workspace" aria-label="岗位专属简历优化">
-       {pending&&<p className="hhba-refined-note" role="status">其他岗位仍在后台搜索与研究，当前这份已完成可靠报告的岗位可以单独优化简历。</p>}
+       {pending&&<p className="hhba-refined-note" role="status">其他岗位仍在后台研究；当前这份已完成的报告可以先用于独立优化简历。</p>}
+       {activeJob.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+        <p className="hhba-refined-note" role="note">当前岗位使用 AI 参考 JD，并非企业发布的官方任职要求。AI 仅根据你的真实经历优化简历表达，不会把参考条件写成已核实的资格。</p>}
        {!sourceResume&&<><button type="button" className="hhba-match-workspace-back" onClick={backToMatches}>
         返回岗位匹配结果
        </button>
@@ -214,13 +227,16 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
         </div>}
        </div>}
        <Suspense fallback={<p role="status" className="hhba-match-optimizer-loading">正在打开简历优化工作区…</p>}>
-        <TargetedResumeOptimization key={activeJob.id} profile={parsedProfile}
+        <TargetedResumeOptimization key={activeJob.official_url+':'+(sourceResume?.id||'text')} profile={parsedProfile}
          job={asTargetJob(activeJob)} sourceText={sourceText}
          accountScope={accountScope} sourceResume={sourceResume} requireVerifiedJd
          onDraftDirtyChange={setOptimizationDirty}/>
        </Suspense>
-       <a className="hhba-native-apply" href={activeJob.official_url} target="_blank" rel="noopener noreferrer"
-        data-hhba-recruitment-outbound="true">前往企业官网投递 <ArrowUpRight size={15}/></a>
+       {discoveryApplyDestination(activeJob)&&<a className="hhba-native-apply"
+        href={discoveryApplyDestination(activeJob)||undefined} target="_blank" rel="noopener noreferrer"
+        data-hhba-recruitment-outbound="true">
+        {isVerifiedMatchReport(activeJob)&&activeJob.reference_jd_kind!=='AI_GENERATED_REFERENCE'?'前往企业官网投递':'查看岗位来源'}
+        <ArrowUpRight size={15}/></a>}
       </section>:<>
      {!pending&&result.history_status==='SAVED'&&<div className="hhba-match-history-confirm">
       <span>已保存本次正式推荐记录。</span><Link to="/candidate/account/applications" onClick={onClose}>查看匹配历史</Link>
