@@ -329,7 +329,7 @@ export function V5TestPage({user}:{user:User|null}){
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    else if(archiveConsent&&!result.auto_archive_authorized)setError('已恢复原先正在运行的任务，但原任务未授权自动归档；完成后请手动点击“保存到我的报告”。');
    void refresh(result.task_id).catch(()=>{});
-   void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x||[])).catch(()=>{});
+   void listAllV5TemporaryHistory().then(x=>setHistory(x||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'启动失败');}
   finally{setBusy(false);}
  };
