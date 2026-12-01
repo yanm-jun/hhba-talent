@@ -57,7 +57,7 @@ export function V5TestPage({user}:{user:User|null}){
  const [dragging,setDragging]=useState(false),[ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
-  [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
+  [consent,setConsent]=useState(false),[archiveConsent,setArchiveConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
   [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
@@ -289,7 +289,7 @@ export function V5TestPage({user}:{user:User|null}){
   setBusy(true);setError('');
   try{
    const result=await api<{task_id:string;background_scheduled:boolean}>('/start','POST',{
-    resume_text:resume,role,city,consent:true,recovery_consent:true
+    resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
    activateTask(result.task_id);
@@ -303,8 +303,10 @@ export function V5TestPage({user}:{user:User|null}){
   if(!taskId||busy||!window.confirm('停止当前后台研究？已完成的匹配报告将加密保留，在保存期限内仍可查看。'))return;
   setBusy(true);setError('');
   try{
-   await api('/cancel','POST',{task_id:taskId});
-   await refresh(taskId);
+   const stopped=await api<{warning?:string;auto_archive_saved?:boolean}>('/cancel','POST',{task_id:taskId});
+    await refresh(taskId);
+    if(stopped.warning==='V5_ARCHIVE_RETRY')setError('任务已停止，但长期报告保存暂未完成，请点击“保存到我的报告”重试。');
+    else if(stopped.auto_archive_saved)void api<{archives:ArchiveRow[]}>('/archives').then(x=>setArchives(x.archives||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'终止失败');}
   finally{setBusy(false);}
  };
@@ -436,6 +438,10 @@ export function V5TestPage({user}:{user:User|null}){
        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
        <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
       </label>
+       <label className="v5-consent">
+        <input type="checkbox" checked={archiveConsent} onChange={e=>setArchiveConsent(e.target.checked)}/>
+        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
+       </label>
       <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
        {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始智能匹配'} <ArrowRight size={17}/>

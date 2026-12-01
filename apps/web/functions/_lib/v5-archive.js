@@ -1,6 +1,6 @@
 // User-controlled, long-term encrypted V5 report archive. Separate from
 // 23-hour ephemeral task checkpoints. Never stores full resume text and
-// never archives automatically without a separate explicit user request.
+// archives only after a separate explicit request or pre-authorized opt-in.
 import {v5Error,v5ReadState,v5TaskRow} from './v5-store.js';
 import {validId} from './v5-core.js';
 const enc=new TextEncoder(),dec=new TextDecoder();

@@ -6,6 +6,22 @@ import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.j
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
+import {v5ArchiveCreate} from './v5-archive.js';
+// Separate optional consent captured before research; never inferred for old tasks.
+// COMPLETE must retry archival without repeating paid model calls.
+export async function v5ArchiveOnCompletion(env,id,owner=null){
+ let state;
+ try{state=await v5ReadState(env,id);}
+ catch{return {enabled:true,archived:false,retry:true};}
+ if(state.auto_archive_consent!==true||!Array.isArray(state.reports)||!state.reports.length)
+  return {enabled:false,archived:false};
+ try{
+  const row=await v5TaskRow(env,id,owner);
+  if(!['COMPLETE','CANCELLED'].includes(row.state))return {enabled:true,archived:false};
+  const result=await v5ArchiveCreate(env,id,row.owner_hash,{consent:true});
+  return {enabled:true,archived:result.archived===true};
+ }catch{return {enabled:true,archived:false,retry:true};}
+}
 const sanitizeCode=e=>/^(?:V5_|AI_V5_)[A-Z0-9_]+$/.test(e?.code||'')?e.code:'AI_V5_STEP_FAILED';
 // Only aggregate token counts and timings, never prompts, private CVs or responses.
 function trackUsage(state,stage,result){
@@ -69,7 +85,13 @@ function applyResearchResult(state,result){
 }
 export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5ProbeJobSource}={}){
  const task=await v5TaskRow(env,id,owner);
- if(task.state!=='RUNNING')return {status:task.state};
+ if(task.state!=='RUNNING'){
+  if(task.state==='COMPLETE'){
+   const saved=await v5ArchiveOnCompletion(env,id,owner);
+   if(saved.retry)return {status:'RETRY',error:'V5_ARCHIVE_RETRY',retry_after:120};
+  }
+  return {status:task.state};
+ }
  const claim=await v5Acquire(env,id,owner);
  if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
  let committed=false;
@@ -88,7 +110,9 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    state.completed_at_ms=state.completed_at_ms||Date.now();
    await v5Commit(env,claim,state);
    committed=true;
-   return {status:'COMPLETE',qualified_reports:state.reports.length};
+   const saved=await v5ArchiveOnCompletion(env,id,owner);
+   return saved.retry?{status:'RETRY',error:'V5_ARCHIVE_RETRY',retry_after:120}:
+    {status:'COMPLETE',qualified_reports:state.reports.length,auto_archived:saved.archived};
   }
   // Previous failed attempts are counted only after the next successful
   // encrypted checkpoint, not when a retry merely starts.
@@ -218,7 +242,9 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   if(state.status==='COMPLETE')state.completed_at_ms=state.completed_at_ms||Date.now();
   await v5Commit(env,claim,state);
   committed=true;
-  return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
+   const saved=state.status==='COMPLETE'?await v5ArchiveOnCompletion(env,id,owner):null;
+   if(saved?.retry)return {status:'RETRY',error:'V5_ARCHIVE_RETRY',retry_after:120};
+   return {status:state.status==='COMPLETE'?'COMPLETE':'CONTINUE',stage:state.stage,
    qualified_reports:state.reports.length,candidates_found:state.candidates.length,
    next_step_after:state.candidates.some(eligibleJob)?0:state.next_step_after||0};
  }catch(e){
