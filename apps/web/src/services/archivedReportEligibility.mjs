@@ -8,7 +8,8 @@ export function reopenableArchivedReport(job){
  if(readable)return readable;
  if(!job||job.excluded_board===true||job.excluded_closed===true||
     ['CLOSED_LISTED','POSSIBLY_CLOSED'].includes(job.availability_status)||
-    job.curated_suitable===false)return null;
+    job.curated_suitable===false||
+    (job.report_status&&job.report_status!=='COMPLETE'))return null;
  if(![job.company,job.title,job.location].every(x=>typeof x==='string'&&x.trim()))return null;
  try{
   const url=new URL(job.official_url);
