@@ -7,6 +7,7 @@ import {CuratedJobReport} from './CuratedJobReport';
 import {JobResearchDossier} from './JobResearchDossier';
 import {isVerifiedMatchReport,verifiedMatchReports,orderVerifiedMatchReports,readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
+import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 import type {MatchProfile,MatchResearchReport,MatchedJob,NativeMatchProgress,NativeMatchActivity,MatchExecution} from '../services/resumeMatch';
 
 const stages=[
@@ -82,9 +83,9 @@ function JdResearchContent({job}:{job:MatchedJob}){
   {excerpt&&<section className="hhba-refined-section"><h3>{confirmed(job)?'完整 JD 原文':'现有岗位资料线索 · 尚非完整官方JD'}</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recruitmentText(excerpt)}</p></section>}
  </>;
 }
-export function MatchResearchPanels({profile,report,jobs,officialJobs,pending=false,provisional=false,progressStage='preparing',activity,execution,elapsed,selection,onSelectionChange,onFollow,selectedJobUrl,onJobChange,onOptimize,optimizationAvailable=false}:{
+export function MatchResearchPanels({profile,report,jobs,officialJobs,pending=false,provisional=false,progressStage='preparing',activity,execution,elapsed,selection,onSelectionChange,onFollow,selectedJobUrl,onJobChange,onOptimize,optimizationAvailable=false,allowArchivedOptimization=false}:{
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];pending?:boolean;provisional?:boolean;progressStage?:NativeMatchProgress;
- activity?:NativeMatchActivity|null;execution?:MatchExecution|null;elapsed?:number;selection?:number;onSelectionChange?:(i:number)=>void;onFollow?:()=>void;selectedJobUrl?:string|null;onJobChange?:(url:string)=>void;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
+ activity?:NativeMatchActivity|null;execution?:MatchExecution|null;elapsed?:number;selection?:number;onSelectionChange?:(i:number)=>void;onFollow?:()=>void;selectedJobUrl?:string|null;onJobChange?:(url:string)=>void;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;allowArchivedOptimization?:boolean;
 }){
  const id=useId();
  const [selected,setSelected]=useState(2);
@@ -224,7 +225,7 @@ export function MatchResearchPanels({profile,report,jobs,officialJobs,pending=fa
     onWheel={e=>{if(Math.abs(e.deltaX)>50&&Math.abs(e.deltaX)>Math.abs(e.deltaY)*1.5)changeJob(currentJdIndex+(e.deltaX>0?1:-1))}}>
     <div className="hhba-refined-job-head"><div><JobTitle job={jdJob}/><span className="hhba-dossier-status-pill" data-kind={isVerifiedMatchReport(jdJob)?'recommendation':'research'}>{isVerifiedMatchReport(jdJob)?'正式推荐 · 完整研究报告':jdJob.report_status==='COMPLETE'?'研究报告已形成 · 非正式推荐':jdJob.report_status==='DECLINED'?'研究判断不建议推荐':jdJob.reference_jd_kind==='AI_GENERATED_REFERENCE'?'AI 参考JD · 核验状态见下方':'研究记录 · 尚非正式推荐'}</span></div>
     <div className="hhba-native-score hhba-unified-score" aria-label={reportScore(jdJob)===null?'暂无可靠分数':reportScoreLabel(jdJob)+' '+reportScore(jdJob)+' 分'}><strong>{reportScore(jdJob)??'—'}{reportScore(jdJob)!==null&&<small>/100</small>}</strong><span>{reportScore(jdJob)===null?(pending?'等待评分':'暂无可靠分数'):reportScoreLabel(jdJob)}</span>
-    {onOptimize&&readableMatchReport(jdJob)&&<button type="button" disabled={!optimizationAvailable} className="hhba-native-optimize" title={jdJob.reference_jd_kind==='AI_GENERATED_REFERENCE'?'基于AI参考JD优化真实经历':!jdJob.jd_version_id||!jdJob.jd_sha256?'进入优化后尝试恢复 JD 存档；无法恢复时仅按明确标注的岗位参考资料优化':!optimizationAvailable?'请先关联简历':'针对所选岗位优化简历'} onClick={()=>{const complete=readableMatchReport(jdJob);if(complete)onOptimize(complete)}} aria-label={'针对'+(jdJob.title_zh||jdJob.title)+'优化简历'}><Sparkles size={13} aria-hidden="true"/> 优化简历</button>}
+    {onOptimize&&(allowArchivedOptimization?reopenableArchivedReport(jdJob):readableMatchReport(jdJob))&&<button type="button" disabled={!optimizationAvailable} className="hhba-native-optimize" title={jdJob.reference_jd_kind==='AI_GENERATED_REFERENCE'?'基于AI参考JD优化真实经历':!jdJob.jd_version_id||!jdJob.jd_sha256?'进入优化后尝试恢复 JD 存档；无法恢复时仅按明确标注的岗位参考资料优化':!optimizationAvailable?'请先关联简历':'针对所选岗位优化简历'} onClick={()=>{const complete=allowArchivedOptimization?reopenableArchivedReport(jdJob):readableMatchReport(jdJob);if(complete)onOptimize(complete)}} aria-label={'针对'+(jdJob.title_zh||jdJob.title)+'优化简历'}><Sparkles size={13} aria-hidden="true"/> 优化简历</button>}
     </div></div>
     <JobResearchDossier job={jdJob}/>
     <dl className="hhba-verification-facts"><div><dt>招聘来源</dt><dd>{confirmed(jdJob)||jdJob.reference_vacancy_verified?'官方岗位来源已核验':'尚未确认官方归属'}</dd></div><div><dt>完整岗位 JD</dt><dd>{jdJob.reference_jd_kind==='AI_GENERATED_REFERENCE'?'AI参考JD · 非官方原文':confirmed(jdJob)?'已取得完整原文':jdJob.jd_research?.facts.length?'已取得公开资料（非完整官方 JD）':jdJob.jd_research?.inference?'已完成 AI 职业方向研究':jdJob.evidence_excerpt||jdJob.requirements_basis?'已有待核验资料':pending&&!jdJob.jd_research?'等待研究':'尚未取得可核验原文'}</dd></div><div><dt>工作地点</dt><dd>{jdJob.location||'未知'}</dd></div><div><dt>薪资</dt><dd>{jdJob.salary||'未取得可确认薪资'}</dd></div><div><dt>投递状态</dt><dd>{jdJob.availability_status==='OPEN_LISTED'?'页面显示开放，仍需确认':'仍需官网确认'}</dd></div>{(jdJob.jd_checked_at||jdJob.checked_at)&&<div><dt>核验时间</dt><dd>{jdJob.jd_checked_at||jdJob.checked_at}</dd></div>}</dl>
