@@ -155,9 +155,9 @@ test('explicit storage consent, same-origin and actual file format are required'
 test('PDF larger than the old 3 MB vault ceiling now saves with authenticated attachment access',async()=>{
  const f=fixture();
  const large=Buffer.concat([
-  Buffer.from('%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n'),
+  Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n'),
   Buffer.alloc(3*1024*1024,32),
-  Buffer.from('\\n%%EOF\\n')
+  Buffer.from('\n%%EOF\n')
  ]);
  const saved=await invoke(f,'',PHONE_A,'POST',large);
  assert.equal(saved.response.status,201);
