@@ -24,6 +24,7 @@ type V5Report={
 };
 type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
+ research_candidates?:Array<{company:string;title:string;location:string;provisional:boolean}>;
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
  recovery?:{recovered_steps:number;recovered_failures:number};
@@ -558,6 +559,14 @@ export function V5TestPage({user}:{user:User|null}){
        {task?.timing?.first_report_elapsed_ms!=null?<span>首份报告 <strong>{friendlyDuration(task.timing.first_report_elapsed_ms)}</strong></span>:null}
       </div>
      </div>
+     {isActive&&(task?.research_candidates||[]).length>0?<div className="v5-live-leads" aria-label="实时发现的未核实岗位线索">
+      <strong className="v5-live-leads-title">正在逐条研究的岗位线索</strong>
+      <ul>{task!.research_candidates!.map((lead,index)=><li key={lead.company+lead.title+index}>
+       <span>{lead.company} · {lead.title}</span>
+       <small>{lead.location} · {lead.provisional?'等待本轮研究确认':'已发现，正在生成报告'}</small>
+      </li>)}</ul>
+      <p>仅为来源线索，不代表已核实企业招聘要求；完整报告完成后才纳入正式结果。</p>
+     </div>:null}
      {activityLog.length>1?<details className="v5-activity-history v5-classic-research-journal">
       <summary>查看本次打开期间的研究动态（{activityLog.length} 条）</summary>
       <ol>{activityLog.map((event,index)=><li key={event.kind+':'+event.at+':'+index}>
