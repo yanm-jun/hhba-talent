@@ -1,11 +1,48 @@
 import {useState} from 'react';
-import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck} from 'lucide-react';
+import {ChevronDown,FileText,FolderOpen,Link2,ShieldCheck,Sparkles,ArrowRight} from 'lucide-react';
 import {Link} from '../router';
 import {getSavedV4Report,linkSavedV4Reports,
  type SavedV4ReportDetail,type SavedV4ReportSummary,type MatchHistorySummary} from '../services/matchHistory';
 import type {PrivateResume} from '../services/privateResumes';
+import type {HistoryMatchedJob} from '../services/matchHistory';
+import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
+import {CandidateMatchNativeDialog} from './CandidateMatchNativeDialog';
+import {readableMatchReport} from '../services/verifiedMatchPresentation.mjs';
 
-function ReadableReport({report}:{report:SavedV4ReportDetail}){
+// The archive is account-owned and server-generated. It contains the original
+// posting identity and may have only an explicitly AI-generated reference JD.
+const archiveProfile:MatchProfile={
+ education:null,education_evidence:null,experience_years:null,experience_evidence:null,
+ skills:[],target_roles:[],warnings:[]
+};
+function archivedJob(job:HistoryMatchedJob,id:string):MatchedJob{
+ return {...job,id,company:job.company,title:job.title,title_zh:job.title,
+  location:job.location,official_url:job.official_url,source:'MATCH_HISTORY',
+  platform:job.recruitment_source_kind||'UNVERIFIED',remote:false,
+  reference_score:job.match_score??0,matched:job.matched||[],
+  not_evidenced:job.not_evidenced||[],needs_verification:[],
+  requirements_basis:job.requirements_basis||job.score_basis||''};
+}
+function completeArchivedJob(job:MatchedJob){
+ if(readableMatchReport(job))return true;
+ const reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE'&&
+  job.report_status==='COMPLETE'&&job.curated_suitable!==false&&
+  !!job.reference_jd?.trim()&&!!job.reference_jd_basis?.trim();
+ const official=job.jd_source_status==='VERIFIED_JD'&&
+  /^jd_[a-f0-9]{32}$/.test(job.jd_version_id||'')&&
+  /^[a-f0-9]{64}$/.test(job.jd_sha256||'');
+ const evidence=Number.isInteger(job.match_score)&&
+  !!job.research_detail?.score_explanation?.trim()&&
+  Array.isArray(job.research_detail.comparisons)&&job.research_detail.comparisons.length>0;
+ try{
+  const uri=new URL(job.official_url);
+  return (reference||official)&&!!evidence&&
+   uri.protocol==='https:'&&!uri.username&&!uri.password&&
+   !!job.company?.trim()&&!!job.title?.trim()&&!!job.location?.trim();
+ }catch{return false}
+}
+function ReadableReport({report,onOptimize,canOptimize}:{report:SavedV4ReportDetail;
+ onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean}){
  const job=report.job,detail=job.research_detail,reference=job.reference_jd_kind==='AI_GENERATED_REFERENCE';
  return <div className="hhba-saved-report-detail">
   <p className="hhba-saved-report-notice"><ShieldCheck size={15}/>
@@ -36,10 +73,20 @@ function ReadableReport({report}:{report:SavedV4ReportDetail}){
   {(detail?.extra_sections||[]).map((row,i)=><section key={i}><h5>{row.title}</h5><p>{row.content}</p></section>)}
   {job.official_url?.startsWith('https://')&&<p><a href={job.official_url} target="_blank" rel="noopener noreferrer">
    查看岗位来源（投递前需确认在招与官方归属）</a></p>}
+  {onOptimize&&completeArchivedJob(archivedJob(job,report.id))&&
+   <div className="hhba-saved-report-optimize" data-hhba-archived-optimize="true">
+    <strong><Sparkles size={15} aria-hidden="true"/> 针对这份报告优化简历</strong>
+    <p>{reference?'以 AI 参考 JD 为优化依据，不会将推测的资格要求当作企业官方信息。':
+     '使用这份已完成报告对应的岗位要求，在原 Word 上生成独立的优化版本。'}</p>
+    {canOptimize?<button type="button" onClick={()=>onOptimize(report)}>
+     <Sparkles size={15} aria-hidden="true"/> 优化简历 <ArrowRight size={15} aria-hidden="true"/></button>:
+     <p>需要先关联本次匹配使用的原 Word（DOCX），以保留原始版式。<Link to="/candidate/account/resume">前往我的简历</Link></p>}
+   </div>}
   <small>保存时间：{report.created_at.slice(0,16).replace('T',' ')} · 保存在当前账户，与浏览器是否开启无关。</small>
  </div>;
 }
-export function SavedMatchReportCard({summary}:{summary:SavedV4ReportSummary}){
+export function SavedMatchReportCard({summary,onOptimize,canOptimize}:{summary:SavedV4ReportSummary;
+ onOptimize?:(report:SavedV4ReportDetail)=>void;canOptimize?:boolean}){
  const [open,setOpen]=useState(false),[detail,setDetail]=useState<SavedV4ReportDetail|null>(null),
   [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const toggle=async()=>{
@@ -60,13 +107,14 @@ export function SavedMatchReportCard({summary}:{summary:SavedV4ReportSummary}){
   </button>
   {open&&<div>{busy?<p className="hhba-saved-report-loading">正在读取已保存的完整报告…</p>:
     error?<p role="alert">{error} <button type="button" onClick={()=>{setOpen(false);setDetail(null);}}>重试</button></p>:
-    detail?<ReadableReport report={detail}/>:null}</div>}
+    detail?<ReadableReport report={detail} onOptimize={onOptimize} canOptimize={canOptimize}/>:null}</div>}
  </div>;
 }
-export function SavedMatchReportFolder({reports,histories,loading,error}:{
- resumeId:string;reports:SavedV4ReportSummary[];histories:MatchHistorySummary[];
+export function SavedMatchReportFolder({resume,reports,histories,loading,error}:{
+ resume:PrivateResume;reports:SavedV4ReportSummary[];histories:MatchHistorySummary[];
  loading?:boolean;error?:string;
 }){
+ const [editing,setEditing]=useState<SavedV4ReportDetail|null>(null);
  const runs=new Map<string,SavedV4ReportSummary[]>();
  for(const report of reports){const saved=runs.get(report.run_id)||[];saved.push(report);runs.set(report.run_id,saved);}
  return <details className="hhba-private-match-reports">
@@ -79,7 +127,8 @@ export function SavedMatchReportFolder({reports,histories,loading,error}:{
    {[...runs.entries()].map(([runId,items])=><div key={runId} className="hhba-private-match-run">
     <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {items.length} / 20 份</strong>
      <small>{items[0].role_hint||'AI 智能匹配'} · 首次保存 {items[0].created_at.slice(0,10)}</small></div>
-    {items.map(report=><SavedMatchReportCard key={report.id} summary={report}/>)}
+    {items.map(report=><SavedMatchReportCard key={report.id} summary={report}
+     canOptimize={/\\.docx$/i.test(resume.name)} onOptimize={setEditing}/>)}
    </div>)}
    {histories.length>0&&<div className="hhba-private-match-history">
     <strong>原有已完成匹配历史</strong>
@@ -88,6 +137,12 @@ export function SavedMatchReportFolder({reports,histories,loading,error}:{
    </div>}
    <p className="hhba-private-match-footnote">报告属于你的账户；已保存的内容不会因关闭浏览器或重新登录丢失。不同匹配任务分别保留，原始简历不被覆盖。</p>
   </div>
+  {editing&&/\\.docx$/i.test(resume.name)&&
+   <CandidateMatchNativeDialog key={editing.id}
+    result={{matches:[archivedJob(editing.job,editing.id)],profile:archiveProfile}}
+    initialOptimizationJob={archivedJob(editing.job,editing.id)}
+    sourceResume={resume} accountScope={editing.id.slice(0,64)}
+    onClose={()=>setEditing(null)}/>}
  </details>;
 }
 export function UnlinkedSavedMatchReports({reports,resumes,onLinked}:{
