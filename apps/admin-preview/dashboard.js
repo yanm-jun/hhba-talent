@@ -91,7 +91,7 @@ function renderDailyOperations(report){
  status.textContent=rows.length+' 天 · '+(report.collectorStartedAt?'运营事件起始于 '+report.collectorStartedAt.slice(0,10):'运营事件采集时间尚未核实');
 }
 function updateGrowth(){
- renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
+ renderAiUsage();renderV4Operations();renderV4JobOperations();renderV5TaskHealth();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
  renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
@@ -493,6 +493,24 @@ function renderV4JobOperations(){
  add('因 D1 归档未确认而冷却重试',fmt.format(t.archiveSaveRetries||0)+' 次独立执行（非独立任务数）');
  for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 真实重试 '+fmt.format(x.retries)+' · 执行权等待 '+fmt.format(x.contentionWaits||0)+' · 继续 '+fmt.format(x.continued));
  for(const x of data.errors||[])add((x.lane==='verification'?'JD 核验':'报告生成')+' · '+x.code,fmt.format(x.count)+' 次');
+}
+function renderV5TaskHealth(){
+ const data=growth?.v5TaskHealth,state=byId('v5-task-health-state'),root=byId('v5-task-health-details');
+ if(!state||!root)return;
+ root.replaceChildren();
+ const ready=data?.quality==='collected'&&data.summary;
+ state.textContent=ready?'已读取 V5 加密任务的匿名 D1 状态（UTC）；不包含简历、岗位或任务身份':
+  data?.quality==='no_records'?'所选期间暂无 V5 任务记录；不等于所有系统均正常':'V5 任务统计不可用（请检查授权或数据库结构）';
+ if(!ready)return;
+ const add=(title,detail)=>{const box=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');
+  label.textContent=title;value.textContent=detail;box.append(label,value);root.append(box);};
+ const s=data.summary;
+ add('任务状态','已观察 '+fmt.format(s.observedTasks)+' · 运行中 '+fmt.format(s.activeTasks)+' · 已完成 '+fmt.format(s.completedTasks)+' · 已停止 '+fmt.format(s.cancelledTasks));
+ add('排查信号','可能无进度超过15分钟 '+fmt.format(s.noProgress15m)+' · 租约过期 '+fmt.format(s.expiredLeases)+' · 有失败后恢复状态 '+fmt.format(s.recoveringTasks));
+ add('过期但未关闭的任务',fmt.format(s.expiredRunningTasks)+' · 仅监测，不自动改写或删除用户记录');
+ add('已完成任务状态时间跨度',Number.isFinite(s.averageCompletedMs)?(s.averageCompletedMs/60000).toFixed(1)+' 分钟（创建到最后状态更新，非 AI 纯耗时）':'—');
+ for(const x of data.phases||[])add('当前阶段 '+x.phase,fmt.format(x.tasks)+' 份任务');
+ for(const x of data.lastErrors||[])add('最近记录的错误码 '+x.code,fmt.format(x.tasks)+' 份任务（不是错误发生次数）');
 }
 function renderV4MinuteOps(){
  const data=growth?.v4MinuteOps,state=byId('v4-minute-ops-state'),root=byId('v4-minute-ops-details');
