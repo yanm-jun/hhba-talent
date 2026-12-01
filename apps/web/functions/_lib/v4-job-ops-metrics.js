@@ -3,7 +3,7 @@
 // responses here. These are job-invocation counts, NOT unique jobs.
 const lanes=new Set(['verification','reporting']);
 const outcomes=new Set(['DONE','CACHED','CONTINUE','RETRY','STALE','FAILED']);
-const safeError=v=>typeof v==='string'&&/^AI_[A-Z0-9_]{4,72}$/.test(v)?v:'-';
+const safeError=v=>typeof v==='string'&&(/^(?:AI_[A-Z0-9_]{4,72}|MATCH_REPORT_ARCHIVE_PENDING)$/.test(v))?v:'-';
 const safeMillis=v=>Number.isFinite(v)&&v>=0?Math.min(86400000,Math.floor(v)):0;
 const count=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):0;
 export function v4JobMetricSample({started,finished=Date.now(),lane,status,error,evidence={},cached=false}={}){
@@ -40,6 +40,7 @@ export async function readV4JobOps(db,since,until){
     cached:sum(arr.filter(r=>r.outcome==='CACHED'),'executions'),
     continued:sum(arr.filter(r=>r.outcome==='CONTINUE'),'executions'),
     retries:sum(arr.filter(r=>r.outcome==='RETRY'),'executions'),
+    archiveSaveRetries:sum(arr.filter(r=>r.outcome==='RETRY'&&r.error_code==='MATCH_REPORT_ARCHIVE_PENDING'),'executions'),
     stale:sum(arr.filter(r=>r.outcome==='STALE'),'executions'),
     failed:sum(arr.filter(r=>r.outcome==='FAILED'),'executions'),
     verifiedJds:sum(arr,'verified_jds'),scoredJobs:sum(arr,'scored_jobs'),completedReports:sum(arr,'completed_reports'),referenceReports:sum(arr,'reference_reports'),

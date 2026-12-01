@@ -78,3 +78,20 @@ test('metrics remain a no-op without the additive reference-report migration',as
  old.exec(referenceMigration);
  assert.equal(old.prepare('PRAGMA table_info(hhba_v4_job_ops_daily)').all().some(v=>v.name==='reference_reports'),true);
 });
+
+test('independent report write failures keep the real archival retry code visible to operators',async()=>{
+ const {db,cloud}=fixture(),started=Date.parse('2026-12-01T10:00:00Z');
+ const observation=v4JobMetricSample({started,finished:started+3000,lane:'reporting',
+  status:'RETRY',error:'MATCH_REPORT_ARCHIVE_PENDING'});
+ assert.equal(observation.error_code,'MATCH_REPORT_ARCHIVE_PENDING');
+ assert.equal(await recordV4JobOps(cloud,observation),true);
+ const invalid=v4JobMetricSample({started,finished:started+3000,lane:'reporting',
+  status:'RETRY',error:'PRIVATE_RESUME_18800000001'});
+ assert.equal(invalid.error_code,'-','do not leak arbitrary private failure descriptions');
+ const summary=await readV4JobOps(cloud,'2026-12-01','2026-12-01');
+ assert.equal(summary.summary.archiveSaveRetries,1);
+ assert.equal(summary.summary.retries,1);
+ assert.equal(summary.errors[0].code,'MATCH_REPORT_ARCHIVE_PENDING');
+ assert.equal(summary.errors[0].count,1);
+ db.close();
+});
