@@ -128,7 +128,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
     <div className="hhba-private-match-run-title"><strong>岗位匹配任务 · {items.length} / 20 份</strong>
      <small>{items[0].role_hint||'AI 智能匹配'} · 首次保存 {items[0].created_at.slice(0,10)}</small></div>
     {items.map(report=><SavedMatchReportCard key={report.id} summary={report}
-     canOptimize={/\\.docx$/i.test(resume.name)} onOptimize={setEditing}/>)}
+     canOptimize={/\.docx$/i.test(resume.name)} onOptimize={setEditing}/>)}
    </div>)}
    {histories.length>0&&<div className="hhba-private-match-history">
     <strong>原有已完成匹配历史</strong>
@@ -137,7 +137,7 @@ export function SavedMatchReportFolder({resume,reports,histories,loading,error}:
    </div>}
    <p className="hhba-private-match-footnote">报告属于你的账户；已保存的内容不会因关闭浏览器或重新登录丢失。不同匹配任务分别保留，原始简历不被覆盖。</p>
   </div>
-  {editing&&/\\.docx$/i.test(resume.name)&&
+  {editing&&/\.docx$/i.test(resume.name)&&
    <CandidateMatchNativeDialog key={editing.id}
     result={{matches:[archivedJob(editing.job,editing.id)],profile:archiveProfile}}
     initialOptimizationJob={archivedJob(editing.job,editing.id)}
