@@ -59,6 +59,8 @@ function oneJobCheckpoint(checkpoint,url,job,lane,{referenceFirst=false}={}){
   phase:lane==='verification'?'verification':referenceFirst?'reference':'reporting',
    search_mode:checkpoint.search_mode,candidate_target:checkpoint.candidate_target,final_target:checkpoint.final_target,
    source_stop_target:checkpoint.source_stop_target,
+   research_goal:checkpoint.research_goal,
+   employer_search_goal:checkpoint.employer_search_goal,
    rows:[[url,structuredClone(job)]],
   toolUrls:(checkpoint.toolUrls||[]).filter(x=>proofUrls.has(x)),profile:checkpoint.profile,
   round:checkpoint.round||0,rounds:[],sourceLeads:[],observedSearchSources:[],
