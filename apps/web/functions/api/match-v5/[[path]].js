@@ -122,7 +122,10 @@ export async function onRequest(context){
    // production V4 failure mode and V5 makes readiness a hard precondition.
    if(!await driverReady(env))return fail('V5_BACKGROUND_NOT_READY',503);
    if(body?.consent!==true||body?.recovery_consent!==true)return fail('V5_EXPLICIT_CONSENT_REQUIRED',403);
-   const resume=redactForModel(String(body?.resume_text||body?.text||''),20000);
+   const rawResume=String(body?.resume_text||body?.text||'');
+    // Never silently discard later work or education paragraphs.
+    if(rawResume.length>20000)return fail('V5_RESUME_TOO_LONG',413);
+    const resume=redactForModel(rawResume,20000);
    if(resume.replace(/\s/g,'').length<40)return fail('V5_RESUME_REQUIRED',400);
    const role=typeof body.role==='string'?body.role.trim().slice(0,300):'',
     city=typeof body.city==='string'?body.city.trim().slice(0,150):'';

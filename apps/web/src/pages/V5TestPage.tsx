@@ -37,7 +37,10 @@ const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(seconds<60)return seconds+' 秒';
  return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 };
-const friendlyError=(error:string)=>/^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
+const MAX_V5_RESUME_LENGTH=20000;
+const friendlyError=(error:string)=>error==='V5_RESUME_TOO_LONG'?
+ '简历超过当前 V5 单次完整分析支持的 20,000 字。为避免遗漏后半段经历，系统不会截断后继续生成报告；请先核对或精简。':
+ /^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
 };
@@ -282,6 +285,7 @@ export function V5TestPage({user}:{user:User|null}){
   if(!loggedIn||!testsReady)return;
   if(!consent){setError('请先同意 AI 简历分析和岗位匹配。');return;}
   if(resume.replace(/\s/g,'').length<40){setError('请先上传可读取的简历，或粘贴至少40字的经历内容。');return;}
+   if(resume.length>MAX_V5_RESUME_LENGTH){setError('V5_RESUME_TOO_LONG');return;}
   setBusy(true);setError('');
   try{
    const result=await api<{task_id:string;background_scheduled:boolean}>('/start','POST',{
@@ -411,6 +415,7 @@ export function V5TestPage({user}:{user:User|null}){
        <textarea className="v5-textarea" aria-label="简历文字" value={resume}
         onChange={e=>{setResume(e.target.value);if(fileName)setFileName('');setSelectedResumeId(null);}}
         placeholder="粘贴完整工作经历、项目经历和技能信息"/>
+       {resume.length>MAX_V5_RESUME_LENGTH?<p className="v5-error" role="alert">已识别 {resume.length.toLocaleString('zh-CN')} 字，超过当前 20,000 字完整分析容量。系统不会静默舍弃后半段内容，请先核对或精简。</p>:null}
       </details>
       <header className="v5-section-title">
        <h2>2. 选择工作方向</h2>
@@ -431,7 +436,7 @@ export function V5TestPage({user}:{user:User|null}){
        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
        <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
       </label>
-      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40}
+      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
        {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始智能匹配'} <ArrowRight size={17}/>
       </button>
