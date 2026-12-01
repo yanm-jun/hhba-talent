@@ -1,7 +1,7 @@
 // HHBA V5 dedicated OpenAI Responses adapter. One bounded request per durable
 // invocation. No V4 orchestration, source ranking or legacy keyword weights.
 import {recordV5ProviderAttempt} from './v5-provider-metrics.js';
-import {v5CompleteDiscoveryJobs} from './v5-stream-jobs.js';
+import {V5DiscoveryCursor} from './v5-stream-jobs.js';
 const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
 const DEFAULT_MODEL='gpt-6.2-sol';
 export const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
@@ -33,7 +33,8 @@ export function v5ParseJson(output){
 export async function v5ReadResponseStream(response,{onDiscoveryJob=null}={}){
  if(!response.body?.getReader)throw failure('AI_V5_INVALID_RESPONSE',502);
  const reader=response.body.getReader(),decoder=new TextDecoder();
- let buffer='',text='',completed=null,failed=false,usage=null,emittedJobs=0;
+ let buffer='',text='',completed=null,failed=false,usage=null;
+ const discoveryCursor=onDiscoveryJob?new V5DiscoveryCursor():null;
  const onEvent=async block=>{
   const lines=block.split(/\r?\n/);
   const data=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n');
@@ -43,8 +44,8 @@ export async function v5ReadResponseStream(response,{onDiscoveryJob=null}={}){
   if(kind==='response.output_text.delta'&&typeof event.delta==='string')text+=event.delta;
   if(kind==='response.output_text.done'&&!text&&typeof event.text==='string')text=event.text;
   if(onDiscoveryJob&&(kind==='response.output_text.delta'||kind==='response.output_text.done')){
-   const candidates=v5CompleteDiscoveryJobs(text);
-   while(emittedJobs<candidates.length)await onDiscoveryJob(candidates[emittedJobs++]);
+   const candidates=discoveryCursor.consume(text);
+   for(const candidate of candidates)await onDiscoveryJob(candidate);
   }
   if(kind==='response.completed'){completed=event.response||null;usage=completed?.usage||null;}
   if(kind==='response.failed'||kind==='response.incomplete'||kind==='error')failed=true;

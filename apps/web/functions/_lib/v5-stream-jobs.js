@@ -32,18 +32,33 @@ function fullObjectEnd(s,start){
  }
  return -1;
 }
-export function v5CompleteDiscoveryJobs(text){
- if(typeof text!=='string')return [];
- const begin=rootJobsStart(text);if(begin<0)return [];
- const jobs=[];let i=begin;
- while(i<text.length){
-  while(i<text.length&&/[\s,]/.test(text[i]))i++;
-  if(i>=text.length||text[i]===']')break;
-  if(text[i]!=='{')break;
-  const end=fullObjectEnd(text,i);if(end<0)break;
-  let value;try{value=JSON.parse(text.slice(i,end+1));}catch{break;}
-  if(!value||typeof value!=='object'||Array.isArray(value))break;
-  jobs.push(value);i=end+1;
+// Stateful cursor avoids rescanning every previously accepted job for each
+// SSE delta. Partial objects are retried, not leaked to the client/UI.
+export class V5DiscoveryCursor {
+ constructor(){this.cursor=null;this.finished=false;}
+ consume(text){
+  if(this.finished||typeof text!=='string')return [];
+  if(this.cursor===null){
+   const begin=rootJobsStart(text);
+   if(begin<0)return [];
+   this.cursor=begin;
+  }
+  const jobs=[];let i=this.cursor;
+  while(i<text.length){
+   while(i<text.length&&/[\s,]/.test(text[i]))i++;
+   if(i>=text.length)break;
+   if(text[i]===']'){this.finished=true;i++;break;}
+   if(text[i]!=='{')break;
+   const end=fullObjectEnd(text,i);if(end<0)break;
+   let value;try{value=JSON.parse(text.slice(i,end+1));}catch{break;}
+   if(!value||typeof value!=='object'||Array.isArray(value))break;
+   jobs.push(value);i=end+1;
+  }
+  this.cursor=i;
+  return jobs;
  }
- return jobs;
+}
+// Public pure helper for standalone validation and backwards compatibility.
+export function v5CompleteDiscoveryJobs(text){
+ return new V5DiscoveryCursor().consume(text);
 }
