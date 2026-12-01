@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newV5State,normalizeJob,jobUrl,addResearchBatch,acceptsReport,putReport,
- publicSnapshot,V5_TARGET} from '../functions/_lib/v5-core.js';
+ publicSnapshot,V5_TARGET,V5_BONUS_TARGET,v5ReportTarget} from '../functions/_lib/v5-core.js';
 import {v5Provider,v5ParseJson,discoveryPrompt,reportPrompt} from '../functions/_lib/v5-provider.js';
 const resume='任职山东区域督导，负责门店团队培训、销售流程跟进、CRM 数据分析和活动复盘。';
 const id='11111111-1111-4111-8111-111111111111';
@@ -40,21 +40,23 @@ test('V5 grounding requires literal CV quote and literal AI reference JD quote',
  assert.equal(acceptsReport({...validReport(),match_score:101},resume,job).reason,'SCORE');
  assert.equal(acceptsReport({decision:'DECLINE',reason:'需外语能力，现有简历缺证据'},resume,job).kind,'DECLINE');
 });
-test('20 is a qualified REPORT delivery target, not a candidate search cap',()=>{
+test('new tasks deliver 21 independently qualified reports for the 20-report promise',()=>{
  const state=newV5State(id,resume,'督导','济南');
  const jobs=Array.from({length:35},(_,i)=>candidate(i+1));
  assert.equal(addResearchBatch(state,jobs).added,35);
  const first=state.candidates[0];
  assert.equal(putReport(state,first.id,{kind:'DECLINE',reason:'缺少资格'}),true);
  assert.equal(state.reports.length,0);
- for(const j of state.candidates.slice(1,21)){
+ for(const j of state.candidates.slice(1,22)){
   assert.equal(putReport(state,j.id,acceptsReport(validReport(),resume,j)),true);
  }
- assert.equal(state.reports.length,V5_TARGET);
+ assert.equal(state.reports.length,V5_BONUS_TARGET);
  assert.equal(state.status,'COMPLETE');
  assert.equal(state.candidates.length,35);
- assert.equal(publicSnapshot(state).qualified_reports,20);
- assert.equal(publicSnapshot(state).reports.length,20);
+ assert.equal(publicSnapshot(state).qualified_reports,21);
+ assert.equal(publicSnapshot(state).target,20);
+ assert.equal(publicSnapshot(state).delivery_target,21);
+ assert.equal(publicSnapshot(state).reports.length,21);
  assert.equal(publicSnapshot(state).excluded_jobs,1);
 });
 test('invalid reports cannot inflate the visible total',()=>{
@@ -290,4 +292,18 @@ test('V5 rejects more third-party board hostnames including subdomains',()=>{
  assert.equal(jobUrl('https://apply.liepin.com/job/5'),null);
  assert.equal(jobUrl('https://jobs.jobright.ai/apply/5'),null);
  assert.equal(jobUrl('https://recruitment.example.cn/jobs/1'),'https://recruitment.example.cn/jobs/1');
+});
+
+// Already-created encrypted V5 tasks were contracted for 20. Do not
+// silently change their scope when deploying the bonus-report feature.
+test('legacy V5 checkpoints without a delivery marker retain their 20-report target',()=>{
+ const state=newV5State(id,resume,'督导','济南');
+ delete state.delivery_target;
+ assert.equal(v5ReportTarget(state),V5_TARGET);
+ assert.equal(publicSnapshot(state).target,20);
+ assert.equal(publicSnapshot(state).delivery_target,20);
+ addResearchBatch(state,Array.from({length:20},(_,i)=>candidate(i+1)));
+ for(const job of state.candidates)putReport(state,job.id,acceptsReport(validReport(),resume,job));
+ assert.equal(state.reports.length,20);
+ assert.equal(state.status,'COMPLETE');
 });
