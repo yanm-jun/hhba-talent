@@ -244,11 +244,13 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
         .map(normalizeJob).filter(Boolean).map(j=>j.id));
        const fromStream=[];
        for(const candidate of state.candidates){
-        if(!provisionalIds.has(candidate.id))continue;
+        if(candidate.reference_status!=='STREAM_PENDING')continue;
         if(confirmed.has(candidate.id)){
+         // A retried search may confirm a lead checkpointed before a network
+         // interruption in a previous research step.
          candidate.reference_status='PENDING';
          fromStream.push(candidate);
-        }else{
+        }else if(provisionalIds.has(candidate.id)){
          candidate.reference_status='DECLINED';candidate.excluded=true;
          candidate.reject_reason='流式线索未被最终模型结果确认';
         }
