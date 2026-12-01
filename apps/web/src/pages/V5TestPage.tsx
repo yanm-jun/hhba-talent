@@ -15,6 +15,7 @@ import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestone
 import '../styles/v5-candidate-workspace.css';
 import '../styles/v5-legacy-20261124.css';
 import '../styles/consumer-v5.css';
+import '../styles/v5-p1-experience.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -459,6 +460,8 @@ export function V5TestPage({user}:{user:User|null}){
         {item.label}{item.id==='reports'&&count>0?<span>{count}</span>:null}
        </button>)}
      </nav>
+     {isActive&&v5View!=='explore'?<button type="button" className="v5-secondary v5-intelligence-stop" disabled={busy}
+      onClick={()=>{void cancel();}}><XCircle size={14}/> 停止并保留当前报告</button>:null}
     </section>:null}
     {taskId&&v5View==='portrait'?<section className="v5-panel v5-portrait-panel" aria-label="职业画像">
      <h2>职业画像 · 依据你的真实简历</h2>
