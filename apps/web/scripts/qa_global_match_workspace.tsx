@@ -63,7 +63,7 @@ window.fetch=async (input,init)=>{
  if(url.startsWith('/api/'))return reply({});
  return realFetch(input,init);
 };
-history.replaceState({},'', '/candidate/match');
+history.replaceState({},'', '/candidate/match-legacy');
 localStorage.setItem('hhba_real_auth_token','SYNTHETIC_QA_ONLY');
 const user={id:'synthetic-a',display_name:'测试',account_types:['candidate']} as unknown as User;
 const malformedCompleteJob={
@@ -93,8 +93,8 @@ function Harness(){
  const [showPremiumReports,setShowPremiumReports]=useState(false);
  Object.assign(window,{qaShowMalformedReport:()=>setShowMalformed(true),qaShowMaterialOnly:()=>setShowMaterial(true),
   qaShowResearchHero:()=>setShowResearchHero(true),qaShowPremiumReports:()=>setShowPremiumReports(true)});
- return <MatchWorkspaceHost key={session} route={route} workspace={<CandidateMatchPage user={user} embedded={route!=='/candidate/match'} hosted hostRoute={route}/>}>
-  <nav aria-label="QA navigation"><Link to="/">测试首页</Link> · <Link to="/companies/library">测试行业馆</Link> · <Link to="/candidate/account/match">测试工作台匹配</Link> · <Link to="/candidate/match">测试独立匹配</Link> · <button onClick={()=>{setSession('b');navigate('/');}}>模拟切换账户</button></nav>
+ return <MatchWorkspaceHost key={session} route={route} workspace={<CandidateMatchPage user={user} embedded={route!=='/candidate/match-legacy'} hosted hostRoute={route}/>}>
+  <nav aria-label="QA navigation"><Link to="/">测试首页</Link> · <Link to="/companies/library">测试行业馆</Link> · <Link to="/candidate/account/match-legacy">测试工作台匹配</Link> · <Link to="/candidate/match-legacy">测试独立匹配</Link> · <button onClick={()=>{setSession('b');navigate('/');}}>模拟切换账户</button></nav>
   {isMatchWorkspaceRoute(route)?<main><MatchWorkspaceSlot/></main>:<main data-testid="current-route">{route}</main>}
   {showMalformed&&<section data-testid="qa-malformed-report">
    <ReportFirstMatchExperience profile={malformedProfile} jobs={[malformedCompleteJob,malformedIncompleteJob]}
