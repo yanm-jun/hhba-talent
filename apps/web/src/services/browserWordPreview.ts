@@ -30,7 +30,7 @@ export async function loadBrowserWordRenderer():Promise<DocxRenderer>{
 }
 async function assertPreviewSafe(bytes:Uint8Array){
  const loader=(window as WordWindow).JSZip;
- if(!loader||bytes.length<100||bytes.length>3*1024*1024)
+ if(!loader||bytes.length<100||bytes.length>12*1024*1024)
   throw Error('Word 文件无法安全预览。');
  const zip=await loader.loadAsync(bytes);
  const entries=Object.values(zip.files);
