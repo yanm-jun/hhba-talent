@@ -8,6 +8,7 @@ const schema=readFileSync(new URL('../d1/20261130_v4_saved_match_reports.sql',im
 function fixture(){
  const sql=new DatabaseSync(':memory:');
  sql.exec('CREATE TABLE hhba_auth_users(phone TEXT PRIMARY KEY);');
+ sql.prepare('INSERT INTO hhba_auth_users(phone) VALUES(?)').run('15500000000');
  sql.exec(schema);
  const authDb={prepare:query=>({bind:(...args)=>({
   first:async()=>sql.prepare(query).get(...args)
