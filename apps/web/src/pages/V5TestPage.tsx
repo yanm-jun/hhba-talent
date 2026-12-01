@@ -19,8 +19,9 @@ type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
  reference_jd:string;reference_disclaimer:string;resume_quote:string;match_score:number;
  reference_jd_kind?:'VERIFIED_OFFICIAL_JD'|'AI_GENERATED_REFERENCE';jd_version_id?:string;jd_sha256?:string;jd_verified_at?:string;
+ evidence_tier?:'A_VERIFIED_OFFICIAL_JD'|'C_REACHABLE_SOURCE'|'D_UNVERIFIED_SOURCE';
  evidence_coverage_percent?:number;score_method?:string;
- reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
+ reason:string;comparisons:{requirement:string;requirement_quote?:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
 };
 type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
@@ -68,7 +69,7 @@ export function V5TestPage({user}:{user:User|null}){
   [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
   [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
   [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
-  [sortMode,setSortMode]=useState<'score'|'name'>('score'),[reportFilter,setReportFilter]=useState('');
+  [sortMode,setSortMode]=useState<'quality'|'score'|'name'>('quality'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
  const currentTaskIdRef=useRef<string|null>(null),reportHeadingRef=useRef<HTMLHeadingElement|null>(null),focusAfterMoveRef=useRef(false);
  const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
@@ -77,7 +78,8 @@ export function V5TestPage({user}:{user:User|null}){
  const reports=useMemo(()=>{
   const query=reportFilter.trim().toLocaleLowerCase();
   const filtered=query?rawReports.filter(r=>(r.title+' '+r.company+' '+r.location).toLocaleLowerCase().includes(query)):rawReports;
-  return sortMode==='name'?[...filtered].sort((a,b)=>(a.company+a.title).localeCompare(b.company+b.title,'zh-CN')):filtered;
+  return sortMode==='name'?[...filtered].sort((a,b)=>(a.company+a.title).localeCompare(b.company+b.title,'zh-CN')):
+   sortMode==='score'?[...filtered].sort((a,b)=>b.match_score-a.match_score):filtered;
  },[rawReports,reportFilter,sortMode]);
  const position=v5SelectedIndex(reports,selectedReportId),report=reports[position]||null;
  useEffect(()=>{if(!selectedReportId&&report?.source_url)setSelectedReportId(report.source_url);},[selectedReportId,report?.source_url]);
@@ -145,7 +147,7 @@ export function V5TestPage({user}:{user:User|null}){
  const activateTask=(id:string)=>{
   currentTaskIdRef.current=id;lastQualifiedRef.current=null;
   setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
-  setReportFilter('');setSortMode('score');setError('');
+  setReportFilter('');setSortMode('quality');setError('');
   setNewReportCount(0);setActivityLog([]);setConnection('connecting');
  };
  useEffect(()=>{
@@ -629,8 +631,9 @@ export function V5TestPage({user}:{user:User|null}){
      </label>
      <label>排列方式
       <select aria-label="岗位排序" value={sortMode} disabled={wordDirty&&openPanel==='optimize'}
-       onChange={event=>setSortMode(event.target.value as 'score'|'name')}>
-       <option value="score">匹配推荐顺序</option>
+       onChange={event=>setSortMode(event.target.value as 'quality'|'score'|'name')}>
+       <option value="quality">证据质量优先</option>
+       <option value="score">仅按匹配分数</option>
        <option value="name">企业名称</option>
       </select>
      </label>
@@ -668,6 +671,7 @@ export function V5TestPage({user}:{user:User|null}){
        <span className="v5-chip is-good">有证据匹配 {report.comparisons?.filter(item=>item.status==='MATCH').length||0} 项</span>
        <span className="v5-chip">部分适配 {report.comparisons?.filter(item=>item.status==='PARTIAL').length||0} 项</span>
        <span className="v5-chip is-gap">尚需补足 {report.comparisons?.filter(item=>item.status==='GAP').length||0} 项</span>
+       <span className="v5-chip">{report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'?'A · 官方 JD 原文':report.source_status==='SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'?'C · 来源可访问 / JD 未核验':'D · 招聘来源待核实'}</span>
       </div>
       <div className="v5-source-caveat"><ShieldCheck size={17} style={{flex:'none',marginTop:1}}/>
        <span>{report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'&&report.jd_version_id?
@@ -710,6 +714,7 @@ export function V5TestPage({user}:{user:User|null}){
          {item.status==='MATCH'?'经历吻合':item.status==='PARTIAL'?'部分适配':'需要补足'}
         </span>
         <p>{item.analysis}</p>
+        {report.reference_jd_kind==='VERIFIED_OFFICIAL_JD'&&item.requirement_quote?<small>官方 JD 原文依据：{item.requirement_quote}</small>:null}
         {item.resume_evidence?<small>简历依据：{item.resume_evidence}</small>:null}
        </div>)}
       </div>
