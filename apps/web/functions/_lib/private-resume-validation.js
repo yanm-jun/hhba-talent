@@ -2,7 +2,12 @@
 // This is NOT a malware scanner. Files remain private and are served only
 // as attachments (never executed/inline-previewed). A dedicated AV scanner
 // is required before sharing files with employers or other processors.
-export const RESUME_LIMIT_BYTES=3*1024*1024;
+export const RESUME_WORD_LIMIT_BYTES=12*1024*1024;
+export const RESUME_PDF_LIMIT_BYTES=64*1024*1024;
+export const RESUME_LIMIT_BYTES=RESUME_PDF_LIMIT_BYTES;
+export function resumeLimitForName(name){
+ return /\.docx$/i.test(name)?RESUME_WORD_LIMIT_BYTES:/\.pdf$/i.test(name)?RESUME_PDF_LIMIT_BYTES:0;
+}
 export const RESUME_MAX_PER_ACCOUNT=3;
 export const STORAGE_CONSENT_VERSION='private-resume-storage-v1';
 export const DOCX_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -60,13 +65,13 @@ function checkDocx(bytes){
   if(name==='[Content_Types].xml')hasTypes=true;
   if(name==='word/document.xml')hasDocument=true;
   expanded+=uncompressed;
-  if(expanded>24*1024*1024)return reject('DOCX_EXPANSION_LIMIT');
+  if(expanded>96*1024*1024)return reject('DOCX_EXPANSION_LIMIT');
   pos=end;
  }
  if(pos!==start+length||!hasTypes||!hasDocument)return reject('INVALID_DOCX_CONTAINER');
 }
 export function validateResumeBytes(bytes,filename,maxBytes=RESUME_LIMIT_BYTES){
- if(!(bytes instanceof Uint8Array)||bytes.length<30||bytes.length>maxBytes)
+ if(!(bytes instanceof Uint8Array)||bytes.length<30||bytes.length>Math.min(maxBytes,resumeLimitForName(filename)))
   return reject('INVALID_RESUME_SIZE');
  const isPdf=/\.pdf$/i.test(filename),isDocx=/\.docx$/i.test(filename);
  if(!isPdf&&!isDocx)return reject('INVALID_FILENAME');
