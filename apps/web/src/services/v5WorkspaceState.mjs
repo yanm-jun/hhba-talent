@@ -17,7 +17,7 @@ export function v5StageText(task){
  if(task.status==='CANCELLED')return '研究已停止，已有报告已保存';
  if(task.status==='COMPLETE')return '本次岗位研究已完成';
  switch(task.stage){
-  case 'PROFILE':return '正在理解你的职业经历';
+  case 'PROFILE':return (task.resume_segments_total||0)>1?'正在完整理解简历 · '+(task.resume_segments_done||0)+'/'+task.resume_segments_total+' 段':'正在理解你的职业经历';
   case 'SEARCH':return '正在搜索企业岗位';
   case 'REPORT':return '正在形成岗位匹配报告';
   default:return '正在继续研究';
@@ -26,6 +26,7 @@ export function v5StageText(task){
 export function v5EventText(event){
  switch(event?.kind){
   case 'PROFILE_READY':return '职业经历分析已完成';
+   case 'PROFILE_SEGMENT_READY':return '已分析原文第 '+event.completed+' / '+event.total+' 段，正在保留全部经历继续研究';
   case 'CANDIDATES_FOUND':return event.added>0?'新发现 '+event.added+' 条岗位线索':'岗位线索已更新';
   case 'PUBLIC_HINTS_REUSED':
   case 'OFFICIAL_HINTS_REUSED':return event.added>0?'复用了 '+event.added+' 条公开岗位线索':'已复用公开岗位线索';

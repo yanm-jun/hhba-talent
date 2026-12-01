@@ -105,10 +105,11 @@ export async function v5Call(env,payload,stage,options={}){
   throw e;
  }
 }
-export function profilePrompt(state){
+export function profilePrompt(state,{resumeText=state.resume,part=1,total=1}={}){
  return {
   instructions:'你是 HHBA V5 的履历理解顾问。只根据用户授权简历提取可迁移的真实职业经历和求职方向。输出纯 JSON {career_summary,role_directions,skills,industry_experience,location_preference}；各字段均为不含个人姓名、联系方式、学校、身份证、私密地址、逐字简历、内部客户信息的概括性职业表达。不要虚构工作年限、学历或业绩。此步骤不得联网检索。',
-  input:JSON.stringify({resume_text:state.resume,desired_role:state.role,preferred_city:state.city}),
+  input:JSON.stringify({resume_text:resumeText,segment_number:part,segment_total:total,
+    desired_role:state.role,preferred_city:state.city}),
   tool_choice:'none'
  };
 }

@@ -7,6 +7,7 @@ import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5
 import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 import {v5ArchiveCreate} from './v5-archive.js';
+import {v5ResumeSegments,v5MergeProfileSegments} from './v5-resume-segments.js';
 // Separate optional consent captured before research; never inferred for old tasks.
 // COMPLETE must retry archival without repeating paid model calls.
 export async function v5ArchiveOnCompletion(env,id,owner=null){
@@ -135,15 +136,34 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    state.status='COMPLETE';state.stage='COMPLETE';
    state.completed_at_ms=state.completed_at_ms||Date.now();
   }else if(!state.search_profile){
-   // The public web-search tool never receives the raw applicant CV.
-   const output=await v5Call(env,profilePrompt(state),'resume-profile',{fetcher});
-   const profile=output.json,summary=typeof profile?.career_summary==='string'?profile.career_summary.trim():'';
-   if(summary.length<12||summary.length>1600)throw Object.assign(Error('AI_V5_PROFILE_INVALID'),{code:'AI_V5_PROFILE_INVALID'});
-   const onlyStrings=xs=>Array.isArray(xs)?xs.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.slice(0,180)):[]; 
-   state.search_profile={career_summary:summary,role_directions:onlyStrings(profile.role_directions),
-    skills:onlyStrings(profile.skills),industry_experience:onlyStrings(profile.industry_experience)};
-   state.stage='SEARCH';
-   state.last_event={kind:'PROFILE_READY',at:Date.now()};
+   // Each private segment is analyzed once, then durably checkpointed.
+   // Raw resume paragraphs are NEVER sent to public web search.
+   const segments=v5ResumeSegments(state.resume);
+   const done=Array.isArray(state.profile_segments)?state.profile_segments:[];
+   if(done.length>=segments.length)
+    throw Object.assign(Error('V5_PROFILE_SEGMENTS_INVALID'),{code:'V5_PROFILE_SEGMENTS_INVALID'});
+   const output=await v5Call(env,profilePrompt(state,{
+    resumeText:segments[done.length],part:done.length+1,total:segments.length
+   }),'resume-profile',{fetcher});
+   const profile=output.json;
+   const summary=typeof profile?.career_summary==='string'?profile.career_summary.trim():'';
+   if(summary.length<12||summary.length>1600)
+    throw Object.assign(Error('AI_V5_PROFILE_INVALID'),{code:'AI_V5_PROFILE_INVALID'});
+   const onlyStrings=xs=>Array.isArray(xs)?xs.filter(x=>typeof x==='string'&&x.trim())
+    .map(x=>x.trim().slice(0,180)):[];
+   state.profile_segments=[...done,{career_summary:summary,role_directions:onlyStrings(profile.role_directions),
+    skills:onlyStrings(profile.skills),industry_experience:onlyStrings(profile.industry_experience)}];
+   state.profile_segments_done=state.profile_segments.length;
+   state.profile_segments_total=segments.length;
+   if(state.profile_segments_done===segments.length){
+    state.search_profile=v5MergeProfileSegments(state.profile_segments);
+    state.stage='SEARCH';
+    state.last_event={kind:'PROFILE_READY',at:Date.now()};
+   }else{
+    state.stage='PROFILE';
+    state.last_event={kind:'PROFILE_SEGMENT_READY',at:Date.now(),
+     completed:state.profile_segments_done,total:segments.length};
+   }
    trackUsage(state,'resume-profile',output);
   }else{
    // Reuse only public official-source *hints*, never raw job requirements.

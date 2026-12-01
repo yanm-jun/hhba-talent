@@ -9,6 +9,7 @@
 // POST /api/match-v5/background-step (opaque Workflow capability, no bearer)
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {redactForModel} from '../../_lib/resume-match-core.js';
+import {V5_MAX_RESUME_LENGTH} from '../../_lib/v5-resume-segments.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
 import {v5Provider} from '../../_lib/v5-provider.js';
 import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadState,
@@ -124,8 +125,8 @@ export async function onRequest(context){
    if(body?.consent!==true||body?.recovery_consent!==true)return fail('V5_EXPLICIT_CONSENT_REQUIRED',403);
    const rawResume=String(body?.resume_text||body?.text||'');
     // Never silently discard later work or education paragraphs.
-    if(rawResume.length>20000)return fail('V5_RESUME_TOO_LONG',413);
-    const resume=redactForModel(rawResume,20000);
+    if(rawResume.length>V5_MAX_RESUME_LENGTH)return fail('V5_RESUME_TOO_LONG',413);
+    const resume=redactForModel(rawResume,rawResume.length);
    if(resume.replace(/\s/g,'').length<40)return fail('V5_RESUME_REQUIRED',400);
    const role=typeof body.role==='string'?body.role.trim().slice(0,300):'',
     city=typeof body.city==='string'?body.city.trim().slice(0,150):'';

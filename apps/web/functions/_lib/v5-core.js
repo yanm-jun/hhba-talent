@@ -112,6 +112,8 @@ export const publicSnapshot=state=>({
  id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
  delivery_target:v5ReportTarget(state),
  archive_autosave_enabled:state.auto_archive_consent===true,
+  resume_segments_done:state.profile_segments_done||0,
+  resume_segments_total:state.profile_segments_total||null,
  candidates_found:state.candidates.length,search_rounds:state.search_rounds,
  public_assets_reused:state.public_assets_reused||0,
  last_event:state.last_event||null,

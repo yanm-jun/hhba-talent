@@ -22,13 +22,13 @@ type V5Report={
  reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
 };
-type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;candidates_found:number;
+type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
  recovery?:{recovered_steps:number;recovered_failures:number};
  stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
- last_event?:{kind:string;at:number;added?:number};last_success_at_ms?:number|null;
+ last_event?:{kind:string;at:number;added?:number;completed?:number;total?:number};last_success_at_ms?:number|null;
  last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type ArchiveRow={task_id:string;report_count:number;archived_at_ms:number};
@@ -39,9 +39,9 @@ const friendlyDuration=(milliseconds:number|null|undefined)=>{
  if(seconds<60)return seconds+' 秒';
  return Math.floor(seconds/60)+' 分 '+seconds%60+' 秒';
 };
-const MAX_V5_RESUME_LENGTH=20000;
+const MAX_V5_RESUME_LENGTH=120000;
 const friendlyError=(error:string)=>error==='V5_RESUME_TOO_LONG'?
- '简历超过当前 V5 单次完整分析支持的 20,000 字。为避免遗漏后半段经历，系统不会截断后继续生成报告；请先核对或精简。':
+ '这份简历超过当前安全单次上传上限（120,000 字），系统不会静默丢弃后半段经历。请先整理文件后重试。':
  /^(V5_|AI_V5_|INTERNAL_|STORAGE_|PROVIDER_)/.test(error)?'操作暂未完成，请检查网络后重试；如持续出现，请联系平台支持。':error;
 const safeJobUrl=(u:string)=>{
  try{const x=new URL(u);return x.protocol==='https:'?x.toString():null;}catch{return null;}
