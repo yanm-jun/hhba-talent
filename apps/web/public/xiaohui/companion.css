@@ -1,0 +1,24 @@
+/* All interaction is confined to the pet and its optional close button. */
+.hhba-pet-layer{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:70;isolation:isolate;contain:layout style paint}
+.hhba-pet{position:absolute;left:0;top:0;width:156px;height:156px;pointer-events:none;will-change:transform;transition:transform 580ms cubic-bezier(.22,.82,.26,1.10);--lean:0deg;--turn:0deg;--peek:0px;--drag-lean:0deg;--lift:0px}
+.hhba-pet[data-dragging=true],.hhba-pet[data-instant=true]{transition:none}
+.hhba-pet-pose{position:absolute;inset:0;transform-origin:50% 75%;transform:translateX(var(--peek)) translateY(var(--lift)) perspective(520px) rotateY(var(--turn)) rotateZ(calc(var(--lean) + var(--drag-lean)));transition:transform 440ms cubic-bezier(.22,.75,.3,1.08);pointer-events:none}
+.hhba-pet[data-dragging=true] .hhba-pet-pose{transition:transform 100ms linear}
+.hhba-pet[data-hidden=true][data-side=left]{--lean:26deg;--turn:-25deg}
+.hhba-pet[data-hidden=true][data-side=right]{--lean:-26deg;--turn:25deg}
+.hhba-pet[data-hidden=true][data-peeking=true][data-side=left]{--peek:10px;--lean:19deg}
+.hhba-pet[data-hidden=true][data-peeking=true][data-side=right]{--peek:-10px;--lean:-19deg}
+.hhba-pet-stage{position:absolute;inset:0;pointer-events:none}
+.hhba-pet-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden;pointer-events:none}
+.hhba-pet-stage canvas.is-rendering{visibility:visible}
+.hhba-pet-photo{position:absolute;top:52.3%;left:50%;width:87.57%;height:auto;transform:translate(-50%,-50%);transform-origin:50% 96.49%;pointer-events:none;user-select:none}
+.hhba-pet-photo.has-renderer{visibility:hidden}
+.hhba-pet-hit{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;padding:0;box-shadow:none;pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-touch-callout:none;clip-path:polygon(15% 27%,23% 15%,38% 12%,50% 8%,62% 12%,77% 15%,85% 27%,93% 48%,88% 65%,85% 82%,72% 94%,28% 94%,15% 82%,12% 65%,7% 48%)}
+.hhba-pet[data-dragging=true] .hhba-pet-hit{cursor:grabbing}
+.hhba-pet-hit:focus-visible{background:transparent;outline:2px solid #3885dc;outline-offset:-4px}
+.hhba-pet-close{position:absolute;z-index:3;top:1px;right:1px;width:32px;height:32px;display:grid;place-items:center;border:1px solid rgba(100,116,139,.24);border-radius:50%;background:#fff;color:#4b5563;box-shadow:0 2px 9px #0002;pointer-events:auto;cursor:pointer;font:22px/1 system-ui;padding:0;touch-action:manipulation}
+.hhba-pet-close[hidden]{display:none}
+.hhba-pet-close:focus-visible{outline:2px solid #3885dc;outline-offset:2px}
+.hhba-pet[data-side=right] .hhba-pet-close{right:auto;left:1px}
+@media(max-width:700px){.hhba-pet{width:102px;height:102px}.hhba-pet-close{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){.hhba-pet,.hhba-pet-pose{transition:none!important}}
