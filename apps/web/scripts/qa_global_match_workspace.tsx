@@ -108,7 +108,7 @@ function Harness(){
     jobs={[]} officialJobs={[]}/>
   </section>}
   {showPremiumReports&&<section data-testid="qa-premium-reports">
-   <ReportFirstMatchExperience profile={profile} pending={true} progressStage="writing"
+   <ReportFirstMatchExperience profile={profile} pending={false} progressStage="writing"
     jobs={[{...malformedCompleteJob,official_url:'https://careers.example.test/premium/1',
      research_candidate_url:'https://careers.example.test/premium/1',title:'首份区域管理报告',curated_suitable:true,evidence_score_status:'AI_REFERENCE_JD_SCORED',
      research_detail:{score_explanation:'综合考察实际经验',comparisons:[{requirement:'岗位运营',resume_evidence:'区域门店经营',status:'supported',analysis:'存在匹配依据'}],strengths:'有区域门店管理经验',risks:'仍须补充相关证明'}},
