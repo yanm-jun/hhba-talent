@@ -8,6 +8,7 @@ import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 import {v5ArchiveCreate} from './v5-archive.js';
 import {v5CollectVerifiedJobJd} from './v5-verified-public-jd.js';
+import {readFreshJobJdByUrl} from './job-jd-archive.js';
 import {v5BackfillPublicJdIdentities} from './v5-jd-backfill.js';
 // Optional public source validation runs AFTER each private report checkpoint
 // but can overlap with later paid AI research in that same V5 durable step.
@@ -78,8 +79,18 @@ async function researchOne(env,state,job,{fetcher,probeSource}){
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
   return {jobId:job.id,sourceStatus,excluded:true};
- const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus}),'reference-report',{fetcher});
- const assessment=acceptsReport(output.json,state.resume,job);
+ // Read only the exact, still-fresh, independently verified employer JD.
+ // Public D1/R2 may be unavailable: never block a useful clearly labelled AI reference report.
+ let officialJd=null;
+ try{
+  const cached=await readFreshJobJdByUrl(env,job.source_url);
+  if(cached?.fresh===true&&cached.canonical_url===job.source_url&&
+   cached.posting_status!=='CLOSED'&&cached.id&&cached.jd_sha256&&
+   typeof cached.full_jd==='string'&&cached.full_jd.length>=80)officialJd=cached;
+ }catch{/* cache failures cannot stop private matching */}
+ const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus},{officialJd}),
+  'reference-report',{fetcher});
+ const assessment=acceptsReport(output.json,state.resume,job,{officialJd});
  return {jobId:job.id,sourceStatus,assessment,usage:output.usage,latency_ms:output.latency_ms};
 }
 function applyResearchResult(state,result){
