@@ -161,9 +161,18 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    const row=await env.HHBA_PNVS_AUTH_DB.prepare(
     'SELECT revoked,expires_at,phone FROM hhba_auth_sessions WHERE token_hash=?'
    ).bind(state.session_hash).first();
-   if(!sessionValid(row,now)||row.phone!==state.session_phone){
+   // User-requested background work has a separate, single-task capability
+   // lasting no longer than the encrypted task TTL. This DOES NOT authorize
+   // account reads or report viewing: those always require a fresh login.
+   // A revoked/deleted or cross-account login remains an immediate hard stop.
+   const authorized=state.recovery_consent===true&&
+    Number.isSafeInteger(state.background_authorized_until_ms)&&
+    state.background_authorized_until_ms>now&&
+    state.background_authorized_until_ms<=task.created_at_ms+23*3600*1000;
+   if(!row||row.revoked||row.phone!==state.session_phone||
+      (!sessionValid(row,now)&&!authorized)){
     await v5Cancel(env,id,task.owner_hash);
-    return {status:'CANCELLED',reason:'SESSION_EXPIRED'};
+    return {status:'CANCELLED',reason:row?.revoked?'SESSION_REVOKED':'SESSION_EXPIRED'};
    }
   }
   if(state.next_step_after&&state.next_step_after>now&&!state.candidates.some(eligibleJob))return {
