@@ -84,3 +84,18 @@ test('reports are ordered by descending grounded score and open card is anchored
  assert.match(views,/已接收检索来源/);
  assert.match(views,/检索来源是实际收到的网页引用/);
 });
+
+test('twenty different employers have a separate evidence-driven exploration goal, not a fake report completion percentage',()=>{
+ const types=read('../src/services/resumeMatch.ts');
+ assert.match(types,/employer_target\?:number/);
+ assert.match(types,/employer_count\?:number/);
+ assert.match(views,/report\?\.research_goal==='EMPLOYER_COVERAGE_V1'/);
+ assert.match(views,/report\?\.employer_count/);
+ assert.match(views,/aria-label="不同企业的具体岗位研究覆盖"/);
+ assert.match(views,/role="progressbar"/);
+ assert.match(views,/employerCount\} \/ \{employerGoal\} 家/);
+ assert.match(views,/不代表所有招聘与官方 JD 均已核验/);
+ assert.match(css,/hhba-rf-employer-progress-track/);
+ assert.match(main,/completedReports=\{ready\.length\}/,
+  'Siri orb continues to show actually completed reports, never the employer count');
+});
