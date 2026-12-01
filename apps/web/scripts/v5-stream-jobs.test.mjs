@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {v5CompleteDiscoveryJobs} from '../functions/_lib/v5-stream-jobs.js';
+import {v5CompleteDiscoveryJobs,V5DiscoveryCursor} from '../functions/_lib/v5-stream-jobs.js';
 import {v5ReadResponseStream,v5Call} from '../functions/_lib/v5-provider.js';
 import {addStreamedJob,addResearchBatch,eligibleJob,newV5State,publicSnapshot} from '../functions/_lib/v5-core.js';
 const good={company:'企业官网公司',title:'区域督导',location:'济南',source_url:'https://careers.example.cn/jobs/director-123'};
@@ -48,4 +48,31 @@ test('streaming objects remain unverified and cannot count as reviewed/recommend
  const batch=addResearchBatch(state,[good],{previouslyStreamed:1});
  assert.equal(batch.added,0);assert.equal(state.empty_searches,0);
  assert.equal(eligibleJob(added),true);assert.equal(state.search_rounds,1);
+});
+
+test('stateful streaming discovery cursor never reparses or reemits completed jobs',()=>{
+ const jobs=Array.from({length:160},(_,i)=>({company:'官方公司'+i,title:'销售顾问'+i,
+  location:'济南',source_url:'https://careers.example.cn/jobs/'+i}));
+ const payload=JSON.stringify({research_summary:'先完成工作经历理解',jobs});
+ const reader=new V5DiscoveryCursor();let feed='',received=[],lastCursor=0;
+ for(let i=0;i<payload.length;i+=17){
+  feed+=payload.slice(i,i+17);
+  received.push(...reader.consume(feed));
+  if(reader.cursor!==null){
+   assert.ok(reader.cursor>=lastCursor,'cursor advances monotonically');
+   lastCursor=reader.cursor;
+  }
+ }
+ assert.deepEqual(received,jobs);
+ assert.equal(reader.finished,true);
+ assert.deepEqual(reader.consume(feed),[]);
+});
+test('stateful parser cannot turn partial source objects into verified postings',()=>{
+ const reader=new V5DiscoveryCursor();
+ const x=JSON.stringify({jobs:[good,other]});
+ const at=x.indexOf('},')+2;
+ assert.deepEqual(reader.consume(x.slice(0,at)),[good]);
+ assert.deepEqual(reader.consume(x.slice(0,at)),[]);
+ assert.deepEqual(reader.consume(x),[other]);
+ assert.deepEqual(reader.consume(x),[]);
 });
