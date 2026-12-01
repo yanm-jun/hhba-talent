@@ -156,7 +156,8 @@ test('the CV vault embeds saved report folder below word versions; archive sync 
  assert.match(api,/getSessionTask\(env,session\)/);
  assert.match(api,/completedV4JobDeltas\(/);
  assert.match(api,/archiveAcceptedV4Report\(db/);
- assert.match(worker,/archiveAcceptedV4Report\(env\.HHBA_PNVS_AUTH_DB/);
+ assert.match(worker,/const result=await save\(env\.HHBA_PNVS_AUTH_DB/);
+ assert.match(worker,/await persistCompletedReport\(env,/);
  assert.match(worker,/phone:session\.phone/);
  assert.doesNotMatch(api,/body\?.(?:jobs|matches|match_score|resume_text)/);
 });

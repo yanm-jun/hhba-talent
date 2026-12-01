@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {candidateRevision} from '../functions/_lib/v4-research-pipeline.js';
 import {reconcileV4JobWork,claimV4JobWork,finishV4JobWork} from '../functions/_lib/v4-job-work-queue.js';
-import {independentJobKey,v4JobExecutorEnabled,mergeIndependentV4Jobs,runIndependentV4Job,v4IndependentJobTransport} from '../functions/_lib/v4-job-executor.js';
+import {independentJobKey,v4JobExecutorEnabled,mergeIndependentV4Jobs,runIndependentV4Job,v4IndependentJobTransport,persistCompletedReport} from '../functions/_lib/v4-job-executor.js';
 const schema=readFileSync(new URL('../d1/20261126_v4_job_work_queue.sql',import.meta.url),'utf8');
 const taskKey='b'.repeat(64),url='https://careers.real.test/job/22';
 const candidate=()=>({company:'真实雇主',title:'区域督导',location:'上海',requirements:'销售运营经验',employer_proof_url:url});
@@ -15,6 +15,24 @@ function fixture(){
  const env={HHBA_V4_JOB_EXECUTOR_ENABLED:'1',HHBA_V4_JOB_QUEUE_ENABLED:'1',HHBA_PNVS_AUTH_DB:db};
  return {db,env};
 }
+test('the D1 report archive must confirm durability before work is acknowledged',async()=>{
+ const details={phone:'16600000000',taskKey,generation:0,resumeId:null,role:'区域督导',
+  job:{company:'示例企业'},checkpoint:{search_mode:'source_pool',research_goal:'EMPLOYER_COVERAGE_V1',final_target:20}};
+ const env={HHBA_PNVS_AUTH_DB:{}};
+ let writes=0;
+ const simulate=async(_db,args)=>{writes++;assert.equal(args.deliveryLimit,21);return {saved:false}};
+ await assert.rejects(()=>persistCompletedReport(env,details,simulate),/MATCH_REPORT_ARCHIVE_NOT_PERSISTED/);
+ const recovered=await persistCompletedReport(env,details,async()=>({saved:true}));
+ assert.equal(recovered.saved,true);
+ const alreadyFull=await persistCompletedReport(env,details,async()=>({saved:false,limitReached:true}));
+ assert.equal(alreadyFull.limitReached,true);
+ assert.equal(writes,1);
+ const source=readFileSync(new URL('../functions/_lib/v4-job-executor.js',import.meta.url),'utf8');
+ assert.match(source,/if\(lane==='reporting'&&acceptedV4Report\(previous.job\)\)/);
+ assert.match(source,/HHBA_V4_ARCHIVE_RETRY_WITHOUT_MODEL/);
+ assert.match(source,/done=false;retryError='MATCH_REPORT_ARCHIVE_PENDING'/);
+ assert.match(source,/return \{status:'RETRY',lane,error:retryError\}/);
+});
 test('executor is strictly gated by both queue and active worker deployment flags',async()=>{
  assert.equal(v4JobExecutorEnabled({}),false);
  assert.equal(v4JobExecutorEnabled({HHBA_V4_JOB_EXECUTOR_ENABLED:'1'}),false);
