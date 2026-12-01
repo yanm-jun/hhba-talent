@@ -166,7 +166,11 @@ with sync_playwright() as p:
         expect(page.locator(".v5-classic-research-now")).to_be_visible(timeout=30000)
         expect(page.locator(".v5-classic-research-steps .is-active")).to_have_count(1)
         expect(page.get_by_role("progressbar",name="完整匹配报告进度")).to_have_attribute("aria-valuenow","0")
+        # The first-report waiting card lives in the Reports tab. The
+        # exploration counters remain visible in the Exploration tab.
+        page.get_by_role("tab",name="研究报告",exact=False).click()
         expect(page.get_by_text("正在等待第一份完整报告")).to_be_visible()
+        page.get_by_role("tab",name="机会探索").click()
         assert page.locator(".v5-classic-research-output-heading strong").is_visible()
         no_overflow(page,device+"-zero-reports")
         page.screenshot(path=str(OUT/(device+"-zero-progress.png")),full_page=True,animations="disabled")
