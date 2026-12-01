@@ -36,7 +36,7 @@ def response_for(path,include_task=True):
           "encrypted_private_storage":True,"background_driver_ready":True}}
     if path.startswith("/api/match-v5/history"):
         return {"ok":True,"tasks":[{"task_id":TASK,"state":"RUNNING","phase":"REPORT",
-            "updated_at_ms":1730000000000,"expires_at_ms":1930000000000}]} if include_task else {"ok":True,"tasks":[]}
+            "created_at_ms":1729999000000,"updated_at_ms":1730000000000,"expires_at_ms":1930000000000}]} if include_task else {"ok":True,"tasks":[]}
     if path.startswith("/api/match-v5/archives"):
         return {"ok":True,"archives":[]}
     if path.startswith("/api/match-v5/active"):
