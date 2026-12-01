@@ -91,7 +91,7 @@ function renderDailyOperations(report){
  status.textContent=rows.length+' 天 · '+(report.collectorStartedAt?'运营事件起始于 '+report.collectorStartedAt.slice(0,10):'运营事件采集时间尚未核实');
 }
 function updateGrowth(){
- renderAiUsage();renderV4Operations();renderV4JobOperations();renderV5TaskHealth();renderV5ProviderOps();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
+ renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4QueueHealth();renderV5TaskHealth();renderV5ProviderOps();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
  renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
@@ -493,6 +493,23 @@ function renderV4JobOperations(){
  add('因 D1 归档未确认而冷却重试',fmt.format(t.archiveSaveRetries||0)+' 次独立执行（非独立任务数）');
  for(const x of data.stages||[])add(x.lane==='verification'?'JD 核验独立执行':'报告独立执行','成功 '+fmt.format(x.done)+' · 真实重试 '+fmt.format(x.retries)+' · 执行权等待 '+fmt.format(x.contentionWaits||0)+' · 继续 '+fmt.format(x.continued));
  for(const x of data.errors||[])add((x.lane==='verification'?'JD 核验':'报告生成')+' · '+x.code,fmt.format(x.count)+' 次');
+}
+function renderV4QueueHealth(){
+ const data=growth?.v4QueueHealth,state=byId('v4-queue-health-state'),root=byId('v4-queue-health-details');
+ if(!state||!root)return;root.replaceChildren();
+ const ready=data?.quality==='collected'&&data.summary;
+ state.textContent=ready?'匿名 D1 队列状态快照；旧租约到期不代表岗位已失败，也不自动删除用户成果':
+  data?.quality==='no_records'?'当前没有未完成的独立执行行':'V4 队列无法查询，请检查 D1 授权';
+ if(!ready)return;
+ const add=(title,content)=>{const row=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong');
+ label.textContent=title;value.textContent=content;row.append(label,value);root.append(row);};
+ const s=data.summary;
+ add('队列总览','尚未标记完成 '+fmt.format(s.unfinished)+' · 当前有效租约 '+fmt.format(s.activeLeases));
+ add('需要排查','等待可领 '+fmt.format(s.duePending)+' · 租约到期 '+fmt.format(s.expiredLeases));
+ add('旧记录','超过24小时未更新 '+fmt.format(s.older24Hours)+' · 超过48小时 '+fmt.format(s.older48Hours));
+ for(const x of data.lanes||[])add(x.lane==='verification'?'JD 核验':'报告生成',
+  '待处理 '+fmt.format(x.pending)+' · 租约未完 '+fmt.format(x.leased)+
+  ' · 租约过期 '+fmt.format(x.expiredLeases));
 }
 function renderV5TaskHealth(){
  const data=growth?.v5TaskHealth,state=byId('v5-task-health-state'),root=byId('v5-task-health-details');
