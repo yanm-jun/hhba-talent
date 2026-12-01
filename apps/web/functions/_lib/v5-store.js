@@ -258,6 +258,7 @@ export async function v5Delete(env,id,owner){
  ).bind(id,owner).run();
  if(deleted.meta?.changes!==1)throw v5Error('V5_DELETE_DB_FAILED');
  // The private task's non-identifying delivery-counter row must also go.
- await env.HHBA_PNVS_AUTH_DB.prepare('DELETE FROM hhba_v5_delivery_observability WHERE task_id=?').bind(id).run().catch(()=>{});
+ try{await env.HHBA_PNVS_AUTH_DB.prepare('DELETE FROM hhba_v5_delivery_observability WHERE task_id=?').bind(id).run();}
+ catch{/* Legacy test or pre-migration D1: private deletion has already succeeded. */}
  return true;
 }
