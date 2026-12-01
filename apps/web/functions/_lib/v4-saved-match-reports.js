@@ -22,7 +22,7 @@ async function ownerResume(db,phone,resumeId){
   .bind(phone,resumeId).first();
  return row?.id||null;
 }
-export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resumeId=null,roleHint='',job}){
+export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resumeId=null,roleHint='',job,deliveryLimit=null}){
  if(!sqlReady(db)||typeof phone!=='string'||!phone||!acceptedV4Report(job))
   return {saved:false};
  const safe=safeHistoryJobs([{...job,v4_source:true}])[0];
@@ -53,17 +53,35 @@ export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resum
  if(new TextEncoder().encode(payload).byteLength>1500000)throw Error('MATCH_REPORT_TOO_LARGE');
  const rank=safe.jd_source_status==='VERIFIED_JD'?2:1;
  const now=iso();
- const result=await db.prepare(
-  'INSERT INTO hhba_v4_saved_match_reports '+
-  '(run_id,job_hash,phone,resume_id,role_hint,report_rank,job_json,created_at,updated_at) '+
-  'VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(run_id,job_hash) DO UPDATE SET '+
+ // Only explicitly marked employer-first sessions have a 21-report delivery
+ // contract. Legacy 20/30/50-result tasks never inherit a new cap.
+ const cap=Number.isSafeInteger(deliveryLimit)&&deliveryLimit===21?21:null;
+ const columns='(run_id,job_hash,phone,resume_id,role_hint,report_rank,job_json,created_at,updated_at) ';
+ const placeholders=cap?
+  'SELECT ?,?,?,?,?,?,?,?,? WHERE ('+
+   '(SELECT COUNT(*) FROM hhba_v4_saved_match_reports WHERE run_id=? AND phone=?)<? '+
+   'OR EXISTS (SELECT 1 FROM hhba_v4_saved_match_reports WHERE run_id=? AND job_hash=? AND phone=?)) ':
+  'VALUES(?,?,?,?,?,?,?,?,?) ';
+ // The INSERT ... SELECT predicate and its cardinality test execute inside
+ // one atomic SQLite write. Two independent job workers cannot both consume
+ // the 21st slot. Existing URL/hash upgrades remain allowed at full capacity.
+ const statement='INSERT INTO hhba_v4_saved_match_reports '+columns+placeholders+
+  'ON CONFLICT(run_id,job_hash) DO UPDATE SET '+
   'resume_id=COALESCE(hhba_v4_saved_match_reports.resume_id,excluded.resume_id),'+
-  'role_hint=CASE WHEN hhba_v4_saved_match_reports.role_hint<>\'\' THEN hhba_v4_saved_match_reports.role_hint ELSE excluded.role_hint END,'+
+  'role_hint=CASE WHEN hhba_v4_saved_match_reports.role_hint<>\\'\\' THEN hhba_v4_saved_match_reports.role_hint ELSE excluded.role_hint END,'+
   'report_rank=excluded.report_rank,job_json=excluded.job_json,updated_at=excluded.updated_at '+
   'WHERE hhba_v4_saved_match_reports.phone=excluded.phone '+
-  'AND excluded.report_rank>=hhba_v4_saved_match_reports.report_rank'
- ).bind(run,jobHash,phone,owned,String(roleHint||'').slice(0,160),rank,payload,now,now).run();
+  'AND excluded.report_rank>=hhba_v4_saved_match_reports.report_rank';
+ const args=[run,jobHash,phone,owned,String(roleHint||'').slice(0,160),rank,payload,now,now];
+ if(cap)args.push(run,phone,cap,run,jobHash,phone);
+ const result=await db.prepare(statement).bind(...args).run();
  if(result?.success!==true)throw Error('MATCH_REPORT_SAVE_FAILED');
+ if(cap&&result.meta?.changes===0){
+  const existing=await db.prepare(
+   'SELECT 1 AS present FROM hhba_v4_saved_match_reports WHERE phone=? AND run_id=? AND job_hash=?'
+  ).bind(phone,run,jobHash).first();
+  if(!existing)return {saved:false,limitReached:true,run_id:run,job_hash:jobHash};
+ }
  return {saved:true,run_id:run,job_hash:jobHash};
 }
 export async function listSavedV4Reports(db,phone){
