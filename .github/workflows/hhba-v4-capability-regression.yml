@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'apps/web/functions/_lib/v4-*.js'
+      - 'apps/web/functions/_lib/unified-public-job-hints.js'
+      - 'apps/web/functions/_lib/v5-public-assets.js'
+      - 'apps/web/scripts/unified-public-job-hints.test.mjs'
       - 'services/match-background/**'
       - 'apps/web/functions/_lib/simple-match-v4.js'
       - 'apps/web/functions/api/match-v4/**'
@@ -72,7 +75,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test apps/web/scripts/job-research-dossier.contract.test.mjs
+      - run: node --test apps/web/scripts/job-research-dossier.contract.test.mjs apps/web/scripts/unified-public-job-hints.test.mjs
       - run: node --test apps/web/scripts/v4-http524-resume.test.mjs
       - run: node --test apps/web/scripts/v4-paid-resource-budget.test.mjs
       - run: node --test apps/web/scripts/v4-saved-match-reports.test.mjs apps/web/scripts/archived-report-unified.contract.test.mjs
