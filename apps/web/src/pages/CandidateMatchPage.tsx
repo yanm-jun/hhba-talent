@@ -615,6 +615,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
       notice={working?'':error}
       sourceText={optimizationSource||undefined}
       sourceResume={savedId?savedFiles.find(item=>item.id===savedId&&/\.docx$/i.test(item.name)):undefined}
+      preferredCities={options.preferred_cities||[]}
       accountScope={String(user?.id||'')}
       resumeStorage={result&&file&&!savedId&&!duplicateCheckError&&!duplicateChecking&&!duplicateReview&&/\.(?:docx|pdf)$/i.test(file.name)?{
         available:true,saved:false,consent:saveConsent,saving:saveBusy,
