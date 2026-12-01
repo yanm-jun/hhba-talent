@@ -1,10 +1,13 @@
 import type {NativeMatchProgress} from '../services/resumeMatch';
 import {HHBASiriReferenceOrb} from './HHBASiriReferenceOrb';
 
-export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,completedReports}:{
+export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,completedReports,targetReports=20}:{
  pending:boolean;failed:boolean;stage:NativeMatchProgress;message:string;stale:boolean;
- taskId:string;completedReports:number;
+ taskId:string;completedReports:number;targetReports?:number;
 }){
+ const goal=Number.isSafeInteger(targetReports)&&targetReports>0?targetReports:20;
+ const done=Number.isFinite(completedReports)?Math.min(goal,Math.max(0,Math.trunc(completedReports))):0;
+ const progress=100*done/goal;
  const animated=pending&&!failed&&!stale;
  const phase=failed||stale?'paused':!pending?'completed':
    ['preparing','parsing','planning'].includes(stage)?'analyzing':
@@ -16,6 +19,13 @@ export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,comp
    <div className="hhba-rf-glass-stage">
     <HHBASiriReferenceOrb taskId={taskId} completedReports={completedReports}
      phase={phase} active={animated}/>
+   </div>
+   <div className="hhba-rf-report-progress" aria-label="研究报告完成进度">
+    <div className="hhba-rf-progress-caption"><span>已完成 {done} / {goal} 份报告</span><strong>{Math.round(progress)}%</strong></div>
+    <div className="hhba-rf-progress-track" role="progressbar" aria-label="已完成研究报告"
+     aria-valuemin={0} aria-valuemax={goal} aria-valuenow={done} aria-valuetext={`已完成 ${done} 份，共 ${goal} 份`}>
+     <span className="hhba-rf-progress-fill" style={{width:progress+'%'}}/>
+    </div>
    </div>
    <div className="hhba-rf-intelligence-copy">
     <span className="hhba-rf-intelligence-kicker">HHBA · AI CAREER INTELLIGENCE</span>
