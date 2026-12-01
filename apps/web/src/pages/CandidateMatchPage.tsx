@@ -49,6 +49,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
  const [consent,setConsent]=useState(false);
  const [availability,setAvailability]=useState<'loading'|'ready'|'disabled'>('loading');
  const [options,setOptions]=useState<MatchOptions>({country:'CN',remote_only:false,role_hint:'',limit:10});
+ const [preferredCityText,setPreferredCityText]=useState('');
  const [working,setWorking]=useState(false);
  const [partialJobs,setPartialJobs]=useState<MatchedJob[]>([]);
  const [researchReport,setResearchReport]=useState<MatchResearchReport>();
@@ -279,7 +280,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   taskOpen.current=true;sessionTask.current=task;pendingStart.current=null;setRestoringTask(true);setTaskFailure(false);
   setWorking(true);setStage('preparing');setActivity(null);setExecution(null);setError('');setResult(null);setPartialJobs([]);setResearchReport(undefined);setResearchJobs([]);
   previewController.current?.abort();wordVersionRequest.current?.abort();setFile(null);setSavedId(task.resume_id||'');setPreviewText(task.text);setPreviewLoaded(true);setConsent(false);
-  const opts=managedMatchOptions(task);setOptions(opts);setOptimizationSource(redactResumeTextLocally(task.text));
+  const opts=managedMatchOptions(task);setOptions(opts);setPreferredCityText(opts.preferred_cities?.join('、')||'');setOptimizationSource(redactResumeTextLocally(task.text));
   lastSearch.current={text:task.text,options:opts,resumeId:task.resume_id||undefined};
   try{
    const matched=await submitExtractedResumeText(task.text,opts,true,abort.signal,task.resume_id||undefined,
@@ -372,7 +373,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
    const task=registration?.task;
    const searchText=task?.text??previewText,searchOptions=task?managedMatchOptions(task):options;
    setOptimizationSource(redactResumeTextLocally(searchText));
-   if(task){matchResumeId=task.resume_id||'';if(registration?.attached){setFile(null);setSavedId(matchResumeId);setPreviewText(task.text);setOptions(searchOptions);}}
+   if(task){matchResumeId=task.resume_id||'';if(registration?.attached){setFile(null);setSavedId(matchResumeId);setPreviewText(task.text);setOptions(searchOptions);setPreferredCityText(searchOptions.preferred_cities?.join('、')||'');}}
    // The non-managed compatibility path has no session-task record, but a
    // submitted AI request is still real work and must retain its failure UI.
    researchStarted=true;
@@ -566,10 +567,10 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
         <div className="hhba-ai-mainland-only"><span>工作区域</span><strong>中国大陆</strong><small>不推荐港澳台或境外岗位</small></div>
         <div className="hhba-ai-fields hhba-ai-fields-one">
          <label>意向城市（优先研究，全国其他城市继续补充）
-          <input value={(options.preferred_cities||[]).join('、')} maxLength={160}
+          <input value={preferredCityText} maxLength={160}
            placeholder="例如：济南、青岛、上海；留空即全国"
            disabled={working||checkingTask}
-           onChange={e=>setOptions(x=>({...x,preferred_cities:e.target.value.split(/[、,，;；\n]+/).map(c=>c.trim()).filter(Boolean)}))}/>
+           onChange={e=>{setPreferredCityText(e.target.value);setOptions(x=>({...x,preferred_cities:e.target.value.split(/[、,，;；\n]+/).map(c=>c.trim()).filter(Boolean)}));}}/>
          </label>
          <p className="hhba-ai-notice">填写的城市是优先顺序，不会排除其他中国大陆的真实适配岗位。</p>
         </div>
