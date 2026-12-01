@@ -447,3 +447,53 @@ test('expired report lease reserves a recoverable slot against additional verifi
  assert.equal(recovered?.job_key,report.job_key);
  assert.equal(recovered?.attempts,2);
 });
+
+test('new employer-first sessions admit at most twenty-one actual reference report jobs, not every discovered posting',async()=>{
+ const {BONUS_REPORT_TARGET,v4ReportDeliveryLimit,v4ReferenceReportSelection}=
+  await import('../functions/_lib/v4-curated-reports.js');
+ const urls=Array.from({length:48},(_,i)=>url+'/bonus-'+String(i));
+ const cp={phase:'research',search_mode:'source_pool',research_goal:'EMPLOYER_COVERAGE_V1',
+  employer_search_goal:20,source_stop_target:20,final_target:20,
+  rows:urls.map((u,i)=>[u,{company:'企业'+i,title:'区域督导',location:'广州',requirements:'实际要求'+i}]),
+  matches:[],processedEarlier:[],processedEvidence:[]};
+ assert.equal(v4ReportDeliveryLimit(cp),BONUS_REPORT_TARGET);
+ assert.equal(v4ReportDeliveryLimit({...cp,research_goal:undefined}),20);
+ assert.equal(v4ReferenceReportSelection(cp).size,21);
+ const desired=await desiredV4JobWork(taskKey,0,cp);
+ assert.equal(desired.filter(x=>x.lane==='verification').length,48,
+  'the report limit does not reduce JD/candidate research');
+ assert.equal(desired.filter(x=>x.lane==='reporting').length,21,
+  'exactly twenty-one independent initial report jobs can be scheduled');
+ const legacy=await desiredV4JobWork(taskKey,0,{...cp,research_goal:undefined});
+ assert.equal(legacy.filter(x=>x.lane==='reporting').length,48,
+  'already-paid legacy job contracts do not silently change');
+ const {db,local}=fixture();
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1000,maxChanges:100});
+ await reconcileV4JobWork(db,taskKey,0,cp,{now:1001,maxChanges:100});
+ assert.equal(local.prepare("SELECT COUNT(*) AS n FROM hhba_v4_job_work_queue WHERE lane='reporting'").get().n,21);
+ local.close();
+});
+test('declined reports free their slot, and true completed reference reports occupy exactly one each',async()=>{
+ const {v4ReferenceReportSelection}=await import('../functions/_lib/v4-curated-reports.js');
+ const urls=Array.from({length:26},(_,i)=>url+'/replacement-'+String(i));
+ const rows=urls.map((u,i)=>[u,{company:'企业'+i,title:'督导',location:'广州'}]);
+ const reference=i=>({research_candidate_url:urls[i],official_url:urls[i],company:'企业'+i,
+  source_type:'站外官方招聘',reference_jd_kind:'AI_GENERATED_REFERENCE',
+  reference_jd:'岗位职责详解',reference_jd_basis:'可核验来源',
+  curated_suitable:true,match_score:82,report_status:'COMPLETE',
+  research_detail:{score_explanation:'对应真实经历',comparisons:[]}});
+ const cp={phase:'research',search_mode:'source_pool',research_goal:'EMPLOYER_COVERAGE_V1',
+  employer_search_goal:20,source_stop_target:20,final_target:20,rows,
+  matches:[{official_url:urls[0],research_candidate_url:urls[0],report_status:'DECLINED',
+   curated_suitable:false},reference(1)],priorState:{matches:[]}};
+ const chosen=v4ReferenceReportSelection(cp);
+ assert.equal(chosen.size,21);
+ assert.equal(chosen.has(urls[0]),false);
+ assert.equal(chosen.has(urls[21]),true,'a genuine replacement receives the freed slot');
+ assert.equal(chosen.has(urls[1]),true,'completed evidence is never displaced');
+ cp.matches=urls.slice(0,21).map((u,i)=>reference(i));
+ assert.equal(v4ReferenceReportSelection(cp).size,21);
+ const work=await desiredV4JobWork(taskKey,0,cp);
+ assert.equal(work.filter(x=>x.lane==='reporting'&&x.state==='PENDING').length,0,
+  'after all twenty-one succeed, no twenty-second paid report is scheduled');
+});
