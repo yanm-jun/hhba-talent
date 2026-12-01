@@ -34,6 +34,31 @@ export async function v5ArchiveList(env,owner){
  ).bind(owner,owner,owner).all();
  return q.results||[];
 }
+
+// Cursor-based archive history: no lifetime 100-item cap. Cursor is opaque
+// to callers and ALWAYS scoped by the signed-in owner hash.
+export async function v5ArchivePage(env,owner,{cursor=null}={}){
+ let after=null;
+ if(cursor!==null){
+  const match=typeof cursor==='string'&&/^(\d{1,16})\.([a-f0-9-]{36})$/i.exec(cursor);
+  if(!match||!validId(match[2]))throw v5Error('V5_ARCHIVE_CURSOR_INVALID',400);
+  after={time:Number(match[1]),id:match[2]};
+  if(!Number.isSafeInteger(after.time)||after.time<=0)throw v5Error('V5_ARCHIVE_CURSOR_INVALID',400);
+ }
+ const sql=
+  'SELECT task_id,report_count,archived_at_ms FROM ('+
+  ' SELECT task_id,report_count,archived_at_ms FROM '+TABLE+' WHERE owner_hash=? '+
+  ' UNION ALL SELECT old.task_id,old.report_count,old.archived_at_ms FROM '+LEGACY_TABLE+' old '+
+  ' WHERE old.owner_hash=? AND NOT EXISTS (SELECT 1 FROM '+TABLE+' newer WHERE newer.task_id=old.task_id AND newer.owner_hash=?)'+
+  ') '+(after?'WHERE (archived_at_ms<? OR (archived_at_ms=? AND task_id<?)) ':'')+
+  'ORDER BY archived_at_ms DESC,task_id DESC LIMIT 51';
+ const args=after?[owner,owner,owner,after.time,after.time,after.id]:[owner,owner,owner];
+ const rows=(await db(env).prepare(sql).bind(...args).all()).results||[];
+ const archives=rows.slice(0,50);
+ const last=archives.at(-1);
+ return {archives,next_cursor:rows.length>50&&last?last.archived_at_ms+'.'+last.task_id:null};
+}
+
 export async function v5ArchiveGet(env,id,owner){
  const row=await find(env,id,owner);
  if(!row)throw v5Error('V5_ARCHIVE_NOT_FOUND',404);

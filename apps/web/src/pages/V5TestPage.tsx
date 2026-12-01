@@ -8,6 +8,7 @@ import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} 
 const TargetedResumeOptimization=lazy(()=>import('../components/TargetedResumeOptimization').then(mod=>({default:mod.TargetedResumeOptimization})));
 
 import {v5OptimizationJob,emptyV5OptimizationProfile} from '../services/v5OptimizationBridge.mjs';
+import {listAllV5Archives} from '../services/v5Archives';
 import {v5SelectedIndex,v5AdjacentJobUrl,v5StageText,v5EventText,v5WorkMilestones} from '../services/v5WorkspaceState.mjs';
 import '../styles/v5-candidate-workspace.css';
 import '../styles/v5-legacy-20261124.css';
@@ -162,18 +163,18 @@ export function V5TestPage({user}:{user:User|null}){
   void(async()=>{
    const [historyResult,archiveResult]=await Promise.allSettled([
     api<{tasks:HistoryRow[]}>('/history'),
-    api<{archives:ArchiveRow[]}>('/archives')
+    listAllV5Archives()
    ]);
    if(closed)return;
    if(historyResult.status==='fulfilled')setHistory(historyResult.value.tasks||[]);
-   if(archiveResult.status==='fulfilled')setArchives(archiveResult.value.archives||[]);
+   if(archiveResult.status==='fulfilled')setArchives(archiveResult.value||[]);
    if(historyResult.status==='rejected'&&archiveResult.status==='rejected')
     setError('历史报告暂时无法读取，请检查网络连接后重试。');
    if(currentTaskIdRef.current)return;
    const requestedArchive=new URLSearchParams(window.location.search).get('archive');
    if(requestedArchive!==null){
     const known=archiveResult.status==='fulfilled'&&
-     (archiveResult.value.archives||[]).some(a=>a.task_id===requestedArchive);
+     (archiveResult.value||[]).some(a=>a.task_id===requestedArchive);
     if(!known){setError('长期报告不存在、已删除或暂时无权访问。');return;}
     currentTaskIdRef.current=requestedArchive;setTaskId(requestedArchive);
     try{
@@ -225,7 +226,7 @@ export function V5TestPage({user}:{user:User|null}){
    if(!loggedIn||!taskId||!['COMPLETE','CANCELLED'].includes(task?.status||''))return;
    let closed=false;
    const sync=async()=>{
-    try{const value=await api<{archives:ArchiveRow[]}>('/archives');if(!closed)setArchives(value.archives||[]);}
+    try{const value=await listAllV5Archives();if(!closed)setArchives(value||[]);}
     catch{/* Keep the existing report visible and manual save available. */}
    };
    void sync();const timer=window.setTimeout(()=>{void sync();},6000);
@@ -338,7 +339,7 @@ export function V5TestPage({user}:{user:User|null}){
    const stopped=await api<{warning?:string;auto_archive_saved?:boolean}>('/cancel','POST',{task_id:taskId});
     await refresh(taskId);
     if(stopped.warning==='V5_ARCHIVE_RETRY')setError('任务已停止，但长期报告保存暂未完成，请点击“保存到我的报告”重试。');
-    else if(stopped.auto_archive_saved)void api<{archives:ArchiveRow[]}>('/archives').then(x=>setArchives(x.archives||[])).catch(()=>{});
+    else if(stopped.auto_archive_saved)void listAllV5Archives().then(x=>setArchives(x||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'终止失败');}
   finally{setBusy(false);}
  };
@@ -361,8 +362,8 @@ export function V5TestPage({user}:{user:User|null}){
   setBusy(true);setError('');
   try{
    await api('/archive','POST',{task_id:taskId,archive_consent:true});
-   const stored=await api<{archives:ArchiveRow[]}>('/archives');
-   setArchives(stored.archives||[]);
+   const stored=await listAllV5Archives();
+   setArchives(stored||[]);
   }catch(e){setError(e instanceof Error?e.message:'加密归档失败');}
   finally{setBusy(false);}
  };
