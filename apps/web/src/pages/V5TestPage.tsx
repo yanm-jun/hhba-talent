@@ -1,6 +1,7 @@
 import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles,LoaderCircle} from 'lucide-react';
 import {Shell} from '../components/Shell';
+import {HHBASiriReferenceOrb} from '../components/HHBASiriReferenceOrb';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
@@ -26,6 +27,8 @@ type V5Report={
 };
 type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
+ research_journal?:Array<{kind:string;at:number;added?:number;position?:string;company?:string;title?:string;location?:string}>;
+ career_profile?:{career_summary?:string;role_directions?:string[];skills?:string[];industry_experience?:string[]}|null;
  research_candidates?:Array<{company:string;title:string;location:string;provisional:boolean}>;
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number;cached_input_tokens?:number;cache_usage_reported_calls?:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
@@ -69,10 +72,12 @@ export function V5TestPage({user}:{user:User|null}){
   [selectedWordId,setSelectedWordId]=useState(''),[selectedResumeId,setSelectedResumeId]=useState<string|null>(null),[wordDirty,setWordDirty]=useState(false),
   [connection,setConnection]=useState<'connecting'|'live'|'retrying'>('connecting'),
   [newReportCount,setNewReportCount]=useState(0),[activityLog,setActivityLog]=useState<Array<{kind:string;at:number;added?:number}>>([]),
+  [v5View,setV5View]=useState<'portrait'|'explore'|'reports'>('explore'),
   [sortMode,setSortMode]=useState<'quality'|'score'|'name'>('quality'),[reportFilter,setReportFilter]=useState('');
  const swipeStart=useRef<{x:number;y:number}|null>(null);
  const currentTaskIdRef=useRef<string|null>(null),reportHeadingRef=useRef<HTMLHeadingElement|null>(null),focusAfterMoveRef=useRef(false);
  const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
+ const manuallySelectedView=useRef(false);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
  const rawReports=task?.reports||[];
  const reports=useMemo(()=>{
@@ -98,6 +103,10 @@ export function V5TestPage({user}:{user:User|null}){
  const selectedWord=wordResumes.find(x=>x.id===selectedWordId);
  const isActive=!!taskId&&task?.status!=='COMPLETE'&&task?.status!=='CANCELLED'&&task?.status!=='ARCHIVED';
  const count=task?.qualified_reports||0;
+ const journal=task?.research_journal?.length?task.research_journal:activityLog;
+ const siriPhase=task?.status==='COMPLETE'||task?.status==='CANCELLED'||task?.status==='ARCHIVED'?'completed':
+  connection==='retrying'?'paused':task?.stage==='PROFILE'?'analyzing':
+  task?.stage==='SEARCH'?'exploring':'writing';
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
  const visibleActiveStep=milestones.findIndex(item=>item.active); // historic stepper highlights one dominant phase; reporting can overlap
  const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
@@ -125,6 +134,7 @@ export function V5TestPage({user}:{user:User|null}){
   const data=await api<V5Task>('/task?id='+encodeURIComponent(id));
   if(currentTaskIdRef.current!==id)return data; // ignore responses from a previously selected task
   setTask(data);setConnection('live');
+  if(data.qualified_reports>0&&!manuallySelectedView.current)setV5View('reports');
   setError(previous=>previous==='网络连接不稳定，正在重新获取已保存的进度。'?'':previous);
   const last=lastQualifiedRef.current;
   if(last?.taskId===id&&data.qualified_reports>last.count){
@@ -149,6 +159,7 @@ export function V5TestPage({user}:{user:User|null}){
   setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
   setReportFilter('');setSortMode('quality');setError('');
   setNewReportCount(0);setActivityLog([]);setConnection('connecting');
+  manuallySelectedView.current=false;setV5View('explore');
  };
  useEffect(()=>{
   let closed=false;
@@ -183,11 +194,13 @@ export function V5TestPage({user}:{user:User|null}){
     if(!known){setError('长期报告不存在、已删除或暂时无权访问。');return;}
     currentTaskIdRef.current=requestedArchive;setTaskId(requestedArchive);
     try{
-     const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(requestedArchive));
+     const saved=await api<{task_id:string;reports:V5Report[];research_journal?:V5Task['research_journal'];career_profile?:V5Task['career_profile']}>('/archive?id='+encodeURIComponent(requestedArchive));
      if(!closed&&currentTaskIdRef.current===requestedArchive){
       setTask({id:requestedArchive,status:'ARCHIVED',stage:'COMPLETE',target:20,
        candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
-       qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
+       qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports,
+       research_journal:saved.research_journal||[],career_profile:saved.career_profile||null});
+      setV5View('reports');
      }
     }catch{
      if(!closed&&currentTaskIdRef.current===requestedArchive){
@@ -197,7 +210,10 @@ export function V5TestPage({user}:{user:User|null}){
     }
     return;
    }
-   const cached=sessionStorage.getItem('hhba:v5-test-task-id');
+   const requestedTask=new URLSearchParams(window.location.search).get('task');
+   const knownTask=requestedTask&&historyResult.status==='fulfilled'&&
+    (historyResult.value||[]).some(h=>h.task_id===requestedTask);
+   const cached=knownTask?requestedTask:sessionStorage.getItem('hhba:v5-test-task-id');
    if(cached){
     currentTaskIdRef.current=cached;setTaskId(cached);
     try{
@@ -357,11 +373,13 @@ export function V5TestPage({user}:{user:User|null}){
   sessionStorage.removeItem('hhba:v5-test-task-id');
   activateTask(id);setBusy(true);setError('');
   try{
-   const saved=await api<{task_id:string;reports:V5Report[]}>('/archive?id='+encodeURIComponent(id));
+   const saved=await api<{task_id:string;reports:V5Report[];research_journal?:V5Task['research_journal'];career_profile?:V5Task['career_profile']}>('/archive?id='+encodeURIComponent(id));
    if(currentTaskIdRef.current!==id)return;
    setTask({id,status:'ARCHIVED',stage:'COMPLETE',target:20,
     candidates_found:saved.reports.length,jobs_reviewed:saved.reports.length,
-    qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports});
+    qualified_reports:saved.reports.length,search_rounds:0,reports:saved.reports,
+    research_journal:saved.research_journal||[],career_profile:saved.career_profile||null});
+   setV5View('reports');
   }catch(e){setError(e instanceof Error?e.message:'归档报告读取失败');}
   finally{setBusy(false);}
  };
