@@ -27,7 +27,7 @@ type V5Report={
 type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  research_candidates?:Array<{company:string;title:string;location:string;provisional:boolean}>;
- public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
+ public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number;cached_input_tokens?:number;cache_usage_reported_calls?:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
  recovery?:{recovered_steps:number;recovered_failures:number};
  stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
@@ -592,6 +592,7 @@ export function V5TestPage({user}:{user:User|null}){
        <div className="v5-task-tools-inner">
         <span className="v5-task-sub">公开线索复用 {task?.public_assets_reused||0}</span>
         <span className="v5-task-sub">模型 Token {((task?.model_usage?.input_tokens||0)+(task?.model_usage?.output_tokens||0)).toLocaleString('zh-CN')}</span>
+        <span className="v5-task-sub">可复用缓存输入 Token {task?.model_usage?.cache_usage_reported_calls?(task?.model_usage?.cached_input_tokens||0).toLocaleString('zh-CN'):'中转服务尚未提供明细'}</span>
         <span className="v5-task-sub">已恢复异常 {task?.recovery?.recovered_steps||0} 次</span>
         {task?.timing?.total_elapsed_ms!=null?<span className="v5-task-sub">完成耗时 {friendlyDuration(task.timing.total_elapsed_ms)}</span>:null}
         <button className="v5-secondary v5-danger-link" type="button" disabled={busy} onClick={()=>{void remove();}}>永久删除资料</button>
