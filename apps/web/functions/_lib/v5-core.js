@@ -76,11 +76,18 @@ export function acceptsReport(raw,resume,job,{officialJd=null}={}){
  if(!Number.isInteger(score)||score<0||score>100)return {kind:'INVALID',reason:'SCORE'};
  if(!Array.isArray(comparisons)||comparisons.length<2)return {kind:'INVALID',reason:'COMPARISONS'};
  const findings=comparisons.map(x=>({
-  requirement:plain(x?.requirement,500),resume_evidence:plain(x?.resume_evidence,350),
+  requirement:plain(x?.requirement,500),
+  requirement_quote:plain(x?.requirement_quote,450),resume_evidence:plain(x?.resume_evidence,350),
   analysis:plain(x?.analysis,1100),status:['MATCH','PARTIAL','GAP'].includes(x?.status)?x.status:'GAP'
  }));
  if(findings.some(x=>!x.requirement||!x.analysis||
-  x.status==='MATCH'&&(!x.resume_evidence||!resume.includes(x.resume_evidence))))return {kind:'INVALID',reason:'COMPARISON_EVIDENCE'};
+  (x.resume_evidence&&!resume.includes(x.resume_evidence))||
+  x.status==='MATCH'&&(!x.resume_evidence||!resume.includes(x.resume_evidence))))
+  return {kind:'INVALID',reason:'COMPARISON_EVIDENCE'};
+ // A verified JD is not merely a citation on top of model-invented rules.
+ // Every evaluated requirement must have its OWN literal source excerpt.
+ if(verified&&findings.some(x=>x.requirement_quote.length<8||
+  !jd.includes(x.requirement_quote)))return {kind:'INVALID',reason:'OFFICIAL_REQUIREMENT_EVIDENCE'};
  const reason=plain(raw.reason,2000),strengths=Array.isArray(raw.strengths)?raw.strengths.map(x=>plain(x,500)).filter(Boolean):[],
   gaps=Array.isArray(raw.gaps)?raw.gaps.map(x=>plain(x,500)).filter(Boolean):[],
   advice=Array.isArray(raw.advice)?raw.advice.map(x=>plain(x,600)).filter(Boolean):[];
@@ -98,7 +105,10 @@ export function acceptsReport(raw,resume,job,{officialJd=null}={}){
   score_method:verified?'RESUME_EVIDENCE_CEILING_ON_VERIFIED_JD':'RESUME_EVIDENCE_CEILING_ON_AI_REFERENCE_JD',
   company:verified?officialJd.company:job.company,
   title:verified?officialJd.title:job.title,location:verified?officialJd.location||job.location:job.location,
-  reference_jd_kind:verified?'VERIFIED_OFFICIAL_JD':'AI_GENERATED_REFERENCE',reference_jd:jd,
+  reference_jd_kind:verified?'VERIFIED_OFFICIAL_JD':'AI_GENERATED_REFERENCE',
+  evidence_tier:verified?'A_VERIFIED_OFFICIAL_JD':
+   job.source_status==='SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'?'C_REACHABLE_SOURCE':'D_UNVERIFIED_SOURCE',
+  reference_jd:jd,
   ...(verified?{jd_version_id:officialJd.id,jd_sha256:officialJd.jd_sha256,
    jd_verified_at:officialJd.checked_at}:{}),
   reference_disclaimer:verified?'岗位职责来自独立核验的官方 JD 存档，核验日期不代表此刻仍在招聘；请以企业官网实时信息为准。':'AI 根据岗位方向整理的参考 JD，不是企业核实的实际招聘要求。',
@@ -127,6 +137,13 @@ export function putReport(state,jobId,assessment){
  }
  return true;
 }
+// Evidence-tier precedence is shown separately from the unaltered match score.
+export const v5RankReports=(a,b)=>{
+ const tier=x=>x?.reference_jd_kind==='VERIFIED_OFFICIAL_JD'&&x?.jd_version_id&&x?.jd_sha256?2:
+  x?.source_status==='SOURCE_PAGE_REACHABLE_JD_UNCONFIRMED'?1:0;
+ return tier(b)-tier(a)||(Number(b.match_score)||0)-(Number(a.match_score)||0)||
+  String(a.source_url||'').localeCompare(String(b.source_url||''));
+};
 export const publicSnapshot=state=>({
  id:state.id,status:state.status,stage:state.stage,target:V5_TARGET,
  delivery_target:v5ReportTarget(state),
@@ -148,7 +165,7 @@ export const publicSnapshot=state=>({
  recovery:{recovered_steps:state.recovered_steps||0,recovered_failures:state.recovered_failures||0},
  jobs_reviewed:state.candidates.filter(j=>['COMPLETE','DECLINED','NEEDS_REVIEW'].includes(j.reference_status)).length,
  qualified_reports:state.reports.length,excluded_jobs:state.candidates.filter(j=>j.reference_status==='DECLINED').length,
- reports:state.reports.slice().sort((a,b)=>b.match_score-a.match_score).slice(0,v5ReportTarget(state)),
+ reports:state.reports.slice().sort(v5RankReports).slice(0,v5ReportTarget(state)),
   // Only public discovery titles in progress, never full CV or provider output.
   research_candidates:state.candidates.filter(j=>['STREAM_PENDING','PENDING'].includes(j.reference_status))
    .slice(-5).map(j=>({company:j.company,title:j.title,location:j.location,
