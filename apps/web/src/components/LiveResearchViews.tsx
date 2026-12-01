@@ -1,6 +1,7 @@
 import {useMemo,useState} from 'react';
 import {ArrowUpRight,BookOpen,BriefcaseBusiness,CheckCircle2,ChevronDown,ChevronRight,Clock3,FileCheck2,Globe2,Link2,SearchCheck,ShieldCheck,UserRound} from 'lucide-react';
 import {discoveryApplyDestination} from '../services/discoveryApplyDestination.mjs';
+import {v4EmployerIdentity} from '../../functions/_lib/v4-posting-identity.js';
 import type {MatchedJob,MatchProfile,MatchResearchReport,NativeMatchActivity} from '../services/resumeMatch';
 
 const plain=(value:unknown):string=>typeof value==='string'?value.trim():'';
@@ -96,7 +97,7 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
   for(const job of jobs){
    const name=plain(job.company);
    if(!name)continue;
-   const key=name.toLocaleLowerCase();
+   const key=v4EmployerIdentity({company:name})||name.toLocaleLowerCase();
    const existing=byCompany.get(key);
    if(existing)existing.jobs.push(job);else byCompany.set(key,{name,jobs:[job]});
   }
