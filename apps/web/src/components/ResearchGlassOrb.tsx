@@ -6,8 +6,11 @@ export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,comp
  taskId:string;completedReports:number;targetReports?:number;
 }){
  const goal=Number.isSafeInteger(targetReports)&&targetReports>0?targetReports:20;
- const done=Number.isFinite(completedReports)?Math.min(goal,Math.max(0,Math.trunc(completedReports))):0;
- const progress=100*done/goal;
+ const done=Number.isFinite(completedReports)?Math.max(0,Math.trunc(completedReports)):0;
+ const bonus=goal===20&&done===21;
+ // Progress track caps visually at 100%, while the earned 21 / 20 remains
+ // exact in text. Do not distort the underlying report count or fake 105%.
+ const progress=Math.min(100,100*done/goal);
  const animated=pending&&!failed&&!stale;
  const phase=failed||stale?'paused':!pending?'completed':
    ['preparing','parsing','planning'].includes(stage)?'analyzing':
@@ -21,9 +24,11 @@ export function ResearchGlassOrb({pending,failed,stage,message,stale,taskId,comp
      phase={phase} active={animated}/>
    </div>
    <div className="hhba-rf-report-progress" aria-label="研究报告完成进度">
-    <div className="hhba-rf-progress-caption"><span>已完成 {done} / {goal} 份报告</span><strong>{Math.round(progress)}%</strong></div>
+    <div className="hhba-rf-progress-caption"><span>已完成 {done} / {goal} 份报告</span>
+     <strong>{bonus?<span className="hhba-rf-bonus-label">额外获得 1 份</span>:Math.round(progress)+'%'}</strong></div>
     <div className="hhba-rf-progress-track" role="progressbar" aria-label="已完成研究报告"
-     aria-valuemin={0} aria-valuemax={goal} aria-valuenow={done} aria-valuetext={`已完成 ${done} 份，共 ${goal} 份`}>
+     aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(done,goal)}
+     aria-valuetext={bonus?`实际获得 ${done} 份报告，超过承诺的 ${goal} 份`:`已完成 ${done} 份，共 ${goal} 份`}>
      <span className="hhba-rf-progress-fill" style={{width:progress+'%'}}/>
     </div>
    </div>
