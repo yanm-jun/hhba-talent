@@ -19,16 +19,18 @@ export async function readV4SavedReportMetrics(db,since,until){
     COALESCE(SUM(CASE WHEN n>=21 THEN 1 ELSE 0 END),0) AS reached21,
     COALESCE(SUM(CASE WHEN any_linked=1 THEN 1 ELSE 0 END),0) AS runs_with_original,
     COALESCE(MAX(n),0) AS largest_run
-    FROM (SELECT run_id,COUNT(*) AS n,
-      MAX(CASE WHEN resume_id IS NOT NULL THEN 1 ELSE 0 END) AS any_linked
-     FROM hhba_v4_saved_match_reports WHERE created_at>=? AND created_at<?
-     GROUP BY run_id)`).bind(from,to).first()
+    FROM (SELECT r.run_id,COUNT(*) AS n,
+      MAX(CASE WHEN r.resume_id IS NOT NULL THEN 1 ELSE 0 END) AS any_linked
+     FROM hhba_v4_saved_match_reports r
+     JOIN (SELECT DISTINCT run_id FROM hhba_v4_saved_match_reports
+      WHERE created_at>=? AND created_at<?) touched ON touched.run_id=r.run_id
+     GROUP BY r.run_id)`).bind(from,to).first()
   ]);
   const number=value=>Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):0;
   const total=number(reports?.saved_reports);
   return {
    quality:total?'collected':'no_records',
-   scope:'DURABLE_ACCOUNT_OWNED_D1_REPORTS_NOT_TASK_COMPLETION_RATE',
+   scope:'DURABLE_D1_REPORTS_PERIOD_RUNS_TOUCHED_AND_CURRENT_CUMULATIVE_COUNTS_NO_TASK_SUCCESS_DENOMINATOR',
    period:{start:since,end:until,timezone:'UTC'},
    savedReports:total,
    officialJdReports:number(reports?.official_jd_reports),
