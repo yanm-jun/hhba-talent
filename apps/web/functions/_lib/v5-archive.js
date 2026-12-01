@@ -72,7 +72,9 @@ export async function v5ArchiveGet(env,id,owner){
   archive=JSON.parse(dec.decode(plain));
  }catch{throw v5Error('V5_ARCHIVE_DECRYPT_FAILED');}
  if(archive?.task_id!==id||!Array.isArray(archive?.reports))throw v5Error('V5_ARCHIVE_INVALID');
- return {task_id:id,reports:archive.reports,archived_at_ms:row.archived_at_ms};
+ return {task_id:id,reports:archive.reports,
+  research_journal:Array.isArray(archive.research_journal)?archive.research_journal:[],
+  career_profile:archive.career_profile||null,archived_at_ms:row.archived_at_ms};
 }
 export async function v5ArchiveCreate(env,id,owner,{consent=false,now=Date.now()}={}){
  if(!consent)throw v5Error('V5_ARCHIVE_CONSENT_REQUIRED',403);
@@ -83,7 +85,16 @@ export async function v5ArchiveCreate(env,id,owner,{consent=false,now=Date.now()
  const state=await v5ReadState(env,id);
  if(!Array.isArray(state.reports)||!state.reports.length)throw v5Error('V5_ARCHIVE_EMPTY',400);
  // Only user-facing reports, no complete resume, authentication or model prompts.
- const archived={version:1,task_id:id,reports:state.reports,archived_at_ms:now};
+ // Save only owner-visible sanitized events and derived career profile when
+ // long-term retention was explicitly authorized. Raw resume stays ephemeral.
+ const archived={version:1,task_id:id,reports:state.reports,
+  research_journal:Array.isArray(state.research_journal)?state.research_journal.slice(-240):[],
+  career_profile:state.search_profile?{
+   career_summary:state.search_profile.career_summary,
+   role_directions:state.search_profile.role_directions,
+   skills:state.search_profile.skills,
+   industry_experience:state.search_profile.industry_experience}:null,
+  archived_at_ms:now};
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,
   additionalData:enc.encode('v5-archive:'+id)},await archiveKey(env),enc.encode(JSON.stringify(archived)));
