@@ -1162,13 +1162,19 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   let globalOrder=checkpoint.globalOrder||null,globalRankError=checkpoint.globalRankError||null;
   let globalRankState=checkpoint.globalRankState||null;
   const eligible=combined.filter(eligibleCuratedScore);
+  // Reference-first dossiers are genuine completed reports but are not
+  // automatically verified employer JDs. Stop new paid report/rank work once
+  // 21 distinct, suitably completed dossiers have been durably merged.
+  const earnedBonusAlready=new Set(combined.filter(j=>
+   qualifiedReport(j)||completedReferenceReport(j)||completedReferenceReport(j?.reference_report))
+   .map(j=>j?.research_candidate_url||j?.official_url).filter(Boolean)).size>=deliveryLimit&&employerDriven;
   const pool=eligible.slice().sort((a,b)=>a.official_url.localeCompare(b.official_url)).map((j,i)=>({id:'j'+(i+1),url:j.official_url,company:j.company,title:j.title,location:j.location,score:j.match_score,reason:j.recommendation_reason,matched:j.matched,gaps:j.not_evidenced,deep_report:j.research_detail,report_status:j.report_status,jd_basis:j.reference_jd_kind||'OFFICIAL_FULL_JD',reference_basis:j.reference_jd_basis,reference_jd:j.reference_jd}));
   const rankSnapshot=fullResearch?await sha256Hex(JSON.stringify(pool)):null;
   // Re-rank only after completing the currently selected report batch set;
   // changed evidence/score/eligibility invalidates the snapshot, not old paid reports.
   const currentSelection=applyGlobalOrder(eligible,globalOrder).filter(j=>j.report_status!=='UNAVAILABLE').slice(0,deliveryLimit);
   const selectionComplete=currentSelection.every(qualifiedReport);
-  if(fullResearch&&eligible.length&&(!globalRankState||(!globalRankState.done&&!globalRankState.exhausted)||(selectionComplete&&globalRankState.snapshot!==rankSnapshot))){
+  if(fullResearch&&eligible.length&&!earnedBonusAlready&&(!globalRankState||(!globalRankState.done&&!globalRankState.exhausted)||(selectionComplete&&globalRankState.snapshot!==rankSnapshot))){
    if(!globalRankState||globalRankState.snapshot!==rankSnapshot){
     const revisions=await Promise.all(pool.map(async({id,...j})=>[j.url,await sha256Hex(JSON.stringify(j))]));
     const ids=carryGlobalRankProgress(globalOrder,globalRankState?.revisions,pool,revisions);
@@ -1212,7 +1218,8 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    return {status:'CONTINUE',checkpoint:saveRank()};
   }
   const rank=()=>applyGlobalOrder(combined.filter(eligibleCuratedScore),globalOrder);
-  const pendingReports=()=>rank().filter(j=>j.report_status!=='UNAVAILABLE').slice(0,deliveryLimit).filter(j=>!qualifiedReport(j));
+  const pendingReports=()=>earnedBonusAlready?[]:
+   rank().filter(j=>j.report_status!=='UNAVAILABLE').slice(0,deliveryLimit).filter(j=>!qualifiedReport(j));
   const needsReport=()=>pendingReports()[0];
   let reportFailures=checkpoint.reportFailures||0,reportWidth=checkpoint.reportWidth||3,managedReport=checkpoint.managedReport;
   let delivered=rank().filter(qualifiedReport).length;
@@ -1249,7 +1256,7 @@ export async function v4Match(fetcher,provider,resume,roleHint,
    onPartial(combined);
   }
   if(needsReport())return {status:'CONTINUE',checkpoint:reportCheckpoint()};
-  if(fullResearch&&eligible.length&&globalRankState?.snapshot!==await sha256Hex(JSON.stringify(combined.filter(eligibleCuratedScore).slice().sort((a,b)=>a.official_url.localeCompare(b.official_url)).map((j,i)=>({id:'j'+(i+1),url:j.official_url,company:j.company,title:j.title,location:j.location,score:j.match_score,reason:j.recommendation_reason,matched:j.matched,gaps:j.not_evidenced,deep_report:j.research_detail,report_status:j.report_status,jd_basis:j.reference_jd_kind||'OFFICIAL_FULL_JD',reference_basis:j.reference_jd_basis,reference_jd:j.reference_jd})))))return {status:'CONTINUE',checkpoint:reportCheckpoint()};
+  if(fullResearch&&eligible.length&&!earnedBonusAlready&&globalRankState?.snapshot!==await sha256Hex(JSON.stringify(combined.filter(eligibleCuratedScore).slice().sort((a,b)=>a.official_url.localeCompare(b.official_url)).map((j,i)=>({id:'j'+(i+1),url:j.official_url,company:j.company,title:j.title,location:j.location,score:j.match_score,reason:j.recommendation_reason,matched:j.matched,gaps:j.not_evidenced,deep_report:j.research_detail,report_status:j.report_status,jd_basis:j.reference_jd_kind||'OFFICIAL_FULL_JD',reference_basis:j.reference_jd_basis,reference_jd:j.reference_jd})))))return {status:'CONTINUE',checkpoint:reportCheckpoint()};
   const ranked=applyGlobalOrder(combined,globalOrder);
   const confirmedRankUrls=new Set(globalOrder||[]);
   // An incomplete ranking must not silently promote unranked candidates by
