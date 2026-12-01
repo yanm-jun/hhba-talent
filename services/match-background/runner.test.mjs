@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {driveBackgroundMatch,requestPhase,requestIndependentJobPhase,readIndependentJobControlResponse} from './runner.mjs';
+import {driveBackgroundMatch,driveIndependentJobLane,requestPhase,requestIndependentJobPhase,readIndependentJobControlResponse} from './runner.mjs';
 const ticket='a'.repeat(64);
 const event=(kind,value)=>new Response('event: '+kind+'\ndata: '+JSON.stringify(value)+'\n\n',{headers:{'Content-Type':'text/event-stream'}});
 test('independent runner advances persisted phases until terminal success, without browser state',async()=>{
@@ -574,4 +574,14 @@ test('fresh staged workflow wakes by itself after five minutes when a producer m
  assert.equal(waits[0].timeout,'5 minutes');
  assert.equal(calls.length,2);
  assert.ok(calls.every(x=>x.endsWith('/background-job-step')));
+});
+
+test('busy job leases cause durable WAIT and only one follow-up probe until progress resumes',async()=>{
+ let calls=0;const sleeps=[],phases=[];
+ const step={async do(name,_,fn){phases.push(name);return fn();},async sleep(_,duration){sleeps.push(duration);}};
+ const fetcher=async()=>{calls++;const status=calls<=2?'WAIT':calls===3?'DONE':'FINISHED';return Response.json(status==='WAIT'?{status,error:'AI_JOB_CLAIM_UNAVAILABLE'}:{status});};
+ const result=await driveIndependentJobLane(step,ticket,fetcher,{lane:'verification',maxSteps:3});
+ assert.equal(result.status,'COMPLETE');assert.equal(calls,5);
+ assert.deepEqual(sleeps,['45 seconds']);assert.equal(new Set(phases).size,3);
+ assert.deepEqual(await requestIndependentJobPhase(async()=>Response.json({status:'WAIT',error:'AI_JOB_LEASE_WAIT'}),ticket,'verification'),{status:'WAIT',error:'AI_JOB_LEASE_WAIT'});
 });

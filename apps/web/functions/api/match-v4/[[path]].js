@@ -590,7 +590,7 @@ export function v4MasterFallbackControl(status){
  // No extra simultaneous model calls: the next invocation acquires its own
  // atomic D1 claim. A failed/empty task rests with the usual recovery cadence.
  if(['DONE','CONTINUE','STALE'].includes(status))return {status:'CONTINUE'};
- if(['RETRY','EMPTY','FINISHED','DISABLED'].includes(status))
+ if(['RETRY','WAIT','EMPTY','FINISHED','DISABLED'].includes(status))
   return {status:'CONTINUE',waiting_for_jobs:true};
  return null;
 }
