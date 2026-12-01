@@ -306,7 +306,7 @@ test('complete synthetic 21-report V5 workflow saves every real report and stops
  assert.equal(progress.stage_usage['resume-profile'].calls,1);
  assert.equal(progress.stage_usage['job-discovery'].calls,1);
  assert.equal(progress.stage_usage['reference-report'].calls,21);
- assert.deepEqual(progress.model_usage,{input_tokens:690,output_tokens:1150});
+ assert.deepEqual(progress.model_usage,{input_tokens:690,output_tokens:1150,cached_input_tokens:0,cache_usage_reported_calls:0});
  assert.ok(progress.timing.first_report_elapsed_ms>=0);
  assert.ok(progress.timing.total_elapsed_ms>=progress.timing.first_report_elapsed_ms);
  assert.equal(sqlite.prepare('SELECT state FROM hhba_v5_tasks WHERE task_id=?').get(id).state,'COMPLETE');
