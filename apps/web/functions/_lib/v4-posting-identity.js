@@ -3,7 +3,7 @@
 // remain separate research units because their actual JDs can be different.
 const text=x=>typeof x==='string'?x.trim():'';
 const tracking=/^(?:utm_.+|gclid|fbclid|msclkid|spm|referrer)$/i;
-const blocked=/^(?:token|access_token|auth|session|session_id|email|applicant|candidate|signature|sig|invite|authorization|secret|code|key)$/i;
+const blocked=/^(?:token|access_token|auth|session|session_id|email|applicant|signature|sig|invite|authorization|secret)$/i;
 export function v4PostingIdentity(input){
  try{
   const parsed=new URL(text(input));
