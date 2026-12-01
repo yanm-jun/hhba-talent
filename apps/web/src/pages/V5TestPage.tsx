@@ -22,13 +22,13 @@ type V5Report={
  reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
 };
-type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;candidates_found:number;
+type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;resume_segments_done?:number;resume_segments_total?:number|null;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
  recovery?:{recovered_steps:number;recovered_failures:number};
  stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
- last_event?:{kind:string;at:number;added?:number};last_success_at_ms?:number|null;
+ last_event?:{kind:string;at:number;added?:number;completed?:number;total?:number};last_success_at_ms?:number|null;
  last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type ArchiveRow={task_id:string;report_count:number;archived_at_ms:number};

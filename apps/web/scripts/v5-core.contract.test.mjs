@@ -312,8 +312,9 @@ test('oversized V5 resume is never silently truncated before paid AI research',a
  const {readFileSync}=await import('node:fs');
  const route=readFileSync(new URL('../functions/api/match-v5/[[path]].js',import.meta.url),'utf8');
  const ui=readFileSync(new URL('../src/pages/V5TestPage.tsx',import.meta.url),'utf8');
- assert.ok(route.includes("if(rawResume.length>20000)return fail('V5_RESUME_TOO_LONG',413);"));
- assert.ok(route.includes('const resume=redactForModel(rawResume,20000);'));
+ assert.ok(route.includes("if(rawResume.length>V5_MAX_RESUME_LENGTH)return fail('V5_RESUME_TOO_LONG',413);"));
+ assert.ok(route.includes('const resume=redactForModel(rawResume,rawResume.length);'));
+ assert.ok(ui.includes('const MAX_V5_RESUME_LENGTH=120000;'));
  assert.match(ui,/resume.length>MAX_V5_RESUME_LENGTH/);
  assert.match(ui,/V5_RESUME_TOO_LONG/);
 });
