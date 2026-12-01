@@ -20,7 +20,7 @@ type V5Report={
  reason:string;comparisons:{requirement:string;resume_evidence:string;analysis:string;status:string}[];
  strengths:string[];gaps:string[];advice:string[];
 };
-type V5Task={id:string;status:string;stage:string;target:number;candidates_found:number;
+type V5Task={id:string;status:string;stage:string;target:number;archive_autosave_enabled?:boolean;candidates_found:number;
  jobs_reviewed:number;qualified_reports:number;search_rounds:number;reports:V5Report[];
  public_assets_reused?:number;model_usage?:{input_tokens:number;output_tokens:number};
  timing?:{started_at_ms:number;first_report_elapsed_ms:number|null;total_elapsed_ms:number|null};
@@ -221,8 +221,18 @@ export function V5TestPage({user}:{user:User|null}){
   })();
   return()=>{closed=true;};
  },[loggedIn]);
- useEffect(()=>{
-  if(!loggedIn||!isActive||!taskId)return;
+  useEffect(()=>{
+   if(!loggedIn||!taskId||!['COMPLETE','CANCELLED'].includes(task?.status||''))return;
+   let closed=false;
+   const sync=async()=>{
+    try{const value=await api<{archives:ArchiveRow[]}>('/archives');if(!closed)setArchives(value.archives||[]);}
+    catch{/* Keep the existing report visible and manual save available. */}
+   };
+   void sync();const timer=window.setTimeout(()=>{void sync();},6000);
+   return()=>{closed=true;window.clearTimeout(timer);};
+  },[loggedIn,taskId,task?.status]);
+  useEffect(()=>{
+   if(!loggedIn||!isActive||!taskId)return;
   let closed=false,revision=-1,lastState='',lastPhase='';
   const controller=new AbortController();
   const tick=()=>{
@@ -309,12 +319,13 @@ export function V5TestPage({user}:{user:User|null}){
    if(resume.length>MAX_V5_RESUME_LENGTH){setError('V5_RESUME_TOO_LONG');return;}
   setBusy(true);setError('');
   try{
-   const result=await api<{task_id:string;background_scheduled:boolean}>('/start','POST',{
+   const result=await api<{task_id:string;background_scheduled:boolean;auto_archive_authorized?:boolean}>('/start','POST',{
     resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent
    });
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
    activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
+   else if(archiveConsent&&!result.auto_archive_authorized)setError('已恢复原先正在运行的任务，但原任务未授权自动归档；完成后请手动点击“保存到我的报告”。');
    void refresh(result.task_id).catch(()=>{});
    void api<{tasks:HistoryRow[]}>('/history').then(x=>setHistory(x.tasks||[])).catch(()=>{});
   }catch(e){setError(e instanceof Error?e.message:'启动失败');}
@@ -624,7 +635,7 @@ export function V5TestPage({user}:{user:User|null}){
       onTouchEnd={onCardTouchEnd} onKeyDown={keyboardNavigate}>
       <div className="v5-report-top">
        <span className="v5-report-index">岗位报告 · {String(position+1).padStart(2,'0')} / {String(reports.length).padStart(2,'0')}</span>
-       <span className="v5-report-state"><CheckCircle2 size={14}/> {task?.status==='ARCHIVED'||archives.some(a=>a.task_id===taskId)?'已长期归档':'已临时保存'}</span>
+       <span className="v5-report-state"><CheckCircle2 size={14}/> {task?.status==='ARCHIVED'||archives.some(a=>a.task_id===taskId)?'已长期归档':task?.archive_autosave_enabled&&task?.status==='COMPLETE'?'自动归档待确认，可手动保存':'已临时保存'}</span>
       </div>
       <div className="v5-report-body">
        <div className="v5-report-heading">
