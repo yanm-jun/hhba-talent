@@ -1,6 +1,7 @@
 // HHBA V5 dedicated OpenAI Responses adapter. One bounded request per durable
 // invocation. No V4 orchestration, source ranking or legacy keyword weights.
 import {recordV5ProviderAttempt} from './v5-provider-metrics.js';
+import {v5CompleteDiscoveryJobs} from './v5-stream-jobs.js';
 const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
 const DEFAULT_MODEL='gpt-6.2-sol';
 export const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
@@ -29,11 +30,11 @@ export function v5ParseJson(output){
 }
 // Supports OpenAI Responses SSE without confusing stream deltas with a
 // completed/validated model response. No partial JSON becomes a user report.
-export async function v5ReadResponseStream(response){
+export async function v5ReadResponseStream(response,{onDiscoveryJob=null}={}){
  if(!response.body?.getReader)throw failure('AI_V5_INVALID_RESPONSE',502);
  const reader=response.body.getReader(),decoder=new TextDecoder();
- let buffer='',text='',completed=null,failed=false,usage=null;
- const onEvent=block=>{
+ let buffer='',text='',completed=null,failed=false,usage=null,emittedJobs=0;
+ const onEvent=async block=>{
   const lines=block.split(/\r?\n/);
   const data=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n');
   if(!data||data==='[DONE]')return;
@@ -41,6 +42,10 @@ export async function v5ReadResponseStream(response){
   const kind=event.type||lines.find(line=>line.startsWith('event:'))?.slice(6).trim();
   if(kind==='response.output_text.delta'&&typeof event.delta==='string')text+=event.delta;
   if(kind==='response.output_text.done'&&!text&&typeof event.text==='string')text=event.text;
+  if(onDiscoveryJob&&(kind==='response.output_text.delta'||kind==='response.output_text.done')){
+   const candidates=v5CompleteDiscoveryJobs(text);
+   while(emittedJobs<candidates.length)await onDiscoveryJob(candidates[emittedJobs++]);
+  }
   if(kind==='response.completed'){completed=event.response||null;usage=completed?.usage||null;}
   if(kind==='response.failed'||kind==='response.incomplete'||kind==='error')failed=true;
  };
@@ -53,11 +58,11 @@ export async function v5ReadResponseStream(response){
    while((boundary=buffer.search(/\r?\n\r?\n/))>=0){
     const block=buffer.slice(0,boundary),marker=buffer.slice(boundary).match(/^\r?\n\r?\n/)[0];
     buffer=buffer.slice(boundary+marker.length);
-    onEvent(block);
+    await onEvent(block);
    }
   }
   buffer+=decoder.decode();
-  if(buffer.trim())onEvent(buffer);
+  if(buffer.trim())await onEvent(buffer);
  }catch(e){if(e?.code)throw e;throw failure('AI_V5_UPSTREAM_NETWORK');}
  finally{reader.releaseLock();}
  if(failed||!completed||completed.status!=='completed')throw failure('AI_V5_PROVIDER_INCOMPLETE',503);
@@ -66,14 +71,14 @@ export async function v5ReadResponseStream(response){
  const data=completed.output?.length?completed:{output:[{type:'message',content:[{type:'output_text',text}]}]};
  return {json:v5ParseJson(data),usage};
 }
-async function v5CallTransport(env,payload,stage,{fetcher=fetch}={}){
+async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=null}={}){
  const started=Date.now();
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
  const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
  let response;
  try{
   response=await fetcher(p.base+'/responses',{method:'POST',redirect:'manual',headers:{
-   'authorization':'Bearer '+p.key,'content-type':'application/json','accept':'application/json'},
+   'authorization':'Bearer '+p.key,'content-type':'application/json','accept':streaming?'text/event-stream':'application/json'},
    body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:streaming})
   });
  }catch{throw failure('AI_V5_UPSTREAM_NETWORK');}
@@ -85,7 +90,7 @@ async function v5CallTransport(env,payload,stage,{fetcher=fetch}={}){
   throw failure('AI_V5_PROVIDER_REQUEST_INVALID',502);
  }
  if(streaming&&(response.headers.get('content-type')||'').includes('text/event-stream')){
-  const result=await v5ReadResponseStream(response);
+  const result=await v5ReadResponseStream(response,{onDiscoveryJob:stage==='job-discovery'?onDiscoveryJob:null});
   return {...result,stage,latency_ms:Math.max(0,Date.now()-started)};
  }
  let data;try{data=await response.json();}catch{throw failure('AI_V5_INVALID_RESPONSE',502);}
@@ -117,7 +122,7 @@ export function discoveryPrompt(state){
  return {
   instructions:'你是 HHBA V5 的求职研究员。目标：找到与用户真实经历有关的、仍有公开招聘入口的具体企业岗位，优先企业官网。务必调用联网检索，禁止编造公司、职位、招聘链接，不收录 Boss直聘/智联/猎聘/LinkedIn/Indeed 等第三方平台。可自主决定研究方向和深度，不得把用户简历的私人信息发给搜索引擎。输出一个 JSON 对象 {jobs:[{company,title,location,source_url,source_snippet,evidence_origin}],research_summary,more_research_needed}；只返回有可信来源 URL 的具体职位；无法确认时返回空数组并明确原因。请避开之前发现的候选；地域偏好优先，其次可研究适合的其他城市。招聘来源尚未独立确认，不得声称招聘真实有效或已经核验。',
   input:JSON.stringify({career_profile:state.search_profile||null,desired_roles:state.role,
-    preferred_city:state.city,discovered_jobs:state.candidates.map(j=>({
+    preferred_city:state.city,discovered_jobs:state.candidates.filter(j=>j.reference_status!=='STREAM_PENDING').map(j=>({
      company:j.company,title:j.title,location:j.location,url:j.source_url})),
     previous_direction:state.search_context||null,
     research_round:state.search_rounds+1}),
