@@ -163,7 +163,14 @@ export async function v5PublicAssetHints(env,profile,role,{now=Date.now()}={}){
     FROM hhba_v5_public_source_hints WHERE (${where})
     ORDER BY COALESCE(checked_at,last_seen_at) DESC LIMIT 100`,terms)
  ]);
- const closed=new Set(v5.filter(j=>j.source_status==='CLOSED').map(j=>jobUrl(j.url)).filter(Boolean));
+ // A CLOSED tombstone can be older than the newest 100 observations and
+ // therefore absent from the shortlist. Check EVERY V4 fallback URL directly
+ // against the persistent tombstone table, not merely the recent V5 page.
+ const tombstones=await v5ClosedPublicSourceUrls(env,v4.map(x=>x?.url));
+ const closed=new Set([
+  ...v5.filter(j=>j.source_status==='CLOSED').map(j=>jobUrl(j.url)).filter(Boolean),
+  ...tombstones.closed
+ ]);
  const items=new Map();
  const add=(rows,origin)=>{
   for(const row of rows){
@@ -175,7 +182,9 @@ export async function v5PublicAssetHints(env,profile,role,{now=Date.now()}={}){
      '共享公开招聘线索，来源和招聘要求均须本次重新核验；非官方 JD。'});
   }
  };
- add(v4,'PUBLIC_OFFICIAL_ASSET_HINT');
+ // If the tombstone lookup failed, do not return unchecked V4 cache hints.
+ // Independent live research can continue without the stale shortcut.
+ add(tombstones.checked?v4:[],'PUBLIC_OFFICIAL_ASSET_HINT');
  add(v5.filter(x=>x.source_status!=='CLOSED'),'PUBLIC_SOURCE_HINT');
  return [...items.values()];
 }

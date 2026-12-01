@@ -1,4 +1,6 @@
-// HHBA V5 — pure, replayable business decisions. No V4 phase or queue imports.
+// HHBA V5 — pure, replayable business decisions. Share public URL safety
+// rules with V4, but keep the private V5 executor and storage independent.
+import {isCommercialRecruitmentBoard} from './match-employer-source.js';
 export const V5_TARGET=20;
 const board=/^(?:www\.)?(?:linkedin\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+|zhipin\.com|bosszhipin\.com|liepin\.com|zhaopin\.com|51job\.com|lagou\.com|kanzhun\.com|jobui\.com|jobstreet\.[a-z.]+|reed\.co\.uk|seek\.com\.au|ziprecruiter\.com|jooble\.[a-z.]+|google\.com|bing\.com|baidu\.com)$/i;
 export const plain=(x,n=500)=>typeof x==='string'?x.trim().slice(0,n):'';
@@ -6,7 +8,7 @@ export const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 export function jobUrl(input){
  try{
   const u=new URL(plain(input,1800));
-  if(u.protocol!=='https:'||u.username||u.password||board.test(u.hostname)||u.hostname.endsWith('.linkedin.com')||
+  if(u.protocol!=='https:'||u.username||u.password||isCommercialRecruitmentBoard(u.href)||board.test(u.hostname)||u.hostname.endsWith('.linkedin.com')||
    u.hostname.endsWith('.indeed.com')||u.hostname.endsWith('.zhipin.com'))return null;
   if(!u.hostname.includes('.')||!u.pathname||
    /^(?:localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/i.test(u.hostname)||
@@ -27,13 +29,15 @@ export function normalizeJob(raw){
 }
 export const eligibleJob=j=>j&&j.reference_status==='PENDING'&&!j.excluded;
 export function addResearchBatch(state,rawJobs){
- const list=Array.isArray(rawJobs)?rawJobs:[],existing=new Set(state.candidates.map(x=>x.id)),identities=new Set(state.candidates.map(j=>[j.company,j.title,j.location].join('|').toLowerCase()));
+ // Two actual postings at the same employer can share title/city while
+ // differing in requisition number, duties, or eligibility. Canonical URL is
+ // the identity until a verified employer posting ID becomes available.
+ const list=Array.isArray(rawJobs)?rawJobs:[],existing=new Set(state.candidates.map(x=>x.id));
  let added=0,rejected=0;
  for(const raw of list){
   const job=normalizeJob(raw);if(!job){rejected++;continue;}
-  const id=[job.company,job.title,job.location].join('|').toLowerCase();
-  if(existing.has(job.id)||identities.has(id)){rejected++;continue;}
-  state.candidates.push(job);existing.add(job.id);identities.add(id);added++;
+  if(existing.has(job.id)){rejected++;continue;}
+  state.candidates.push(job);existing.add(job.id);added++;
  }
  state.search_rounds=(state.search_rounds||0)+1;
  state.last_batch={found:list.length,added,rejected,at:Date.now()};
