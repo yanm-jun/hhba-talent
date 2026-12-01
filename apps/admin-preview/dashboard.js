@@ -390,7 +390,12 @@ function renderV5PublicAssets(){
   ['V5 待核实岗位来源',data.unverified],
   ['历史失效链接',data.closed],
   ['近 24 小时新增或更新的 V5 线索',data.observedLast24h],
-  ['近 24 小时更新的官方来源索引',data.officialLast24h]
+  ['近 24 小时更新的官方来源索引',data.officialLast24h],
+  ...(growth?.publicJobIdentity?.quality==='collected'?[
+   ['已核验企业名称分组（非法律主体）',growth.publicJobIdentity.employerLabels],
+   ['独立招聘职位 ID',growth.publicJobIdentity.independentPostings],
+   ['已核验 JD 版本记录',growth.publicJobIdentity.verifiedJdVersions]
+  ]:[])
  ]){
   const item=document.createElement('div'),name=document.createElement('span'),count=document.createElement('strong');
   name.textContent=label;count.textContent=fmtCount(value);item.append(name,count);root.append(item);
