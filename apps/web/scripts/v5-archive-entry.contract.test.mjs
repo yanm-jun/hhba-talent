@@ -4,9 +4,13 @@ import {readFileSync} from 'node:fs';
 const history=readFileSync(new URL('../src/components/CandidateMatchHistory.tsx',import.meta.url),'utf8');
 const v5=readFileSync(new URL('../src/pages/V5TestPage.tsx',import.meta.url),'utf8');
 test('V5 history archive list requires bearer and cannot block V4 archive',()=>{
- assert.ok(history.includes("fetch('/api/match-v5/archives'"));
- assert.ok(history.includes("Authorization:'Bearer '+token"));
+ const service=readFileSync(new URL('../src/services/v5Archives.ts',import.meta.url),'utf8');
+ assert.ok(service.includes("'/api/match-v5/archives'"));
+ assert.ok(service.includes("Authorization:'Bearer '+token"));
  assert.ok(history.includes("Promise.allSettled([listMatchHistory(),listPrivateV5Archives()])"));
+ assert.ok(service.includes('next_cursor'));
+ assert.ok(service.includes('seen.has(next)'));
+ assert.ok(service.includes('encodeURIComponent(cursor)'));
  assert.ok(history.includes("encodeURIComponent(row.task_id)"));
 });
 test('V5 archive link requires the archive id be in owner-visible index',()=>{

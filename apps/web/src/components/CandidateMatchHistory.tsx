@@ -9,7 +9,7 @@ import {ArchivedPdfSourceReview} from './ArchivedPdfSourceReview';
 import {getMatchHistory,listMatchHistory,removeMatchHistory,linkMatchHistoryResume,rememberMatchHistoryView,
  type HistoryMatchedJob,type MatchHistoryDetail,type MatchHistorySummary} from '../services/matchHistory';
 import {listPrivateResumes,type PrivateResume} from '../services/privateResumes';
-import {getRealAuthToken} from '../services/realAuth';
+import {listAllV5Archives,type V5ArchiveSummary} from '../services/v5Archives';
 import type {MatchedJob,MatchProfile} from '../services/resumeMatch';
 import {reopenableArchivedReport} from '../services/archivedReportEligibility.mjs';
 import '../styles/match-history.css';
@@ -54,17 +54,8 @@ function toOptimizerJob(job:HistoryMatchedJob,historyId:string,index:number):Mat
   jd_proof_method:job.jd_proof_method||undefined
  };
 }
-type V5ArchiveSummary={task_id:string;report_count:number;archived_at_ms:number};
 async function listPrivateV5Archives():Promise<V5ArchiveSummary[]>{
- const token=getRealAuthToken();if(!token)return [];
- const response=await fetch('/api/match-v5/archives',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
- if(!response.ok)throw Error('V5_REPORT_HISTORY_UNAVAILABLE');
- const body=await response.json();
- if(body?.ok!==true||!Array.isArray(body.archives))throw Error('V5_REPORT_HISTORY_INVALID');
- return body.archives.filter((x:V5ArchiveSummary)=>x&&
- /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x.task_id)&&
- Number.isSafeInteger(x.report_count)&&x.report_count>=1&&
- Number.isFinite(x.archived_at_ms)&&x.archived_at_ms>0);
+ return listAllV5Archives();
 }
 type HistoryView='details'|'optimize';
 
