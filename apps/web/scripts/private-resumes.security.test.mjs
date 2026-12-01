@@ -10,6 +10,9 @@ const token=phone=>'test-resume-'+phone;
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const PDF=Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\nstartxref\n0\n%%EOF\n');
 const docxMime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+// Cloudflare supplies FixedLengthStream. Node's test runtime uses the same
+// stream semantics without special Worker length metadata.
+if(typeof globalThis.FixedLengthStream!=='function')globalThis.FixedLengthStream=class extends TransformStream {};
 
 function createDocx(names=['[Content_Types].xml','word/document.xml']){
  const locals=[],centrals=[];let offset=0;
@@ -108,7 +111,7 @@ async function invoke(f,path,phone,method='GET',body=null,opts={}){
   ...(body?{'Content-Type':opts.mime||'application/pdf',
    'X-HHBA-Resume-Name':encodeURIComponent(opts.filename||'我的简历.pdf'),
    'X-HHBA-Storage-Consent':opts.consent===false?'': 'private-resume-storage-v1',
-   ...(opts.sha256?{'X-HHBA-Resume-SHA256':opts.sha256}:{})}:{})
+   ...(opts.sha256?{'X-HHBA-Resume-SHA256':opts.sha256,'X-HHBA-Resume-Size':String(body.length)}:{})}:{})
  };
  const response=await onRequest({request:new Request(URL_BASE+path,{
   method,headers,body:body||undefined,
