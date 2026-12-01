@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {archiveAcceptedV4Report,listSavedV4Reports} from '../functions/_lib/v4-saved-match-reports.js';
+import {v4ArchiveReportDeliveryLimit,EMPLOYER_COVERAGE_GOAL} from '../functions/_lib/v4-curated-reports.js';
 
 const schema=readFileSync(new URL('../d1/20261130_v4_saved_match_reports.sql',import.meta.url),'utf8');
 const phone='16600000001',taskKey='f'.repeat(64);
@@ -68,6 +69,17 @@ test('the limit belongs to its authenticated run, not all account runs combined'
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM hhba_v4_saved_match_reports').get().n,22);
  sql.close();
 });
+test('a missing or legacy completed checkpoint must never masquerade as a new 21-report task',()=>{
+ const branded={search_mode:'source_pool',research_goal:EMPLOYER_COVERAGE_GOAL,final_target:20,
+  phase:'reporting',round:3,rows:[]};
+ assert.equal(v4ArchiveReportDeliveryLimit(branded),21);
+ assert.equal(v4ArchiveReportDeliveryLimit(null),null);
+ assert.equal(v4ArchiveReportDeliveryLimit(undefined),null);
+ assert.equal(v4ArchiveReportDeliveryLimit({status:'COMPLETE',matches:[]}),null);
+ assert.equal(v4ArchiveReportDeliveryLimit({...branded,research_goal:undefined}),null);
+ assert.equal(v4ArchiveReportDeliveryLimit({...branded,final_target:30}),null);
+ assert.equal(v4ArchiveReportDeliveryLimit({candidate_target:500,final_target:50}),null);
+});
 test('every route that archives completed reports applies the new cap only to employer-first tasks',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
  for(const file of [
@@ -76,7 +88,6 @@ test('every route that archives completed reports applies the new cap only to em
   '../functions/api/match-history/[[path]].js'
  ]){
   const code=read(file);
-  assert.match(code,/v4TaskTargets\(.+\)\.employerDriven\?/);
-  assert.match(code,/v4ReportDeliveryLimit\(/);
+  assert.match(code,/deliveryLimit:v4ArchiveReportDeliveryLimit\(/);
  }
 });
