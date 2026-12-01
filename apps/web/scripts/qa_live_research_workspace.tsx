@@ -38,10 +38,21 @@ const complete=(job:MatchedJob):MatchedJob=>({
   extra_sections:[]
  }
 });
+function completeReference(job:MatchedJob):MatchedJob{
+ return {...job,source_type:'站外官方招聘',curated_suitable:true,
+  report_status:'COMPLETE',evidence_score_status:'AI_REFERENCE_JD_SCORED',match_score:82,
+  research_detail:{
+   comparisons:[{requirement:'门店运营',resume_evidence:'管理经营数据',status:'supported',analysis:'依据本人经历匹配。'}],
+   strengths:'可迁移运营能力',risks:'需核实企业任职要求',career_development:'区域业务方向',
+   optimization_advice:'突出真实的门店运营经历',competition:'待核实',
+   score_explanation:'使用独立的参考 JD 和简历证据形成参考匹配分。',extra_sections:[]
+  }};
+}
 function App(){
  const [step,setStep]=useState(0);
+ const [openedOptimizer,setOpenedOptimizer]=useState('');
  const jobs=[source(1),...(step>0?[source(2)]:[])];
- const final=step>1?[complete(source(1))]:[];
+ const final=step>1?[complete(source(1)),completeReference(source(2))]:[];
  const report:MatchResearchReport={profile,rounds:[
   {round:1,queries:['QA 区域运营 官方岗位'],cited_count:7,candidates:1,added:1,excluded_count:0},
   ...(step>0?[{round:2,queries:['QA 门店运营 官网'],cited_count:17,candidates:2,added:1,excluded_count:1}]:[])
@@ -49,10 +60,12 @@ function App(){
  return <main style={{maxWidth:1000,margin:'0 auto',padding:18,background:'#f7f8fb'}}>
   <button type="button" data-test-next onClick={()=>setStep(n=>Math.min(n+1,2))}>模拟后台提供新的研究成果（仅测试）</button>
   <span data-test-step style={{marginLeft:10}}>{step}</span>
+  <span data-test-optimizer style={{marginLeft:10}}>{openedOptimizer}</span>
   <ReportFirstMatchExperience profile={profile} report={report} jobs={jobs} officialJobs={final}
    pending={step<2} progressStage={step<2?'researching':'writing'}
    activity={{stage:'researching',message:step>0?'QA 后台发现第二家企业':'QA 后台核验岗位来源',raw_results:step===0?7:24}}
-   onOptimize={()=>{}} optimizationAvailable={false}/>
+   onOptimize={job=>setOpenedOptimizer(job.official_url+'|'+job.reference_jd_kind)}
+   optimizationAvailable={true}/>
  </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
