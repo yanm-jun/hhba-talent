@@ -656,7 +656,7 @@ export function V5TestPage({user}:{user:User|null}){
        </div>
       </details>
      </div>
-    </section>}
+    </section>:null}
     {archives.length>0?<details className="v5-panel v5-history">
      <summary>我的长期匹配报告 · {archives.length} 项</summary>
      <div className="v5-history-body">
