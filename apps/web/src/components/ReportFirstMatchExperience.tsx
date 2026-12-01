@@ -30,7 +30,7 @@ type View='reports'|'explore'|'profile';
 type Props={
  profile?:MatchProfile;report?:MatchResearchReport;jobs:MatchedJob[];officialJobs:MatchedJob[];researchTaskId?:string;
  pending?:boolean;failed?:boolean;progressStage?:NativeMatchProgress;activity?:NativeMatchActivity|null;execution?:MatchExecution|null;
- elapsed?:number;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
+ elapsed?:number;initialSelectedUrl?:string;onOptimize?:(job:MatchedJob)=>void;optimizationAvailable?:boolean;
 };
 // Untrusted model data must never break rendering or cancel an active task.
 const safeText=(v:unknown):string=>typeof v==='string'?v:'';
@@ -92,10 +92,10 @@ function EvidenceRows({job}:{job:MatchedJob}){
   {item.resume_evidence&&<small>简历依据：{item.resume_evidence}</small>}
  </article>)}</div>;
 }
-export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,onOptimize,optimizationAvailable=false}:Props){
+export function ReportFirstMatchExperience({profile,report,jobs,officialJobs,researchTaskId,pending=false,failed=false,progressStage='preparing',activity,execution,initialSelectedUrl,onOptimize,optimizationAvailable=false}:Props){
  const [view,setView]=useState<View>('profile');
  const [arrival,setArrival]=useState<string[]>([]);
- const [selectedUrl,setSelectedUrl]=useState<string|null>(null);
+ const [selectedUrl,setSelectedUrl]=useState<string|null>(initialSelectedUrl||null);
  const touchStart=useRef<{x:number;y:number}|null>(null);
  // Prefer independently written research over a newer search-only preview.
  // A late poll must never erase an already completed report.
