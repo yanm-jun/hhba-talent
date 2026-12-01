@@ -1376,7 +1376,13 @@ export async function v4Match(fetcher,provider,resume,roleHint,
   const notesPage=v4NotesMemoryPage(researchNotes,memoryCursors.notes,Math.max(256,Math.floor(researchContextBudget/3)),{rotate:true});
   const activeResumePage=searchResumePaged?resumePageRef(searchResumeOffset<resume.length?searchResumeOffset:0):null;
   const catalogHints=fullResearch&&round===1&&(!resourceBudget||resourceBudget.canPublish())?(publicAssetsEnabled(env)||env?.HHBA_V5_PUBLIC_ASSETS_ENABLED==='1'?await unifiedPublicJobHints(env,profile,roleHint):await publicCatalogHints(env,profile,roleHint)).filter(j=>!excluded.has(curatedUrl(j.url))&&!rows.has(curatedUrl(j.url))):[];
-  if(catalogHints.length)diag.PUBLIC_CATALOG_HINTS=catalogHints.length;
+  if(catalogHints.length){
+   diag.PUBLIC_CATALOG_HINTS=catalogHints.length;
+   if(typeof env.__v4TrackPublicHintViews==='function'){
+    try{env.__v4TrackPublicHintViews(catalogHints);}
+    catch{note('PUBLIC_HINT_REUSE_TELEMETRY_DEFERRED');}
+   }
+  }
   let response,independent=[],coordinatorFailed=false;
   // One shared overlay per search round, regardless of which agent produces
   // a record. Keep the authoritative rows untouched until normal reconciliation
