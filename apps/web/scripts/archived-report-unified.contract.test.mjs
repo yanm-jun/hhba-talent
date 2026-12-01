@@ -27,7 +27,7 @@ test('official archive uses saved JD identity but must still contain completed r
   jd_source_status:'VERIFIED_JD',jd_version_id:'jd_'+ 'a'.repeat(32),jd_sha256:'b'.repeat(64)};
  assert.equal(reopenableArchivedReport(official)?.id,reference.id);
  assert.equal(reopenableArchivedReport({...official,jd_sha256:undefined}),null);
- assert.equal(reopenableArchivedReport({...official,research_detail:null}),null);
+ assert.equal(reopenableArchivedReport({...official,research_detail:null})?.id,reference.id,'legacy verified JD stays reopenable, server verifies its archive');
 });
 test('exclude unfinished, removed, fake and unusable historical candidate material',()=>{
  for(const change of [
