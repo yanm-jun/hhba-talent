@@ -68,7 +68,7 @@ export async function archiveAcceptedV4Report(db,{phone,taskKey,generation,resum
  const statement='INSERT INTO hhba_v4_saved_match_reports '+columns+placeholders+
   'ON CONFLICT(run_id,job_hash) DO UPDATE SET '+
   'resume_id=COALESCE(hhba_v4_saved_match_reports.resume_id,excluded.resume_id),'+
-  'role_hint=CASE WHEN hhba_v4_saved_match_reports.role_hint<>\\'\\' THEN hhba_v4_saved_match_reports.role_hint ELSE excluded.role_hint END,'+
+  "role_hint=CASE WHEN hhba_v4_saved_match_reports.role_hint<>'' THEN hhba_v4_saved_match_reports.role_hint ELSE excluded.role_hint END,"+
   'report_rank=excluded.report_rank,job_json=excluded.job_json,updated_at=excluded.updated_at '+
   'WHERE hhba_v4_saved_match_reports.phone=excluded.phone '+
   'AND excluded.report_rank>=hhba_v4_saved_match_reports.report_rank';
