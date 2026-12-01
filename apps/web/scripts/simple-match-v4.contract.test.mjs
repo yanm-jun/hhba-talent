@@ -738,7 +738,7 @@ test('V4 excludes an unfamiliar commercial board discovered from the actual page
  await assert.rejects(v4ReadEmployerJob(u,{fetcher:async()=>new Response(html,{headers:{'content-type':'text/html'}})}),/V4_COMMERCIAL_BOARD_EXCLUDED/);
 });
 
-test('curated V4 admits twenty concrete jobs even with hundreds of search sources',async()=>{
+test('legacy source-pool checkpoints still admit twenty concrete jobs even with hundreds of search sources',async()=>{
  const jobs=Array.from({length:502},(_,i)=>({...row,company:'新企业'+(i+1),title:'区域运营岗位'+(i+1),url:'https://careers.new-employer.cn/roles/'+(i+1),fit_summary:'适合区域运营经验',requirements:'渠道运营和经销商业务流程'}));
  const board={...jobs[0],url:'https://www.zhipin.com/job_detail/123.html'},duplicate={...jobs[0],url:jobs[0].url+'?utm_source=search'},generic={company:'待核实',title:'职位详情待核实',location:'上海',url:'https://careers.new-employer.cn/'};
  let searches=0,deep=0,parsed=0;const readIds=new Set(),scoreIds=new Set(),reportIds=[];
@@ -763,8 +763,13 @@ test('curated V4 admits twenty concrete jobs even with hundreds of search source
   }
   scoreIds.add(id);return model({suitable:id!==499,score:id===499?40:score,reason:report.reason,resume_quote:report.resume_quote,jd_quote:report.jd_quote,matched:report.matched,gaps:report.gaps});
  };
- const result=await v4Match(fetcher,provider,resume,'全国',{officialOnly:true,curated:true});
- assert.equal(parsed,1);assert.equal(searches,1,'once 20 concrete candidates arrive there must be no backfill search');
+ const legacyCheckpoint={phase:'research',search_mode:'source_pool',source_stop_target:20,
+  final_target:20,round:0,rows:[],toolUrls:[],profile:{summary:'渠道运营经历',
+   target_roles:['渠道运营'],skills:[],facts:[{kind:'work',quote:'汽车经销商渠道运营'}]}};
+ const result=await v4Match(fetcher,provider,resume,'全国',{
+  officialOnly:true,curated:true,checkpoint:legacyCheckpoint});
+ assert.equal(parsed,0,'historical checkpoint reuses its already-saved profile');
+ assert.equal(searches,1,'existing legacy 20-candidate task keeps its pinned stop rule');
  assert.equal(result.research_report.discovered,20);
  assert.equal(result.research_report.search_mode,'source_pool');
  assert.equal(result.research_report.candidate_target,undefined);
@@ -1410,12 +1415,13 @@ test('an incomplete Cloudflare background stream resumes the same checkpoint usi
 });
 
 
-test('new V4 research counts 20 concrete jobs rather than search snippets; older jobs preserve their contracts',async()=>{
+test('new V4 research targets 20 distinct employers while legacy candidate goals stay pinned',async()=>{
  const {CANDIDATE_TARGET,FINAL_TARGET,SOURCE_STOP_TARGET,PREVIOUS_CANDIDATE_TARGET,PREVIOUS_FINAL_TARGET,LEGACY_CANDIDATE_TARGET,LEGACY_FINAL_TARGET,v4TaskTargets,v4SourceStopReached}=await import('../functions/_lib/v4-curated-reports.js');
  assert.deepEqual([CANDIDATE_TARGET,FINAL_TARGET,SOURCE_STOP_TARGET],[null,20,20]);
  assert.deepEqual([PREVIOUS_CANDIDATE_TARGET,PREVIOUS_FINAL_TARGET],[300,30]);
  assert.deepEqual([LEGACY_CANDIDATE_TARGET,LEGACY_FINAL_TARGET],[500,50]);
- assert.deepEqual(v4TaskTargets(null),{candidateTarget:null,finalTarget:20,sourceDriven:true,sourceStopTarget:20});
+ assert.deepEqual(v4TaskTargets(null),{candidateTarget:null,finalTarget:20,sourceDriven:true,
+  sourceStopTarget:20,employerDriven:true,employerTarget:20,employerSearchGoal:20});
  for(const [sourceCount,candidateCount,expected] of [[19,19,false],[20,0,false],[500,19,false],[0,20,true],[21,25,true]])assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:20,sourceCount,candidateCount}),expected);
  assert.equal(v4SourceStopReached({sourceDriven:true,sourceStopTarget:null,sourceCount:500,candidateCount:500}),false);
  assert.equal(v4SourceStopReached({sourceDriven:false,sourceStopTarget:20,sourceCount:50,candidateCount:50}),false);
@@ -1435,8 +1441,8 @@ test('new V4 research counts 20 concrete jobs rather than search snippets; older
  assert.match(source,/search_source_count:observedSearchSources.size/);
  assert.match(source,/已找到20个具体岗位候选/);
  assert.match(source,/if\(sourceStopReached\(\)\)/);
- assert.match(source,/const needsReview=\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\)/);
- assert.match(source,/can_continue:allowContinue&&!sourceStopReached\(\)/);
+ assert.match(source,/const needsReview=\(!sourceStopReached\(\)\|\|adaptiveSourceTarget!==null\|\|employerReplenishGoal!==null\)/);
+ assert.match(source,/can_continue:allowContinue&&\(!sourceStopReached\(\)\|\|\(employerDriven&&final.length<finalTarget\)\)/);
  assert.match(source,/生成最多'\+finalTarget\+'份详细报告/);
  assert.match(source,/final.length<finalTarget/);
  assert.doesNotMatch(source,/目标为500个去重/);
@@ -1548,7 +1554,7 @@ test('source-pool only expands after evaluating real suitability, never to pad w
   'old 30-target session remains pinned to its own compatibility contract');
  const source=readFileSync(new URL('../functions/_lib/simple-match-v4.js',import.meta.url),'utf8');
  assert.match(source,/const referenceReady=combined\.filter\(j=>completedReferenceReport/);
- assert.match(source,/const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild\?/);
+ assert.match(source,/const adaptiveSourceTarget=fullResearch&&independentExecutor&&!pipelineChild&&!employerDriven\?/);
  assert.match(source,/adaptiveSourceTarget!==null/);
  assert.match(source,/source_stop_target:adaptiveSourceTarget/);
 });

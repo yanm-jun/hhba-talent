@@ -107,10 +107,16 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
  const verified=jobs.filter(verifiedJd);
  const sourceCount=Number.isFinite(report?.search_source_count)&&Number(report?.search_source_count)>0?Number(report?.search_source_count):0;
  const discovered=Math.max(Number.isFinite(report?.discovered)?Number(report?.discovered):0,jobs.length);
+ const employerGoal=report?.research_goal==='EMPLOYER_COVERAGE_V1'&&
+  Number.isSafeInteger(report?.employer_target)&&Number(report?.employer_target)>0?
+  Number(report?.employer_target):0;
+ const employerCount=Number.isSafeInteger(report?.employer_count)&&Number(report?.employer_count)>=0?
+  Number(report?.employer_count):companies.length;
+ const employerPercent=employerGoal?Math.min(100,100*employerCount/employerGoal):0;
  const hasReport=(job:MatchedJob)=>ready.some(r=>r.official_url===job.official_url);
  const stages=[
   {id:'profile',name:'职业方向提取',detail:'简历分析得到的实际研究方向',count:directions.length},
-  {id:'sources',name:'招聘来源与企业研究',detail:'真实接收的来源数量、已识别的企业和岗位',count:companies.length},
+  {id:'sources',name:'招聘来源与企业研究',detail:'真实接收的来源数量、已识别的企业和岗位',count:employerCount},
   {id:'jd',name:'岗位 JD 核验',detail:'逐个查看岗位资料、官方核验和未确认事项',count:jobs.length},
   {id:'reports',name:'匹配报告交付',detail:'查看已经完成的独立岗位报告',count:ready.length}
  ] as const;
@@ -124,10 +130,19 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
   <div className="hhba-rf-research-metrics" aria-label="真实研究成果统计">
    <div><span>已接收检索来源</span><strong>{sourceCount}</strong></div>
    <div><span>已建档岗位</span><strong>{jobs.length}</strong></div>
-   <div><span>已研究企业</span><strong>{companies.length}</strong></div>
+   <div><span>已发现企业</span><strong>{employerCount}</strong></div>
    <div><span>已交付报告</span><strong>{ready.length}</strong></div>
   </div>
-  <p className="hhba-rf-coverage-hint">已建档岗位涉及 {companies.length} 家不同企业；检索来源是实际收到的网页引用，并不等同于企业或具体在招岗位。新增报告将按匹配分从高到低展示。</p>
+  <p className="hhba-rf-coverage-hint">已记录 {employerCount} 家有具体岗位线索的企业，其中 {companies.length} 家有当前可展开的档案。企业名称和招聘详情仍需独立核验；检索网页数不是企业数，新增报告按匹配分从高到低展示。</p>
+  {employerGoal>0&&<section className="hhba-rf-employer-progress" aria-label="企业研究覆盖进度">
+   <div className="hhba-rf-employer-progress-title"><strong>企业研究覆盖</strong><span>{employerCount} / {employerGoal} 家</span></div>
+   <div className="hhba-rf-employer-progress-track" role="progressbar" aria-label="不同企业的具体岗位研究覆盖"
+    aria-valuemin={0} aria-valuemax={employerGoal} aria-valuenow={Math.min(employerGoal,employerCount)}
+    aria-valuetext={`已发现 ${employerCount} 家不同企业的岗位线索，研究目标 ${employerGoal} 家`}>
+    <span style={{width:employerPercent+'%'}}/>
+   </div>
+   <small>此处统计有具体岗位线索的不同企业，不代表所有招聘与官方 JD 均已核验；不足时如实显示。</small>
+  </section>}
   <div className="hhba-rf-current-activity" role="status">
    <span className={pending?'hhba-rf-live-indicator':'hhba-rf-idle-indicator'} aria-hidden="true"/>
    <div><strong>{pending?'当前真实研究动态':'最近研究状态'}</strong><p>{progressMessage}</p>
