@@ -28,3 +28,11 @@ test('V4 styled uploader preserves choice, privacy consent and no invented resul
  }
  assert.doesNotMatch(page,/Math\.random\(/);
 });
+
+test('V5 classic report keeps deletion rights and unsaved Word draft navigation safeguards',()=>{
+ assert.match(page,/onOptimizationDirtyChange=\{setWordDirty\}/);
+ assert.match(page,/永久删除本次研究/);
+ assert.match(page,/classicSkin\?wordDirty:openPanel==='optimize'&&wordDirty/);
+ assert.match(page,/if\(!canLeaveWord\(\)\)return;\s*activateTask\(row.task_id\)/);
+ assert.match(classic,/onOptimizationDirtyChange\?\.\(optimizationDirty\)/);
+});
