@@ -21,11 +21,14 @@ test('internal V5 diagnostics keeps old interface and public V5 retains backend 
  assert.match(page,/listAllV5TemporaryHistory\(\)/);
  assert.match(page,/listAllV5Archives\(\)/);
 });
-test('V4 styled uploader preserves choice, privacy consent and no invented results',()=>{
+test('V4 styled uploader preserves consent, task recovery and manual archive without extra checkbox',()=>{
  for(const item of ['hhba-v5-v4-surface','hhba-ai-drop','hhba-ai-submit','v5-saved-resume',
-  'archive_consent:archiveConsent','consent:true,recovery_consent:true']){
+  'archive_consent:false','consent:true,recovery_consent:true']){
   assert.ok(page.includes(item),item);
  }
+ assert.equal((page.match(/<label className="v5-consent">/g)||[]).length,1);
+ assert.doesNotMatch(page,/archiveConsent|setArchiveConsent|可选：我单独授权/);
+ assert.match(page, /\/archive','POST',\{task_id:taskId,archive_consent:true\}/);
  assert.doesNotMatch(page,/Math\.random\(/);
 });
 
