@@ -91,7 +91,7 @@ function renderDailyOperations(report){
  status.textContent=rows.length+' 天 · '+(report.collectorStartedAt?'运营事件起始于 '+report.collectorStartedAt.slice(0,10):'运营事件采集时间尚未核实');
 }
 function updateGrowth(){
- renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4QueueHealth();renderV5TaskHealth();renderV5ProviderOps();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
+ renderAiUsage();renderV4Operations();renderV4JobOperations();renderV4QueueHealth();renderV5TaskHealth();renderV5CapacityHealth();renderV5ProviderOps();renderV4SavedReports();renderV4MinuteOps();renderV4SearchSpeed();
  renderV5PublicAssets();
  showRealDataStatus();
  const t=growth?.traffic,b=growth?.devices,a=growth?.account,q=growth?.activity;
@@ -531,6 +531,26 @@ function renderV5TaskHealth(){
  add('已完成任务状态时间跨度',Number.isFinite(s.averageCompletedMs)?(s.averageCompletedMs/60000).toFixed(1)+' 分钟（创建到最后状态更新，非 AI 纯耗时）':'—');
  for(const x of data.phases||[])add('当前阶段 '+x.phase,fmt.format(x.tasks)+' 份任务');
  for(const x of data.lastErrors||[])add('最近记录的错误码 '+x.code,fmt.format(x.tasks)+' 份任务（不是错误发生次数）');
+}
+function renderV5CapacityHealth(){
+ const data=growth?.v5CapacityHealth,state=byId('v5-capacity-state'),root=byId('v5-capacity-details');
+ if(!state||!root)return;root.replaceChildren();
+ const add=(label,value)=>{const row=document.createElement('div'),title=document.createElement('span'),text=document.createElement('strong');
+  title.textContent=label;text.textContent=value;row.append(title,text);root.append(row);};
+ if(data?.quality!=='collected'){
+  state.textContent=data?.quality==='migration_incomplete'?'D1 准入槽位尚未完整初始化':
+   data?.quality==='invalid_configuration'?'并发保护配置无效，需立即排查':
+   '承载数据暂不可用；不表示当前没有负载';return;
+ }
+ state.textContent=data.enabled?'V5 全局执行保护已开启；仅反映 D1 执行租约，不代表 OpenAI API 可用配额':
+  'V5 全局执行保护尚未开启；下面显示的是已部署的准入槽位结构';
+ add('保护状态',data.enabled?'已开启（同时执行上限 '+fmt.format(data.configuredLimit)+'）':'未开启');
+ add('当前活跃执行租约',fmt.format(data.activeSlots)+' · 已过期待回收 '+fmt.format(data.expiredSlots));
+ if(data.enabled){
+  add('目前可申请名额',fmt.format(data.remainingSlots));
+  add('是否达到上限',data.saturated?'是，新的研究步骤将等待':'否');
+ }
+ add('底层准入槽位',fmt.format(data.capacitySlots)+' 个 · 不代表同时启动全部槽位');
 }
 function renderV5ProviderOps(){
  const data=growth?.v5ProviderOps,state=byId('v5-provider-ops-state'),root=byId('v5-provider-ops-details');
