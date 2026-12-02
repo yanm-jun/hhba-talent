@@ -19,6 +19,7 @@ import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadStat
 import {v5Execute,v5Progress,v5ArchiveOnCompletion} from '../../_lib/v5-executor.js';
 import {v5EventStream} from '../../_lib/v5-events.js';
 import {v5RecoveryEnabled,v5ClaimRecovery,v5ReleaseRecoveryClaim} from '../../_lib/v5-recovery.js';
+import {v5StartAdmissionAcquire,v5StartAdmissionRelease} from '../../_lib/v5-start-admission.js';
 import {v5ArchiveCreate,v5ArchiveGet,v5ArchivePage,v5ArchiveList,v5ArchiveDelete} from '../../_lib/v5-archive.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store',
@@ -175,22 +176,34 @@ export async function onRequest(context){
       background_scheduled:row.state==='RUNNING'?await schedule(env,row):false,
       auto_archive_authorized:(await v5ReadState(env,row.task_id)).auto_archive_consent===true});
     }
-    await reserveV5PaidMatch(env,session.phone,body.match_intent_id);
    }
-   const state=newV5State(paymentEnabled(env)?body.match_intent_id:crypto.randomUUID(),resume,role,city);
-   state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
-   // A consented, private Workflow capability is bounded by the task's
-   // 23-hour lifetime even if the initial interactive login later expires.
-   // Session revocation (logout) still stops the task before any paid call.
-   state.recovery_consent=true;
-   state.background_authorized_until_ms=state.created_at+23*3600*1000;
-   state.session_hash=session.token_hash;state.session_phone=session.phone;
-   await v5Create(env,owner,digest,state);
-   const row=await v5TaskRow(env,state.id,owner);
-   if(paymentEnabled(env))await activateV5PaidMatch(env,session.phone,row);
-   const scheduled=await schedule(env,row);
-   return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,auto_archive_authorized:state.auto_archive_consent===true,
-    ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
+   // Claim a temporary queue seat BEFORE the external paid-match consume.
+   // If the 23-hour running-task backlog is already full, the customer
+   // retains their purchased credit and can retry after capacity clears.
+   const taskId=paymentEnabled(env)?body.match_intent_id:crypto.randomUUID();
+   const admission=await v5StartAdmissionAcquire(env,taskId,owner);
+   if(admission===false)return fail('V5_QUEUE_BUSY',503);
+   try{
+    if(paymentEnabled(env))await reserveV5PaidMatch(env,session.phone,taskId);
+    const state=newV5State(taskId,resume,role,city);
+    state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
+    // This 23-hour consent boundary is unchanged; pending admissions are
+    // bounded before payment, not extended by silently retaining private CVs.
+    state.recovery_consent=true;
+    state.background_authorized_until_ms=state.created_at+23*3600*1000;
+    state.session_hash=session.token_hash;state.session_phone=session.phone;
+    await v5Create(env,owner,digest,state);
+    const row=await v5TaskRow(env,state.id,owner);
+    if(paymentEnabled(env))await activateV5PaidMatch(env,session.phone,row);
+    const scheduled=await schedule(env,row);
+    return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,auto_archive_authorized:state.auto_archive_consent===true,
+     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
+   }finally{
+    // The durable RUNNING row now accounts for the backlog. Release the
+    // temporary reservation even if an upstream payment/storage call failed;
+    // a crashed request's abandoned seat expires automatically after 10m.
+    if(admission)await v5StartAdmissionRelease(env,admission).catch(()=>{});
+   }
   }
   if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
   if(route==='/recover'){
