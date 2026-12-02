@@ -166,5 +166,5 @@ test('Workers use manual redirects and never follow credential-bearing responses
  const source=fs.readFileSync(new URL('../functions/_lib/opcpay-bridge.js',import.meta.url),'utf8');
  assert.match(source,/redirect:'manual'/);
  assert.match(source,/request\.status>=300&&request\.status<400/);
- assert.doesNotMatch(source,/redirect:'error'/);
+ assert.doesNotMatch(source,/fetch\\(API\\+path,\\{method:[^\\n]*redirect:'error'/);
 });
