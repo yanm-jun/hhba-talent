@@ -19,3 +19,12 @@ html:root {
 body, .app-shell {
   background: transparent;
 }
+
+
+/* Phase 1: shared typography and control refinement; retain approved brand art. */
+:root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;--radius:20px;--shadow:0 4px 20px rgba(0,0,0,.035)}
+.hhba-public-hero h1{font-weight:680;letter-spacing:-.035em;line-height:1.22}
+.hhba-public-hero .hhba-home-description{line-height:1.75}
+.hhba-entry-card{border-radius:20px;box-shadow:0 4px 18px rgba(0,0,0,.035)}
+:where(.primary-button,.secondary-button,.danger-button){transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease}
+@media(prefers-reduced-motion:reduce){:where(.primary-button,.secondary-button,.danger-button){transition:none}}
