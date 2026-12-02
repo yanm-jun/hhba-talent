@@ -136,15 +136,27 @@ export async function reserveResumeEdit(env,userId,jobKey){
  WHERE (SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED'))
  < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`)
  .bind(id,userId,jobKey,now,now,userId,userId).run();
- let row=await db.prepare('SELECT id,status FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?')
+ let row=await db.prepare('SELECT id,status,updated_at FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?')
   .bind(userId,jobKey).first();
  if(row?.status==='FAILED'){
-  await db.prepare("UPDATE hhba_opcpay_edits SET status='IN_PROGRESS',updated_at=? WHERE id=? AND status='FAILED'").bind(now,row.id).run();
-  row=await db.prepare('SELECT id,status FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?').bind(userId,jobKey).first();
+  await db.prepare(`UPDATE hhba_opcpay_edits SET status='IN_PROGRESS',updated_at=?
+   WHERE id=? AND status='FAILED'
+   AND (SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED'))
+   < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`)
+   .bind(now,row.id,userId,userId).run();
+  row=await db.prepare('SELECT id,status,updated_at FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?').bind(userId,jobKey).first();
  }
- if(!row)throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
- if(row.status==='IN_PROGRESS'&&row.id!==id)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
- return id;
+ if(!row||row.status==='FAILED')throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
+ if(row.status==='IN_PROGRESS'&&row.id!==id){
+  // After a Worker died mid-request, recover the original job slot instead
+  // of spending another credit. CAS prevents concurrent retry ownership.
+  const stale=Date.now()-Date.parse(row.updated_at)>30*60*1000;
+  if(!stale)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
+  const reclaimed=await db.prepare("UPDATE hhba_opcpay_edits SET updated_at=? WHERE id=? AND status='IN_PROGRESS' AND updated_at=?")
+   .bind(now,row.id,row.updated_at).run();
+  if(reclaimed.meta?.changes!==1)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
+ }
+ return row.id;
 }
 export async function finishResumeEdit(env,id,ok){
  if(!id||!paymentEnabled(env))return;

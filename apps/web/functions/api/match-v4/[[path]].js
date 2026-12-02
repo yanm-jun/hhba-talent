@@ -881,7 +881,13 @@ export async function onRequest(context){
  if(body.task_managed===true){
   try{
    const task=await assertSessionTaskActive(env,session,body.task_id,body.research_generation??0);
-   await assertPaidMatchStarted(env,await paymentUserId(env,session.phone),task.id);
+   // Read-only legacy continuation: already-active, server-registered tasks
+   // from before the commercial cutover can finish without paying midstream.
+   // The cutover timestamp is server-controlled, not a client request value.
+   const cutover=Number(env?.HHBA_OPCPAY_ACTIVATION_AT_MS||0);
+   const legacy=paymentEnabled(env)&&cutover>0&&cutover<=Date.now()&&
+    Number(task.started_at)>0&&Number(task.started_at)<cutover;
+   if(!legacy)await assertPaidMatchStarted(env,await paymentUserId(env,session.phone),task.id);
    if(task.text!==resume||task.role!==role||task.resume_id!==input.resume_id||JSON.stringify(task.excludeUrls)!==JSON.stringify(excludeUrls)||JSON.stringify(task.preferred_cities||[])!==JSON.stringify(input.preferred_cities))return fail('AI_CHECKPOINT_INVALID',409);
    Object.assign(input,{managed:true,session,taskId:task.id,sessionTask:task});
   }catch(e){return fail(e?.code||'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
