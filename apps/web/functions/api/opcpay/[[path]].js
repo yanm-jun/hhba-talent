@@ -10,7 +10,7 @@ const healthyUrl=u=>{try{const x=new URL(u);return (x.protocol==='https:'||x.pro
 const now=()=>new Date().toISOString();
 export async function onRequest({request,env}){
  const route=new URL(request.url).pathname.slice('/api/opcpay'.length).replace(/\/$/,'')||'/';
- if(!['/catalog','/state','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
+ if(!['/catalog','/state','/history','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
  // Public, read-only merchant readiness. No user IDs or payment operations.
  // Exposes only product viability and capability booleans, never credentials.
  if(route==='/catalog'){
@@ -40,12 +40,18 @@ export async function onRequest({request,env}){
  }
  if(!paymentEnabled(env))return jsonPay({ok:true,enabled:false});
  if(!paymentConfigured(env))return jsonPay({ok:false,enabled:true,error:'PAYMENT_NOT_CONFIGURED'},503);
- if(request.method!==(route==='/state'?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
+ if(request.method!==(['/state','/history'].includes(route)?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
  if(request.method==='POST'&&(!originOk(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return jsonPay({ok:false,error:'ORIGIN_REQUIRED'},403);
  let identity;try{identity=await paymentIdentity(env,request);}catch(e){return jsonPay({ok:false,error:'PAYMENT_LOGIN_REQUIRED'},401);}
  const userId=identity.id,db=env.HHBA_PNVS_AUTH_DB;
  try{
+  if(route==='/history'){
+   const rows=await db.prepare("SELECT action_id,status,sku_id,created_at,updated_at FROM hhba_opcpay_purchases WHERE user_id=? ORDER BY created_at DESC LIMIT 8").bind(userId).all();
+   return jsonPay({ok:true,orders:(rows.results||[]).map(r=>({
+     action_id:r.action_id,status:r.status,created_at:r.created_at,updated_at:r.updated_at
+   }))});
+  }
   if(route==='/state'){
    const [{product,capabilities,sku},access,latest,matches,edits]=await Promise.all([
     paymentProfile(env),paymentAccess(env,userId),

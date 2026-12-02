@@ -15,3 +15,20 @@
 .hhba-account-dropdown-item:last-child{margin-top:4px;border-top:1px solid #E7F0FC;border-radius:0 0 9px 9px}
 @media(max-width:600px){.hhba-account-dropdown-panel{position:fixed;top:58px;left:auto;right:12px;max-height:calc(100dvh - 70px)}.topbar nav .hhba-account-dropdown-trigger{min-height:34px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.hhba-account-dropdown-panel{scroll-behavior:auto}}
+
+/* Account summary uses the authenticated read-only billing state. */
+.hhba-account-payment{border-top:1px solid #e9edf3;margin:8px 1px 2px;padding:12px 8px 5px;font-size:12px}
+.hhba-account-payment-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.hhba-account-payment-heading strong{font-size:12px;font-weight:670}
+.hhba-account-payment-heading button{border:0;background:transparent;color:#6b7d95;font-size:11px;cursor:pointer}
+.hhba-account-payment-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hhba-account-payment-values>div{background:#f6f8fc;border-radius:10px;padding:10px 9px;display:flex;flex-direction:column;gap:4px}
+.hhba-account-payment-values small{color:#8592a5;font-size:10px}
+.hhba-account-payment-values b{font-size:23px;font-weight:700;letter-spacing:-.02em}
+.hhba-account-payment-values em{font-style:normal;font-weight:400;font-size:11px;margin-left:4px;color:#8b98a6}
+.hhba-account-payment-orders{margin-top:12px}
+.hhba-account-payment-orders>strong{font-size:11px;font-weight:650}
+.hhba-account-payment-orders>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #f0f2f5;padding:7px 0;font-size:10px}
+.hhba-account-payment-orders>div:last-child{border-bottom:0}
+.hhba-account-payment-orders small{color:#718198;white-space:nowrap}
+.hhba-account-payment-link{display:block;margin:9px 0 2px;color:#2f6bad;font-size:11px;text-decoration:none}
