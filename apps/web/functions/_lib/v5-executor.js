@@ -276,9 +276,13 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      v5BackfillPublicJdIdentities(env,{limit:4}):v5CollectVerifiedJobJd(env,job,{fetcher}),{parallel:sourceSlots});
     const enqueueWrite=fn=>{
      const write=writeTail.then(async()=>{
-      await fn();
+      // Invalid or duplicate streamed candidates cannot change the private
+      // state: avoid another full R2 encryption and D1 checkpoint for them.
+      const changed=await fn();
+      if(changed===false)return false;
       await v5Checkpoint(env,claim,state);
       saved++;
+      return true;
      });
      writeTail=write;
      return write;
@@ -312,9 +316,10 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
       const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher,signal:executionAbort.signal,
        onDiscoveryJob:async raw=>{
         await enqueueWrite(()=>{
-         if(state.status==='COMPLETE')return;
+         if(state.status==='COMPLETE')return false;
          const provisional=addStreamedJob(state,raw);
          if(provisional)provisionalIds.add(provisional.id);
+         return Boolean(provisional);
         });
        }});
       let discovered=[];
