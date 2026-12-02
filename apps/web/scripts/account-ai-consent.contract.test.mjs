@@ -22,6 +22,7 @@ test('single unchecked-by-default agreement is reusable for login and registrati
   assert.match(agreement, /href="\/privacy"/);
   assert.match(agreement, /target="_blank" rel="noopener noreferrer"/);
   assert.equal((agreement.match(/type="checkbox"/g) || []).length, 1);
+  assert.match(agreement, /onChange\(event.target.checked\)/);
   assert.match(agreementCss, /accent-color/);
   assert.match(agreementCss, /:focus-visible/);
 });
