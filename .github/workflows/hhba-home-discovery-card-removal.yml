@@ -9,6 +9,7 @@ on:
       - 'apps/web/src/data/homeVoiceAvatars.ts'
       - 'apps/web/public/home-voices/**'
       - 'apps/web/scripts/home-voices-offers.contract.test.mjs'
+      - 'apps/web/scripts/home_voices_browser_acceptance.py'
       - 'apps/web/src/components/HomeWorkplacePromise.tsx'
       - 'apps/web/src/data/homepagePublicConfig.json'
       - 'apps/web/src/styles/home-workplace-promise.css'
@@ -56,11 +57,14 @@ jobs:
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/hhba-home-resources-preview.log 2>&1 &
           python3 scripts/home_resources_browser_acceptance.py
+          python3 scripts/home_voices_browser_acceptance.py
       - name: Save desktop and mobile resource screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hhba-home-editorial-resources
-          path: apps/web/tmp/home-resources-screens/*.png
+          path: |
+            apps/web/tmp/home-resources-screens/*.png
+            apps/web/tmp/home-voices-screens/*.png
           if-no-files-found: warn
           retention-days: 14
