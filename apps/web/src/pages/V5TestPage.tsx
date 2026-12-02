@@ -443,7 +443,10 @@ export function V5TestPage({user}:{user:User|null}){
     resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent,
     ...(matchIntent?{match_intent_id:matchIntent}:{})
    });
-   try{sessionStorage.removeItem(paidIntentKey);}catch{}
+   // A new purchase must use a fresh action ID once the previous paid
+   // match has started; otherwise repeat buyers hit PAYMENT_ORDER_COMPLETED.
+   try{sessionStorage.removeItem(paidIntentKey);sessionStorage.removeItem(paidPurchaseKey);}catch{}
+   setPaymentAction('');setPaymentUrl('');
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
    activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
@@ -453,6 +456,7 @@ export function V5TestPage({user}:{user:User|null}){
   }catch(e){
    const code=e instanceof Error?e.message:'';
    if(code==='PAYMENT_PURCHASE_REQUIRED'||code==='PAYMENT_MATCH_RECOVERY_REQUIRED'){
+    if(code==='PAYMENT_PURCHASE_REQUIRED')try{sessionStorage.removeItem(paidIntentKey);}catch{}
     try{
      const state=await getHHBAPaymentState();setPaymentState(state);
      if(state.recovery_task_id)stableId(paidIntentKey,state.recovery_task_id);
