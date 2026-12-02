@@ -477,6 +477,7 @@ export function V5TestPage({user}:{user:User|null}){
    }else setError(code==='PAYMENT_CONSUMPTION_PENDING'?
     '额度核销正在确认中。重试时会继续使用同一次任务，不会额外扣费。':
     code==='PAYMENT_ACTIVATION_NOT_READY'?'收款系统正在启用，请稍后再试。':
+    code==='V5_QUEUE_BUSY'?'目前正在研究的任务较多，请稍后重试。本次没有扣除您的匹配额度。':
     code||'启动失败');
   }finally{setBusy(false);}
  };
