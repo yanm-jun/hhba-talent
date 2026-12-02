@@ -1,0 +1,27 @@
+name: HHBA XiaoHui touch interaction regression
+on:
+  pull_request:
+    paths:
+      - 'apps/web/public/xiaohui/**'
+      - 'apps/web/src/components/XiaoHuiGlobal.tsx'
+      - 'apps/web/scripts/xiaohui-touch.contract.test.mjs'
+      - '.github/workflows/hhba-xiaohui-touch.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/public/xiaohui/**'
+      - 'apps/web/src/components/XiaoHuiGlobal.tsx'
+      - 'apps/web/scripts/xiaohui-touch.contract.test.mjs'
+      - '.github/workflows/hhba-xiaohui-touch.yml'
+permissions:
+  contents: read
+jobs:
+  touch-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check apps/web/public/xiaohui/companion.js
+      - run: node --test apps/web/scripts/xiaohui-touch.contract.test.mjs
