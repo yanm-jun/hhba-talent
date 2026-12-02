@@ -1,0 +1,47 @@
+name: HHBA opcpay payment integration gate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/functions/_lib/opcpay-bridge.js'
+      - 'apps/web/functions/api/opcpay/**'
+      - 'apps/web/functions/api/match-v4/**'
+      - 'apps/web/functions/api/match-v5/**'
+      - 'apps/web/functions/api/resume-optimize.js'
+      - 'apps/web/functions/api/resume-rewrite*.js'
+      - 'apps/web/src/pages/CandidateMatchPage.tsx'
+      - 'apps/web/src/services/opcpay.ts'
+      - 'apps/web/scripts/opcpay-integration.contract.test.mjs'
+      - 'apps/web/d1/20261202_opcpay_entitlements.sql'
+      - '.github/workflows/hhba-opcpay-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  payment-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate payment server handler syntax
+        run: |
+          node --check apps/web/functions/_lib/opcpay-bridge.js
+          node --check 'apps/web/functions/api/opcpay/[[path]].js'
+          node --check 'apps/web/functions/api/match-v4/[[path]].js'
+          node --check 'apps/web/functions/api/match-v5/[[path]].js'
+          node --check apps/web/functions/api/resume-optimize.js
+          node --check apps/web/functions/api/resume-rewrite.js
+          node --check apps/web/functions/api/resume-rewrite-step.js
+          node --check ops/opcpay/check.mjs
+      - name: Verify idempotency and entitlement mocks (no real money or API Key)
+        working-directory: apps/web
+        run: node --test scripts/opcpay-integration.contract.test.mjs
+      - name: Install current website dependencies
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund
+      - name: Check TypeScript and Vite build
+        working-directory: apps/web
+        run: npm run build
