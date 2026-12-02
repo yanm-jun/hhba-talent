@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#f5f5f7"><title>AI Job Matching | HHBA</title><link rel="icon" href="/images/hhba-logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/mirror.css"><link rel="stylesheet" href="/domestic/v5-candidate-workspace.css"><link rel="stylesheet" href="/domestic/v5-legacy-20261124.css"><link rel="stylesheet" href="/domestic/consumer-v5.css"><link rel="stylesheet" href="/domestic/v5-p1-experience.css"><link rel="stylesheet" href="/domestic/resume-match.css"><link rel="stylesheet" href="/domestic/consumer-match.css"><link rel="stylesheet" href="/domestic/v5-v4-unified.css"><link rel="stylesheet" href="/domestic/hhba-siri-orb.css"><script src="/xiaohui/mascot.js" defer></script><script src="/xiaohui/companion.js" defer></script><script type="module" src="/global.js"></script><script type="module" src="/match-preview.js"></script></head><body><main class="app-shell hhba-experience-public"><header class="topbar hhba-experience-header">
+ <div class="hhba-experience-brand"><a href="/" class="logo hhba-main-brand-link" aria-label="HHBA homepage">
+ <span class="hhba-brand-mark hhba-brand-lockup hhba-brand-nav"><img src="/images/hhba-logo.svg" alt="" width="64" height="64"><span class="hhba-brand-text"><strong>HHBA<span class="hhba-brand-dot">.</span></strong><span class="hhba-brand-zh">CAREER NAVIGATION</span></span></span></a></div>
+ <nav aria-label="Public website navigation"><form class="hhba-header-site-search" role="search" action="/jobs.html" method="get">
+ <svg class="icon" width="16" height="16"><use href="/icons.svg#search"/></svg>
+ <input type="search" name="q" maxlength="100" aria-label="Search HHBA opportunities" placeholder="Search HHBA...">
+ <button type="submit" aria-label="Search"><svg class="icon" width="15" height="15"><use href="/icons.svg#arrow"/></svg></button></form>
+ <a class="auth hhba-study-nav-link" href="/jobs.html">International Careers</a>
+ <a class="auth hhba-talent-policy-nav" href="/resources.html">Career Resources</a>
+ <a class="auth" href="/jobs.html">Job Market</a><a class="join-nav-link" href="/resources.html#about">About HHBA</a>
+ <a class="hhba-nav-account" href="/signin.html">Sign in / Register</a></nav>
+</header><div class="mirror-match-app"><main class="v5-page hhba-ai-page hhba-v5-v4-surface" id="match-screen">
+<nav class="v5-topline" aria-label="Page navigation"><a class="v5-back" href="/"><svg class="icon" width="15" height="15"><use href="/icons.svg#arrow"/></svg> Dashboard</a><span class="v5-crumb-separator">/</span><strong>AI Job Matching</strong></nav>
+<header class="v5-hero"><div class="v5-hero-kicker"><svg class="icon" width="16" height="16"><use href="/icons.svg#briefcase"/></svg> HHBA · AI JOB MATCH</div>
+<h1>Upload your resume. Discover the right opportunities.</h1>
+<p>HHBA uses your actual experience and public job sources to prepare tailored career research. This is the English design preview of the existing V5 workspace.</p></header>
+<div class="v5-onboarding hhba-ai-layout">
+<section class="v5-panel v5-upload-panel hhba-ai-upload" aria-label="Start matching">
+<header class="v5-upload-heading"><h2 class="v5-field-heading"><svg class="icon" width="20" height="20"><use href="/icons.svg#upload"/></svg> 1. Upload your resume</h2>
+<p class="v5-field-help">Word (DOCX) and PDF are supported by the full service. This preview only displays the selected file name locally.</p></header>
+<label class="v5-dropzone hhba-ai-drop" id="resume-drop"><svg class="icon" width="26" height="26"><use href="/icons.svg#file"/></svg>
+<strong id="resume-file-name">Choose a file or drag your resume here</strong><small id="resume-file-status">PDF or DOCX · No files are uploaded in this preview</small>
+<input type="file" id="resume-file" accept=".docx,.pdf" aria-label="Choose a resume file"></label>
+<details class="v5-secondary-details"><summary>Don't have a file? Preview the text input</summary>
+<textarea class="v5-textarea" id="resume-text" placeholder="Paste a sample of your work experience or skills for layout preview only. The text is not submitted or saved." aria-label="Resume text preview"></textarea></details>
+<header class="v5-section-title"><h2>2. Choose your career direction</h2><p>Optionally specify a target role and preferred country. Country selection is not inferred from your language.</p></header>
+<div class="v5-field-grid">
+ <label class="v5-field">Preferred role (optional)<input id="preferred-role" placeholder="e.g. Regional Operations Supervisor" maxlength="120"></label>
+ <label class="v5-field">Target country<select id="preferred-country"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="CA">Canada</option><option value="AU">Australia</option><option value="NZ">New Zealand</option><option value="SG">Singapore</option><option value="DE">Germany</option><option value="JP">Japan</option><option value="IE">Ireland</option><option value="NL">Netherlands</option><option value="DK">Denmark</option><option value="FR">France</option></select></label>
+</div>
+<header class="v5-section-title"><h2>3. Review AI use and privacy</h2></header>
+<div class="mirror-privacy-note"><svg class="icon" width="16" height="16"><use href="/icons.svg#shield"/></svg>
+This is a visual preview. Resume processing, task execution, payments and long-term storage are not enabled. The international privacy notice and terms must be finalized before public launch.</div>
+<label class="v5-consent"><input type="checkbox" id="preview-consent"><span>I understand this is an interface preview and that no AI matching task will be created here.</span></label>
+<button class="v5-primary v5-primary-wide hhba-ai-submit mirror-preview-cta" type="button" id="preview-match-button" disabled>
+Start AI Matching <svg class="icon" width="17" height="17"><use href="/icons.svg#arrow"/></svg></button>
+<p class="v5-field-help" id="match-availability" role="status">AI matching is not available in the visual preview. No purchase or research will be initiated.</p>
+</section>
+<aside class="v5-aside hhba-ai-aside" aria-label="How it works">
+ <div class="v5-panel v5-aside-card hhba-ai-aside-card"><h2>Only three steps</h2>
+ <ol class="v5-legacy-steps"><li>Upload your resume</li><li>Let AI research opportunities</li><li>Review job links and evidence-based reports</li></ol></div>
+ <p class="v5-aside-footnote">AI reference descriptions will always be labeled. Actual hiring requirements must be checked on the employer's website.</p>
+</aside></div>
+<section class="v5-panel v5-service-banner" style="margin-top:28px;display:flex;gap:18px;padding:22px" aria-label="Research workspace design preview">
+ <div style="flex:1"><span class="hhba-home-card-kicker">HHBA · AI CAREER INTELLIGENCE</span><h2 style="margin:10px 0;font-size:24px">Research workspace</h2>
+ <p style="font-size:13px;color:#657489;line-height:1.85">The same Siri-style liquid orb is preserved from the domestic V5 experience. No report progress is simulated in this preview.</p>
+ <div class="v5-research-tabs" role="tablist" aria-label="Research stages" id="research-tabs">
+  <button type="button" role="tab" aria-selected="true" data-stage="portrait" class="is-selected">Career Profile</button>
+  <button type="button" role="tab" aria-selected="false" data-stage="explore">Opportunity Research</button>
+  <button type="button" role="tab" aria-selected="false" data-stage="reports">Research Reports</button>
+ </div><p class="mirror-ready-label" id="research-stage-message">These panels become active after the full V5 integration.</p></div>
+ <div class="mirror-match-summary"><div class="hhba-siri-orb" role="img" aria-label="HHBA original liquid-glass AI orb, shown in visual preview" data-phase="paused" data-energy="vivid" data-glow="off">
+ <span class="hhba-siri-orb__aura" aria-hidden="true"></span><span class="hhba-siri-orb__ripple" aria-hidden="true"></span>
+ <span class="hhba-siri-orb__body" aria-hidden="true"><canvas id="mirror-siri-canvas" class="hhba-siri-orb__canvas"></canvas></span></div>
+ <strong class="mirror-ready-label">English V5 design preview</strong></div>
+</section></main></div><footer class="hhba-site-footer">
+ <div class="hhba-site-footer-grid">
+  <div class="hhba-site-footer-brand"><a href="/" aria-label="HHBA homepage"><span class="hhba-brand-mark hhba-brand-lockup hhba-brand-small"><img src="/images/hhba-logo.svg" alt="" width="25" height="25"><span class="hhba-brand-text"><strong>HHBA<span class="hhba-brand-dot">.</span></strong><span class="hhba-brand-zh">CAREER NAVIGATION</span></span></span></a>
+  <p>Bringing talent and opportunity together.</p><small>HHBA · Human Capability Network</small></div>
+  <section class="hhba-site-footer-column"><h2>Career Services</h2><nav aria-label="Career Services"><a href="/match.html">AI Job Matching</a><a href="/match.html">My Career Workspace</a><a href="/signin.html">My Account</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Opportunities</h2><nav aria-label="Opportunities"><a href="/jobs.html">Job Market</a><a href="/jobs.html">International Careers</a><a href="/resources.html">Country Guides</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Workplace Knowledge</h2><nav aria-label="Workplace Knowledge"><a href="/resources.html#rights">Workplace Rights</a><a href="/resources.html#guide">Career Guide</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>About HHBA</h2><nav aria-label="About HHBA"><a href="/resources.html#about">Our Mission</a><a href="/resources.html#about">Our Commitment</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Help &amp; Support</h2><nav aria-label="Help & Support"><a href="/signin.html">My Account</a><a href="/resources.html#privacy">Privacy &amp; Data</a></nav></section>
+ </div>
+ <div class="hhba-site-footer-bottom"><span>© 2026 HHBA</span><span>Bringing talent and opportunity together.</span>
+ <div><a href="/resources.html#privacy">Privacy</a><a href="/resources.html#about">Our Commitment</a></div></div>
+</footer></main></body></html>
