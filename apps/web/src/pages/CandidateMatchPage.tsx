@@ -8,6 +8,7 @@ import {CandidateMatchNativeDialog} from '../components/CandidateMatchNativeDial
 import {listPrivateResumes,privateResumeAvailable,fetchPrivateResumeForLocalReview,uploadPrivateResume,checkPrivateResumeDuplicate,privateResumeFileLimit,type PrivateResume} from '../services/privateResumes';
 import {linkMatchHistoryResume} from '../services/matchHistory';
 import {getRealAuthToken} from '../services/realAuth';
+import {getHHBAPaymentState,openHHBAPurchase,type HHBAPaymentState} from '../services/opcpay';
 import {matchServiceReady,submitExtractedResumeText,inspectResumeTextLocally,recognizeResumeDocument,resumeFileFormat,resumeMatchFileLimit,redactResumeTextLocally,type MatchResponse,type MatchResearchReport,type MatchedJob,type MatchOptions,type NativeMatchActivity,type NativeMatchProgress,type MatchExecution} from '../services/resumeMatch';
 import {sessionMatchRecoveryAvailable,MATCH_TASK_SIGNAL,readSessionMatchTask,beginSessionMatchTask,advanceSessionMatchTask,closeSessionMatchTask,managedMatchOptions,type SessionMatchTask} from '../services/resumeMatch';
 import '../styles/resume-match.css';
@@ -59,6 +60,12 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
  const [execution,setExecution]=useState<MatchExecution|null>(null);
  const progress=(next:NativeMatchProgress)=>setStage(previous=>next==='waiting'?previous:next);
  const [error,setError]=useState('');
+ const [paymentOpen,setPaymentOpen]=useState(false);
+ const [paymentBusy,setPaymentBusy]=useState(false);
+ const [paymentState,setPaymentState]=useState<HHBAPaymentState|null>(null);
+ const [paymentAction,setPaymentAction]=useState('');
+ const [paymentUrl,setPaymentUrl]=useState('');
+ const [paymentNotice,setPaymentNotice]=useState('');
 
  const [result,setResult]=useState<MatchResponse|null>(null);
  const [taskFailure,setTaskFailure]=useState(false);
@@ -332,6 +339,50 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   catch(e){setError(e instanceof Error?e.message:'未确认服务器终止，请恢复网络后重试。');window.alert('服务器尚未确认结束任务，请恢复网络后再试。');}
   finally{closingTask.current=false;}
  }
+ async function checkPaymentThenRun(){
+  if(paymentBusy||working)return;
+  setPaymentBusy(true);setPaymentNotice('');
+  try{
+   const state=await getHHBAPaymentState();setPaymentState(state);
+   if(!state.enabled){await run();return;}
+   if(state.access?.allowed&&state.access.remaining>=1){
+    // Same paid operation is recovered if registration failed after confirmed consumption.
+    if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
+    setPaymentOpen(false);await run();return;
+   }
+   setPaymentAction(state.pending_purchase?.action_id||crypto.randomUUID());
+   setPaymentUrl(state.pending_purchase?.purchase_url||'');
+   setPaymentOpen(true);
+  }catch(e){setError(e instanceof Error?e.message:'支付权益暂无法查询，请稍后再试。');}
+  finally{setPaymentBusy(false);}
+ }
+ async function beginPaymentPurchase(){
+  if(paymentBusy)return;
+  setPaymentBusy(true);setPaymentNotice('');
+  const action=paymentAction||crypto.randomUUID();
+  setPaymentAction(action);
+  try{
+   const result=await openHHBAPurchase(action);
+   if(result.status==='READY'&&result.purchase_url){
+    setPaymentUrl(result.purchase_url);
+    setPaymentNotice('已生成支付宝付款入口。请通过下面的按钮打开支付宝支付。');
+   }else setPaymentNotice('订单正在确认中，请使用原订单重试，不要重复下单。');
+  }catch(e){setPaymentNotice(e instanceof Error?e.message:'创建购买入口失败，请恢复原订单。');}
+  finally{setPaymentBusy(false);}
+ }
+ async function recheckPaymentAfterReturn(){
+  if(paymentBusy)return;
+  setPaymentBusy(true);setPaymentNotice('');
+  try{
+   const state=await getHHBAPaymentState();setPaymentState(state);
+   if(state.access?.allowed&&state.access.remaining>=1){
+    setPaymentOpen(false);if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
+    await run();return;
+   }
+   setPaymentNotice('尚未查询到可用匹配额度。支付页面返回不等于到账；如已付款，请稍后再次核验。');
+  }catch(e){setPaymentNotice(e instanceof Error?e.message:'权益查询暂不可用，请稍后重试。');}
+  finally{setPaymentBusy(false);}
+ }
  async function run(){
   if((!file&&!savedId)||!consent||working||saveBusy||checkingTask||wordVersionBusy||duplicateChecking||duplicateReview||taskOpen.current||controller.current||previewBusy||ocrBusy||!previewLoaded||
    identifiedCharacters<30||availability!=='ready'||!getRealAuthToken()||
@@ -365,7 +416,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
     if(abort.signal.aborted)throw new DOMException('Cancelled','AbortError');
    }
    // Consent includes encrypted temporary input recovery, not original-file retention.
-   if(sessionMatchRecoveryAvailable)pendingStart.current=crypto.randomUUID();
+   if(sessionMatchRecoveryAvailable)pendingStart.current=pendingStart.current||crypto.randomUUID();
    const registration=await beginSessionMatchTask(previewText,options,matchResumeId||undefined,abort.signal,pendingStart.current||undefined);
    if(abort.signal.aborted)return;
    if(registration)sessionTask.current=registration.task;
@@ -587,11 +638,11 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
           <span>我已阅读并同意 <a href={import.meta.env.BASE_URL+'privacy'} target="_blank" rel="noopener noreferrer" aria-label="隐私政策（新标签页打开）">《隐私政策》</a>，授权进行 AI 简历分析与岗位匹配。</span>
         </label>
         {error&&<p className="hhba-ai-error" role="alert"><XCircle size={17}/>{error}</p>}
-        <button className="hhba-ai-submit" type="button" onClick={()=>void run()}
-          disabled={(!file&&!savedId)||!consent||working||saveBusy||checkingTask||wordVersionBusy||duplicateChecking||!!duplicateReview||taskOpen.current||previewBusy||ocrBusy||!previewLoaded||
+        <button className="hhba-ai-submit" type="button" onClick={()=>void checkPaymentThenRun()}
+          disabled={(!file&&!savedId)||!consent||working||paymentBusy||saveBusy||checkingTask||wordVersionBusy||duplicateChecking||!!duplicateReview||taskOpen.current||previewBusy||ocrBusy||!previewLoaded||
            (file&&!savedId&&(storageChoice==='undecided'||(storageChoice==='save'&&!!duplicateCheckError)))||
            identifiedCharacters<30||availability!=='ready'||!getRealAuthToken()}>
-          {working?<><LoaderCircle className="spin" size={18}/> {saveBusy?'正在保存简历…':'正在匹配岗位…'}</>:
+          {working||paymentBusy?<><LoaderCircle className="spin" size={18}/> {saveBusy?'正在保存简历…':paymentBusy?'正在核验权益…':'正在匹配岗位…'}</>:
            <><BriefcaseBusiness size={17}/> 开始智能匹配 <ArrowRight size={17}/></>}
         </button>
         {checkingTask&&<p role="status">正在检查是否存在需要恢复的原研究任务…</p>}
@@ -643,6 +694,32 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
       </div>
       <p className="hhba-ai-duplicate-footnote">无论选择哪一项，都不会删除原简历，也不会自动启动 AI 匹配。</p>
      </div>
+    </div>}
+
+    {paymentOpen&&<div className="hhba-opcpay-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!paymentBusy)setPaymentOpen(false);}}>
+      <div className="hhba-opcpay-dialog" role="dialog" aria-modal="true" aria-labelledby="hhba-opcpay-title">
+        <button type="button" className="hhba-opcpay-close" aria-label="关闭购买窗口" disabled={paymentBusy} onClick={()=>setPaymentOpen(false)}>×</button>
+        <div className="hhba-opcpay-eyebrow">HHBA · 汇方职场</div>
+        <h2 id="hhba-opcpay-title">你的未来，不止于此</h2>
+        <p className="hhba-opcpay-intro">为你的职业方向，进行一次深入探索。</p>
+        <div className="hhba-opcpay-price"><strong>¥{paymentState?.product?.price||'19.90'}</strong><small>单次购买 · 不自动续费</small></div>
+        <div className="hhba-opcpay-includes">
+          <div><span>AI 深度岗位研究与匹配</span><b>1 次</b></div>
+          <div><span>专属岗位研究报告</span><b>完整研究</b></div>
+          <div><span>针对目标岗位优化简历</span><b>3 次</b></div>
+          <div><span>保存研究成果与导出简历</span><b>包含</b></div>
+        </div>
+        {paymentState?.resume_edits_remaining? <p className="hhba-opcpay-remaining">你还有 {paymentState.resume_edits_remaining} 次历史简历优化额度，购买后继续累计。</p>:null}
+        {paymentUrl?<a className="hhba-opcpay-primary" href={paymentUrl} target="_blank" rel="noopener noreferrer">打开支付宝完成付款 <ArrowRight size={17}/></a>:
+          <button className="hhba-opcpay-primary" type="button" disabled={paymentBusy||paymentState?.purchase_ready!==true} onClick={()=>void beginPaymentPurchase()}>
+            {paymentBusy?'正在生成订单…':'支付宝支付 ¥'+(paymentState?.product?.price||'19.90')}
+          </button>}
+        <button className="hhba-opcpay-verify" type="button" disabled={paymentBusy} onClick={()=>void recheckPaymentAfterReturn()}>
+          {paymentBusy?'核验中…':'我已完成支付 · 核验权益并开始匹配'}
+        </button>
+        {paymentNotice&&<p className="hhba-opcpay-notice" role="status">{paymentNotice}</p>}
+        <p className="hhba-opcpay-footnote">仅在服务端核实剩余权益与核销成功后开始 AI 研究；关闭页面不会重复扣费。</p>
+      </div>
     </div>}
      <div className="hhba-ai-footer"><Link to="/candidate/jobs">不上传简历，直接搜索公开岗位 <ArrowRight size={15}/></Link></div>
   </section>
