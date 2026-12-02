@@ -9,6 +9,7 @@
 // POST /api/match-v5/background-step (opaque Workflow capability, no bearer)
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
 import {paymentEnabled} from '../../_lib/opcpay-bridge.js';
+import {paidCutover,assertV5PaidTask,reserveV5PaidMatch,activateV5PaidMatch} from '../../_lib/opcpay-v5.js';
 import {redactForModel} from '../../_lib/resume-match-core.js';
 import {V5_MAX_RESUME_LENGTH} from '../../_lib/v5-resume-segments.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
@@ -63,9 +64,10 @@ async function backgroundStep(env,request){
   const row=await v5TaskRow(env,body.task_id);
   const expected=await taskTicket(env,row);
   if(!secureEqual(body.ticket,expected))return fail('V5_BAD_TICKET',403);
+  await assertV5PaidTask(env,row);
   const output=await v5Execute(env,row.task_id);
   return reply(output);
- }catch(e){return fail(/^V5_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKGROUND_FAILED',e?.status||503);}
+ }catch(e){return fail(/^(?:V5|PAYMENT)_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKGROUND_FAILED',e?.status||503);}
 }
 export async function onRequest(context){
  const {request,env}=context;
@@ -120,8 +122,12 @@ export async function onRequest(context){
    body=JSON.parse(text);
   }catch{return fail('V5_BAD_REQUEST',400);}
   if(route==='/start'){
-   // V5 has a separate server-generated ID, so block monetized bypass until it gets its own durable quota reservation.
-   if(paymentEnabled(env))return fail('PAYMENT_V5_NOT_OPEN',503);
+   // New paid tasks use one client-stable UUID for recovery, never a different
+   // consumption key per retry. Before cutover V5 still generates its own ID.
+   if(paymentEnabled(env)){
+    paidCutover(env);
+    if(!validId(body?.match_intent_id))return fail('PAYMENT_TASK_ID_INVALID',400);
+   }
    // Never acknowledge a task which has no durable executor: this was a
    // production V4 failure mode and V5 makes readiness a hard precondition.
    if(!await driverReady(env))return fail('V5_BACKGROUND_NOT_READY',503);
@@ -136,12 +142,29 @@ export async function onRequest(context){
    const digest=await v5InputDigest(env,resume,role,city),existing=await v5FindActive(env,owner);
    if(existing){
     if(existing.input_digest!==digest)return fail('V5_OTHER_ACTIVE_TASK',409);
+    const row=await v5TaskRow(env,existing.task_id,owner);
+    if(paymentEnabled(env))await activateV5PaidMatch(env,session.phone,row);
     const saved=await v5ReadState(env,existing.task_id);
     if(saved.session_hash!==session.token_hash)
      await v5RebindSession(env,existing.task_id,owner,session);
-    return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,existing),auto_archive_authorized:saved.auto_archive_consent===true});
+    return reply({ok:true,task_id:existing.task_id,reused:true,background_scheduled:await schedule(env,row),auto_archive_authorized:saved.auto_archive_consent===true});
    }
-   const state=newV5State(crypto.randomUUID(),resume,role,city);
+   if(paymentEnabled(env)){
+    // A lost response after creating a valid V5 task must never bill again.
+    const prior=await env.HHBA_PNVS_AUTH_DB.prepare(
+     'SELECT task_id,input_digest FROM hhba_v5_tasks WHERE task_id=? AND owner_hash=?'
+    ).bind(body.match_intent_id,owner).first();
+    if(prior){
+     if(prior.input_digest!==digest)return fail('V5_OTHER_ACTIVE_TASK',409);
+     const row=await v5TaskRow(env,body.match_intent_id,owner);
+     await activateV5PaidMatch(env,session.phone,row);
+     return reply({ok:true,task_id:row.task_id,reused:true,
+      background_scheduled:row.state==='RUNNING'?await schedule(env,row):false,
+      auto_archive_authorized:(await v5ReadState(env,row.task_id)).auto_archive_consent===true});
+    }
+    await reserveV5PaidMatch(env,session.phone,body.match_intent_id);
+   }
+   const state=newV5State(paymentEnabled(env)?body.match_intent_id:crypto.randomUUID(),resume,role,city);
    state.auto_archive_consent=body.archive_consent===true; // separate explicit authorization
    // A consented, private Workflow capability is bounded by the task's
    // 23-hour lifetime even if the initial interactive login later expires.
@@ -151,6 +174,7 @@ export async function onRequest(context){
    state.session_hash=session.token_hash;state.session_phone=session.phone;
    await v5Create(env,owner,digest,state);
    const row=await v5TaskRow(env,state.id,owner);
+   if(paymentEnabled(env))await activateV5PaidMatch(env,session.phone,row);
    const scheduled=await schedule(env,row);
    return reply({ok:true,task_id:state.id,target:20,background_scheduled:scheduled,auto_archive_authorized:state.auto_archive_consent===true,
     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
@@ -170,6 +194,8 @@ export async function onRequest(context){
    if(deleted)await v5ArchiveDelete(env,body.task_id,owner);
    return reply({ok:true,deleted});
   }
+  const row=await v5TaskRow(env,body.task_id,owner);
+  await assertV5PaidTask(env,row);
   return reply({ok:true,...await v5Execute(env,body.task_id,{owner})});
- }catch(e){return fail(/^V5_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKEND_FAILED',e?.status||503);}
+ }catch(e){return fail(/^(?:V5|PAYMENT)_[A-Z0-9_]+$/.test(e?.code||'')?e.code:'V5_BACKEND_FAILED',e?.status||503);}
 }
