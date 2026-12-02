@@ -1,28 +1,26 @@
 import {useEffect,useRef,useState} from 'react';
 import type {TouchEvent} from 'react';
-import {ChevronLeft,ChevronRight,HeartHandshake,Maximize2,Quote,X,ZoomIn,ZoomOut} from 'lucide-react';
+import {ChevronLeft,ChevronRight,HeartHandshake,Maximize2,X,ZoomIn,ZoomOut} from 'lucide-react';
 import {homeVoiceAvatars} from '../data/homeVoiceAvatars';
 import '../styles/home-voices.css';
 
 type Voice={
- id:string;name:string;avatar:number;kind:'experience'|'observation';
- quote:string;offerIndex?:number;
+ id:string;name:string;avatar:number;
+ quote:string;offerIndex:number;
 };
 // Five conversational marketing drafts are arranged by the supplied Offer order.
 // Keep these as authorized edited feedback, not verbatim claims or HHBA placement claims.
 const stories:Voice[]=[
- {id:'anonymous-1',name:'匿名求职者',avatar:1,kind:'experience',offerIndex:0,
+ {id:'anonymous-1',name:'匿名求职者',avatar:0,offerIndex:0,
   quote:'我之前找工作基本就是海投，看到差不多的岗位就投。后来认真把自己的经历捋了一遍，才发现简历里有些重点一直没写清楚。至少现在投之前，我知道该先看什么了。'},
- {id:'anonymous-2',name:'匿名求职者',avatar:2,kind:'experience',offerIndex:1,
+ {id:'anonymous-2',name:'匿名求职者',avatar:1,offerIndex:1,
   quote:'看着都叫 Agent 岗，点进去才发现要求差得还挺多。我以前根本没仔细看这些区别，现在会先把岗位要求看明白，再决定要不要投，省得瞎忙活。'},
- {id:'anonymous-3',name:'匿名求职者',avatar:3,kind:'experience',offerIndex:2,
+ {id:'anonymous-3',name:'匿名求职者',avatar:2,offerIndex:2,
   quote:'以前给每家公司投的都是同一版简历。后来把项目经历的顺序调了一下，和岗位更相关的放前面。其实没有添什么新东西，就是把自己做过的事讲明白了。'},
- {id:'anonymous-4',name:'匿名求职者',avatar:4,kind:'experience',offerIndex:3,
+ {id:'anonymous-4',name:'匿名求职者',avatar:3,offerIndex:3,
   quote:'刚开始找工作，我眼里只有工资和岗位名。后来才意识到试用期、合同这些也得提前弄清楚。工作要认真找，自己的权益也不能马虎。'},
- {id:'anonymous-5',name:'匿名求职者',avatar:5,kind:'experience',offerIndex:4,
-  quote:'我之前总觉得自己的项目太普通，简历上写不出什么。重新梳理之后才发现，做过什么、解决过什么问题，其实还是有东西能好好讲清楚的。'},
- {id:'observation-1',name:'Steve Stanton',avatar:0,kind:'observation',
-  quote:'身处奇点的开端，感觉真奇妙。我还是用老式方法刷牙，用普通卫生纸，仿佛还停留在20世纪80年代的聚集地。'}
+ {id:'anonymous-5',name:'匿名求职者',avatar:4,offerIndex:4,
+  quote:'我之前总觉得自己的项目太普通，简历上写不出什么。重新梳理之后才发现，做过什么、解决过什么问题，其实还是有东西能好好讲清楚的。'}
 ];
 const offerTitles=[
  'Agent 开发工程师 · 录用通知书',
@@ -52,7 +50,6 @@ export function HomeVoices(){
  const returnFocus=useRef<HTMLElement|null>(null);
  const closeButton=useRef<HTMLButtonElement>(null);
  const voice=stories[active];
- const hasOffer=voice.offerIndex!==undefined;
 
  useEffect(()=>{
   if(preview===null)return;
@@ -108,17 +105,13 @@ export function HomeVoices(){
    <div className="home-voices-feature" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
    aria-roledescription="轮播" aria-label="职业体验与录用成果展示">
    <div className="home-voices-media" key={'media-'+voice.id}>
-    {hasOffer?<button type="button" className="home-voices-offer-image"
-      onClick={()=>openOffer(voice.offerIndex!)} aria-label={'放大查看'+offerTitles[voice.offerIndex!]+'完整原图'}>
-      <img src={imageUrl(voice.offerIndex!)} alt={offerTitles[voice.offerIndex!]+'完整原图，个人信息由提供者打码'}
+    <button type="button" className="home-voices-offer-image"
+      onClick={()=>openOffer(voice.offerIndex)} aria-label={'放大查看'+offerTitles[voice.offerIndex]+'完整原图'}>
+      <img src={imageUrl(voice.offerIndex)} alt={offerTitles[voice.offerIndex]+'完整原图，个人信息由提供者打码'}
        decoding="async" loading="lazy" onError={()=>setImageError(true)}/>
       {imageError&&<span className="home-voices-image-fallback">图片暂无法显示，请刷新重试</span>}
       <span className="home-voices-image-hint"><Maximize2 size={14} aria-hidden="true"/> 点击查看完整原图</span>
-     </button>:
-     <div className="home-voices-observation-image">
-      <img src={homeVoiceAvatars[voice.avatar]} alt="" decoding="async"/>
-      <span><Quote size={18} aria-hidden="true"/> 职场观察</span>
-     </div>}
+     </button>
    </div>
 
    <article className="home-voices-story" key={'story-'+voice.id} aria-live="polite">
@@ -126,16 +119,16 @@ export function HomeVoices(){
      <img src={homeVoiceAvatars[voice.avatar]} alt="" width={58} height={58} decoding="async"/>
      <div className="home-voices-person-copy">
       <h3>{voice.name}</h3>
-      <p>{voice.kind==='observation'?'职场观察 · 非平台评价':'经授权整理的使用感受'}</p>
+      <p>经授权整理的使用感受</p>
      </div>
     </div>
     <blockquote>“{voice.quote}”</blockquote>
-    {hasOffer?<div className="home-voices-story-result">
-      <span className="home-voices-result-label">录用材料 · {offerTitles[voice.offerIndex!]}</span>
-      <button type="button" onClick={()=>openOffer(voice.offerIndex!)}>
+    <div className="home-voices-story-result">
+      <span className="home-voices-result-label">录用材料 · {offerTitles[voice.offerIndex]}</span>
+      <button type="button" onClick={()=>openOffer(voice.offerIndex)}>
        查看这份 Offer <Maximize2 size={15} aria-hidden="true"/>
       </button>
-     </div>:<p className="home-voices-observation-note">这段内容属于职场观察，不关联 Offer，也不代表对 HHBA 的评价或背书。</p>}
+     </div>
    </article>
   </div>
 

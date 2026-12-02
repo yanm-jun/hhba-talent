@@ -39,10 +39,15 @@ test('five concise, individually worded testimonials and one collective encourag
  assert.match(css,/\.home-voices-offer-image img\{[^}]*box-shadow:/);
  assert.doesNotMatch(css,/home-voices-personal-note|home-voices-topic/);
 });
-test('Steve Stanton remains a separate observation with no offer',()=>{
- assert.match(voices,/id:'observation-1',name:'Steve Stanton',avatar:0,kind:'observation'/);
- assert.match(voices,/职场观察 · 非平台评价/);
- assert.match(voices,/不关联 Offer/);
+test('exactly five offer stories are present and the entire sixth observation is absent',()=>{
+ const avatarSource=fs.readFileSync('src/data/homeVoiceAvatars.ts','utf8');
+ assert.equal((voices.match(/id:'anonymous-/g)||[]).length,5);
+ assert.equal((voices.match(/offerIndex:[0-4]/g)||[]).length,5);
+ assert.equal((avatarSource.match(/data:image\/webp;base64,/g)||[]).length,5);
+ assert.doesNotMatch(voices,/Steve Stanton|observation-1|kind:'observation'|职场观察|home-voices-observation/);
+ assert.doesNotMatch(css,/home-voices-observation/);
+ assert.match(voices,/String\(stories.length\)\.padStart\(2,'0'\)/);
+ assert.match(voices,/setActive\(v=>\(v\+delta\+stories.length\)%stories.length\)/);
 });
 test('original five user uploads are preserved byte-for-byte, not cropped excerpts',()=>{
  const originalSizes=[202034,133294,173164,160102,142774];
@@ -89,4 +94,5 @@ test('manual side arrows and touch gestures change only the active story',()=>{
  assert.match(voices,/aria-label="上一位体验者"/);
  assert.match(voices,/aria-label="下一位体验者"/);
  assert.match(voices,/offerIndex:4/);
+ assert.doesNotMatch(voices,/offerIndex:5/);
 });
