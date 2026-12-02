@@ -1,12 +1,13 @@
 // Authenticated near-real-time server-sent events for one owner's V5 task.
 // No resume text, report content, provider keys or other PII in event frames.
 // Polling a committed D1 revision avoids showing data before encrypted R2
-// snapshots are durable. No public EventSource cookie-based authentication.
+// snapshots are durable. A modest interval prevents each idle browser from
+// issuing 50 D1 reads/minute when a campaign brings thousands of viewers. No public EventSource cookie-based authentication.
 import {v5TaskRow} from './v5-store.js';
 const encoder=new TextEncoder();
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function v5EventStream(env,id,owner,{
- since=-1,priorState='',priorPhase='',read=v5TaskRow,wait=sleep,maxChecks=18
+ since=-1,priorState='',priorPhase='',read=v5TaskRow,wait=sleep,maxChecks=10
 }={}){
  let closed=false;
  const stream=new ReadableStream({
@@ -23,7 +24,7 @@ export function v5EventStream(env,id,owner,{
        })+'\n\n');
        break;
       }
-      await wait(1200);
+      await wait(2400);
      }
     }catch{
      emit('event: reconnect\ndata: {}\n\n');
