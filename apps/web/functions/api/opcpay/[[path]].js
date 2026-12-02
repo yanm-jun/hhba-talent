@@ -55,17 +55,34 @@ export async function onRequest({request,env}){
   if(route==='/state'){
    const [{product,capabilities,sku},access,latest,matches,edits]=await Promise.all([
     paymentProfile(env),paymentAccess(env,userId),
-    db.prepare("SELECT action_id,sku_id,status,purchase_url FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
+    db.prepare("SELECT id,action_id,sku_id,status,purchase_url,updated_at FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
     db.prepare("SELECT task_id FROM hhba_opcpay_matches WHERE user_id=? AND status='CONFIRMED' ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
     db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edit_operations WHERE user_id=? AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED')) AS edits").bind(userId,userId).first()
    ]);
+   let pending=latest;
+   // A consumed package can have zero current quota even though its original
+   // purchase was paid. Never keep linking that settled READY order forever.
+   if(latest?.status==='READY'&&capabilities.capabilities?.transaction_query===true&&
+       Date.now()-Date.parse(latest.updated_at)>=15000){
+    try{
+     const observed=await payApi(env,'/transactions/query',{user_id:userId,idempotency_key:latest.id});
+     if(observed.status==='PAID'||observed.status==='REFUNDED'){
+      await db.prepare('UPDATE hhba_opcpay_purchases SET status=?,updated_at=? WHERE id=? AND status=?')
+       .bind(observed.status,now(),latest.id,'READY').run();
+      pending=null;
+     }else{
+      await db.prepare('UPDATE hhba_opcpay_purchases SET updated_at=? WHERE id=? AND updated_at=?')
+       .bind(now(),latest.id,latest.updated_at).run();
+     }
+    }catch{/* Provider unavailable: retain the original purchase for later recovery. */}
+   }
    return jsonPay({ok:true,enabled:true,product:{name:product.product_name,billing_mode:product.billing_mode,
     sku_id:sku.sku_id,sku_name:sku.display_name,price:sku.price,currency:sku.currency},
     access:{remaining:Number(access.remaining)||0,allowed:access.access_granted===true,
      quota_unit:access.quota_unit},
     purchase_ready:capabilities.capabilities?.purchase_entry===true,
-    pending_purchase:latest?{action_id:latest.action_id,status:latest.status,
-     ...(latest.status==='READY'&&healthyUrl(latest.purchase_url)?{purchase_url:latest.purchase_url}:{})}:null,
+    pending_purchase:pending?{action_id:pending.action_id,status:pending.status,
+     ...(pending.status==='READY'&&healthyUrl(pending.purchase_url)?{purchase_url:pending.purchase_url}:{})}:null,
     recovery_task_id:matches?.task_id||null,
     resume_edits_remaining:Math.max(0,3*Number(edits?.matches||0)-Number(edits?.edits||0))});
   }
@@ -100,7 +117,21 @@ export async function onRequest({request,env}){
     row=await db.prepare("SELECT * FROM hhba_opcpay_purchases WHERE user_id=? AND action_id=?").bind(userId,body.action_id).first();
    }
    if(row.sku_id!==sku.sku_id)return jsonPay({ok:false,error:'PAYMENT_SKU_CHANGED'},409);
-   if(row.status==='READY'&&healthyUrl(row.purchase_url))return jsonPay({ok:true,status:'READY',purchase_url:row.purchase_url,action_id:row.action_id});
+   if(row.status==='READY'&&healthyUrl(row.purchase_url)){
+    if(capabilities.capabilities?.transaction_query===true&&Date.now()-Date.parse(row.updated_at)>=15000){
+     try{
+      const observed=await payApi(env,'/transactions/query',{user_id:userId,idempotency_key:row.id});
+      if(observed.status==='PAID'||observed.status==='REFUNDED'){
+       await db.prepare('UPDATE hhba_opcpay_purchases SET status=?,updated_at=? WHERE id=?')
+        .bind(observed.status,now(),row.id).run();
+       return jsonPay({ok:false,error:'PAYMENT_ORDER_COMPLETED'},409);
+      }
+      await db.prepare('UPDATE hhba_opcpay_purchases SET updated_at=? WHERE id=? AND updated_at=?')
+       .bind(now(),row.id,row.updated_at).run();
+     }catch{/* Do not lose the original purchase when provider verification fails. */}
+    }
+    return jsonPay({ok:true,status:'READY',purchase_url:row.purchase_url,action_id:row.action_id});
+   }
    if(row.status==='FAILED')return jsonPay({ok:false,error:'PAYMENT_PURCHASE_FAILED'},409);
    if(row.status==='PAID'||row.status==='REFUNDED')return jsonPay({ok:false,error:'PAYMENT_ORDER_COMPLETED'},409);
    // If a response was lost, prefer querying the ORIGINAL purchase intent.
