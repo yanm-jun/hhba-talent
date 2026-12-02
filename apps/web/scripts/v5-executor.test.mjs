@@ -629,3 +629,34 @@ test('streamed source is checkpointed instantly, but duplicate callbacks do not 
  assert.equal(blobs.size,5,'initial, setup, one provisional, final search and final commit only');
  sqlite.close();
 });
+
+test('large compressed R2 checkpoint remains AES-GCM private and restores all 21 reports',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
+ const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
+ state.status='COMPLETE';state.stage='COMPLETE';
+ state.candidates=Array.from({length:350},(_,i)=>normalizeJob({
+  company:'企业官网示例'+i,title:'区域督导',location:'济南',
+  source_url:'https://careers.example.cn/jobs/source-'+i
+ }));
+ state.reports=Array.from({length:21},(_,i)=>({
+  source_url:'https://careers.example.cn/jobs/source-'+i,title:'区域督导',
+  reference_jd:'岗位参考详情与职责，实际工作要求以官网为准。'.repeat(120),
+  reason:'根据完整简历证据匹配。'.repeat(50),match_score:80
+ }));
+ await v5Commit(env,claim,state);
+ const row=await v5TaskRow(env,id,owner),packed=blobs.get(row.checkpoint_key);
+ assert.ok(packed?.byteLength>100,'state is still stored as encrypted R2 binary');
+ assert.equal(new TextDecoder().decode(packed).includes('岗位参考详情'),false);
+ const key=await crypto.subtle.importKey('raw',
+  await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hhba-v5-isolated:'+env.HHBA_V5_STORAGE_SECRET)),
+  {name:'AES-GCM'},false,['decrypt']);
+ const plaintext=new Uint8Array(await crypto.subtle.decrypt({
+  name:'AES-GCM',iv:packed.subarray(0,12),additionalData:new TextEncoder().encode('v5:'+id)
+ },key,packed.subarray(12)));
+ assert.match(new TextDecoder().decode(plaintext.subarray(0,20)),/^HHBA-V5-GZIP-1/);
+ const reopened=await v5ReadState(env,id);
+ assert.equal(reopened.reports.length,21);
+ assert.equal(reopened.candidates.length,350);
+ assert.equal(reopened.resume,resume);
+ sqlite.close();
+});
