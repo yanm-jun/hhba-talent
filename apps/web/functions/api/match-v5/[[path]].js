@@ -8,6 +8,7 @@
 // POST /api/match-v5/cancel    (revokes one task)
 // POST /api/match-v5/background-step (opaque Workflow capability, no bearer)
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
+import {paymentEnabled} from '../../_lib/opcpay-bridge.js';
 import {redactForModel} from '../../_lib/resume-match-core.js';
 import {V5_MAX_RESUME_LENGTH} from '../../_lib/v5-resume-segments.js';
 import {validId,newV5State} from '../../_lib/v5-core.js';
@@ -119,6 +120,8 @@ export async function onRequest(context){
    body=JSON.parse(text);
   }catch{return fail('V5_BAD_REQUEST',400);}
   if(route==='/start'){
+   // V5 has a separate server-generated ID, so block monetized bypass until it gets its own durable quota reservation.
+   if(paymentEnabled(env))return fail('PAYMENT_V5_NOT_OPEN',503);
    // Never acknowledge a task which has no durable executor: this was a
    // production V4 failure mode and V5 makes readiness a hard precondition.
    if(!await driverReady(env))return fail('V5_BACKGROUND_NOT_READY',503);

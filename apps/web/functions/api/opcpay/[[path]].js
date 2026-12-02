@@ -54,6 +54,7 @@ export async function onRequest({request,env}){
    if(row.sku_id!==sku.sku_id)return jsonPay({ok:false,error:'PAYMENT_SKU_CHANGED'},409);
    if(row.status==='READY'&&healthyUrl(row.purchase_url))return jsonPay({ok:true,status:'READY',purchase_url:row.purchase_url,action_id:row.action_id});
    if(row.status==='FAILED')return jsonPay({ok:false,error:'PAYMENT_PURCHASE_FAILED'},409);
+   if(row.status==='PAID'||row.status==='REFUNDED')return jsonPay({ok:false,error:'PAYMENT_ORDER_COMPLETED'},409);
    // If a response was lost, prefer querying the ORIGINAL purchase intent.
    let result;
    if(row.status!=='NEW'){
@@ -80,6 +81,8 @@ export async function onRequest({request,env}){
   const {capabilities}=await paymentProfile(env);
   if(capabilities.capabilities?.transaction_query!==true)return jsonPay({ok:false,error:'PAYMENT_TRANSACTION_QUERY_NOT_OPEN'},503);
   const result=await payApi(env,'/transactions/query',{user_id:userId,idempotency_key:row.id});
+  if(result.status==='PAID'||result.status==='REFUNDED')
+   await db.prepare('UPDATE hhba_opcpay_purchases SET status=?,updated_at=? WHERE id=?').bind(result.status,now(),row.id).run();
   // State is a recent provider observation, not authorization to use the service.
   return jsonPay({ok:true,status:['PAID','PENDING','REFUNDED','UNKNOWN'].includes(result.status)?result.status:'UNKNOWN',
     checked_at:result.checked_at||null,action_id:row.action_id});

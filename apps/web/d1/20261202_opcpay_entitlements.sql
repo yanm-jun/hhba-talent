@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS hhba_opcpay_purchases (
  action_id TEXT NOT NULL,
  sku_id TEXT NOT NULL,
  callback_url TEXT NOT NULL,
- status TEXT NOT NULL CHECK(status IN ('NEW','UNKNOWN','READY','FAILED')),
+ status TEXT NOT NULL CHECK(status IN ('NEW','UNKNOWN','READY','FAILED','PAID','REFUNDED')),
  purchase_url TEXT,
  created_at TEXT NOT NULL,
  updated_at TEXT NOT NULL,
