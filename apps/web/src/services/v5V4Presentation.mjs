@@ -66,7 +66,7 @@ export function v5ProfileToV4(value){
   summary:str(value.career_summary),warnings:[]};
 }
 export function v5PresentationFromTask(task){
- if(!task||typeof task!=='object')return {jobs:[],profile:undefined,researchReport:undefined,progressStage:'preparing'};
+ if(!task||typeof task!=='object')return {jobs:[],profile:undefined,researchReport:undefined,progressStage:'preparing',omitted:0,pending:false,failed:false};
  const profile=v5ProfileToV4(task.career_profile);
  // Preserve actual committed order. Do not synthesize partial reports or JD evidence.
  const jobs=(Array.isArray(task.reports)?task.reports:[]).map(v5ReportToV4).filter(Boolean);
