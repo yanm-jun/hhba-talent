@@ -8,7 +8,7 @@ const OTHER='22222222-2222-4222-8222-222222222222';
 const cutover=Date.now()-60000;
 const env=(db)=>({
  HHBA_OPCPAY_ENABLED:'1',HHBA_OPCPAY_ACTIVATION_AT_MS:String(cutover),
- HHBA_MATCH_LIMIT_PEPPER:'not-a-real-key-but-a-long-enough-test-pepper',
+ HHBA_OPCPAY_IDENTITY_SECRET:'dedicated-merchant-identity-secret-for-tests-long-enough',
  opcpay_api_key:'non-secret-merchant-test-key-only',
  HHBA_PNVS_AUTH_DB:db
 });
