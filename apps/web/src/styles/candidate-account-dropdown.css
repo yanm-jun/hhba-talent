@@ -32,3 +32,5 @@
 .hhba-account-payment-orders>div:last-child{border-bottom:0}
 .hhba-account-payment-orders small{color:#718198;white-space:nowrap}
 .hhba-account-payment-link{display:block;margin:9px 0 2px;color:#2f6bad;font-size:11px;text-decoration:none}
+
+.hhba-account-payment-status-note{font-size:9px;color:#8291a4;line-height:1.5;margin:6px 0 2px}
