@@ -32,3 +32,9 @@ export const getHHBAPaymentState=()=>paymentRequest<HHBAPaymentState>('state');
 export const openHHBAPurchase=(action_id:string)=>paymentRequest<{ok:boolean;status:string;purchase_url?:string;action_id:string}>('purchase',{action_id});
 
 export const queryHHBAPaymentTransaction=(action_id:string)=>paymentRequest<{ok:boolean;status:'PAID'|'PENDING'|'REFUNDED'|'UNKNOWN';checked_at:string|null}>('transaction',{action_id});
+
+export type HHBAPaymentHistory={ok:boolean;orders:Array<{
+ action_id:string;status:'NEW'|'UNKNOWN'|'READY'|'FAILED'|'PAID'|'REFUNDED';
+ created_at:string;updated_at:string;
+}>};
+export const getHHBAPaymentHistory=()=>paymentRequest<HHBAPaymentHistory>('history');

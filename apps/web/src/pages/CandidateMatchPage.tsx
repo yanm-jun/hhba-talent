@@ -344,11 +344,11 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   setPaymentBusy(true);setPaymentNotice('');
   try{
    const state=await getHHBAPaymentState();setPaymentState(state);
-   if(!state.enabled){await run();return;}
+   if(!state.enabled){setPaymentBusy(false);void run();return;}
    if(state.recovery_task_id||(state.access?.allowed&&state.access.remaining>=1)){
     // Same paid operation is recovered if registration failed after confirmed consumption.
     if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
-    setPaymentOpen(false);await run();return;
+    setPaymentOpen(false);setPaymentBusy(false);void run();return;
    }
    setPaymentAction(state.pending_purchase?.action_id||crypto.randomUUID());
    setPaymentUrl(state.pending_purchase?.purchase_url||'');
@@ -380,7 +380,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
    const state=await getHHBAPaymentState();setPaymentState(state);
    if(state.recovery_task_id||(state.access?.allowed&&state.access.remaining>=1)){
     setPaymentOpen(false);if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
-    await run();return;
+    setPaymentBusy(false);void run();return;
    }
    setPaymentNotice('尚未查询到可用匹配额度。支付页面返回不等于到账；如已付款，请稍后再次核验。');
   }catch(e){setPaymentNotice(e instanceof Error?e.message:'权益查询暂不可用，请稍后重试。');}

@@ -10,7 +10,7 @@ const healthyUrl=u=>{try{const x=new URL(u);return (x.protocol==='https:'||x.pro
 const now=()=>new Date().toISOString();
 export async function onRequest({request,env}){
  const route=new URL(request.url).pathname.slice('/api/opcpay'.length).replace(/\/$/,'')||'/';
- if(!['/catalog','/state','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
+ if(!['/catalog','/state','/history','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
  // Public, read-only merchant readiness. No user IDs or payment operations.
  // Exposes only product viability and capability booleans, never credentials.
  if(route==='/catalog'){
@@ -40,18 +40,24 @@ export async function onRequest({request,env}){
  }
  if(!paymentEnabled(env))return jsonPay({ok:true,enabled:false});
  if(!paymentConfigured(env))return jsonPay({ok:false,enabled:true,error:'PAYMENT_NOT_CONFIGURED'},503);
- if(request.method!==(route==='/state'?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
+ if(request.method!==(['/state','/history'].includes(route)?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
  if(request.method==='POST'&&(!originOk(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return jsonPay({ok:false,error:'ORIGIN_REQUIRED'},403);
  let identity;try{identity=await paymentIdentity(env,request);}catch(e){return jsonPay({ok:false,error:'PAYMENT_LOGIN_REQUIRED'},401);}
  const userId=identity.id,db=env.HHBA_PNVS_AUTH_DB;
  try{
+  if(route==='/history'){
+   const rows=await db.prepare("SELECT action_id,status,sku_id,created_at,updated_at FROM hhba_opcpay_purchases WHERE user_id=? ORDER BY created_at DESC LIMIT 8").bind(userId).all();
+   return jsonPay({ok:true,orders:(rows.results||[]).map(r=>({
+     action_id:r.action_id,status:r.status,created_at:r.created_at,updated_at:r.updated_at
+   }))});
+  }
   if(route==='/state'){
    const [{product,capabilities,sku},access,latest,matches,edits]=await Promise.all([
     paymentProfile(env),paymentAccess(env,userId),
     db.prepare("SELECT action_id,sku_id,status,purchase_url FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
     db.prepare("SELECT task_id FROM hhba_opcpay_matches WHERE user_id=? AND status='CONFIRMED' ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
-    db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED')) AS edits").bind(userId,userId).first()
+    db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edit_operations WHERE user_id=? AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED')) AS edits").bind(userId,userId).first()
    ]);
    return jsonPay({ok:true,enabled:true,product:{name:product.product_name,billing_mode:product.billing_mode,
     sku_id:sku.sku_id,sku_name:sku.display_name,price:sku.price,currency:sku.currency},

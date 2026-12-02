@@ -133,54 +133,59 @@ export async function assertPaidMatchStarted(env,userId,taskId){
   .bind(taskId,userId).first();
  if(!row||row.status!=='STARTED')throw failPay('PAYMENT_MATCH_NOT_AUTHORIZED',402);
 }
-export async function paidResumeJobKey(job){
- const url=String(job?.official_url||'');
- if(!url.startsWith('https://'))throw failPay('PAYMENT_RESUME_JOB_INVALID',400);
- return sha256Hex('hhba-opcpay-resume-job-v1:'+url);
-}
-export async function assertResumeEditStarted(env,userId,jobKey){
- if(!paymentEnabled(env))return;
- const row=await env.HHBA_PNVS_AUTH_DB.prepare("SELECT status FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?")
-  .bind(userId,jobKey).first();
- if(!row||row.status!=='COMPLETED')throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
+// Every user-initiated resume optimization has a unique stable operation ID.
+// AI batches and retries reuse it, but an explicit new optimization consumes
+// a fresh one of the three local edit credits.
+const OPERATION_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export async function paidResumeJobKey(job,operationId){
+ const raw=String(job?.official_url||'');
+ let url;try{url=new URL(raw);}catch{throw failPay('PAYMENT_RESUME_JOB_INVALID',400);}
+ if(url.protocol!=='https:'||url.username||url.password||!OPERATION_ID.test(String(operationId||'')))
+  throw failPay('PAYMENT_RESUME_OPERATION_INVALID',400);
+ return sha256Hex('hhba-opcpay-edit-v2:'+url.href+'\n'+operationId);
 }
 export async function reserveResumeEdit(env,userId,jobKey){
- if(!paymentEnabled(env))return false;
+ if(!paymentEnabled(env))return null;
  if(!paymentConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);
  const db=env.HHBA_PNVS_AUTH_DB;
- // One optimization operation per distinct user-directed document/job digest.
- // The conditional INSERT is one atomic D1 statement; concurrent requests
- // cannot exceed 3 completed or in-progress edits per paid matching session.
- const now=at(),id='hhba-edit-'+crypto.randomUUID();
- await db.prepare(`INSERT OR IGNORE INTO hhba_opcpay_edits (id,user_id,job_key,status,created_at,updated_at)
- SELECT ?,?,?,'IN_PROGRESS',?,?
- WHERE (SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED'))
- < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`)
- .bind(id,userId,jobKey,now,now,userId,userId).run();
- let row=await db.prepare('SELECT id,status,updated_at FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?')
+ const now=at(),id='hhba-edit-'+crypto.randomUUID(),leaseId=crypto.randomUUID();
+ const insert=await db.prepare(`INSERT OR IGNORE INTO hhba_opcpay_edit_operations
+  (id,user_id,operation_key,lease_id,status,created_at,updated_at)
+  SELECT ?,?,?,?,'IN_PROGRESS',?,?
+  WHERE (SELECT COUNT(*) FROM hhba_opcpay_edit_operations
+   WHERE user_id=? AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED'))
+  < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`)
+ .bind(id,userId,jobKey,leaseId,now,now,userId,userId).run();
+ if(insert.meta?.changes===1)return {id,leaseId};
+ const row=await db.prepare('SELECT id,status,lease_id,updated_at FROM hhba_opcpay_edit_operations WHERE user_id=? AND operation_key=?')
   .bind(userId,jobKey).first();
- if(row?.status==='FAILED'){
-  await db.prepare(`UPDATE hhba_opcpay_edits SET status='IN_PROGRESS',updated_at=?
-   WHERE id=? AND status='FAILED'
-   AND (SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED'))
-   < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`)
-   .bind(now,row.id,userId,userId).run();
-  row=await db.prepare('SELECT id,status,updated_at FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?').bind(userId,jobKey).first();
- }
- if(!row||row.status==='FAILED')throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
- if(row.status==='IN_PROGRESS'&&row.id!==id){
-  // After a Worker died mid-request, recover the original job slot instead
-  // of spending another credit. CAS prevents concurrent retry ownership.
-  const stale=Date.now()-Date.parse(row.updated_at)>30*60*1000;
-  if(!stale)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
-  const reclaimed=await db.prepare("UPDATE hhba_opcpay_edits SET updated_at=? WHERE id=? AND status='IN_PROGRESS' AND updated_at=?")
-   .bind(now,row.id,row.updated_at).run();
-  if(reclaimed.meta?.changes!==1)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
- }
- return row.id;
+ if(!row)throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
+ if(row.status==='COMPLETED')throw failPay('PAYMENT_RESUME_EDIT_ALREADY_COMPLETED',409);
+ const stale=row.status==='IN_PROGRESS'&&Date.now()-Date.parse(row.updated_at)>30*60*1000;
+ if(row.status==='IN_PROGRESS'&&!stale)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
+ // A PARTIAL document continues within its already-spent credit. A FAILED
+ // attempt reuses its own operation ID without consuming a new credit.
+ const allowed=row.status==='PARTIAL'||stale||row.status==='FAILED';
+ if(!allowed)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
+ const canResume=row.status!=='FAILED';
+ const sql=canResume?
+  "UPDATE hhba_opcpay_edit_operations SET status='IN_PROGRESS',lease_id=?,updated_at=? WHERE id=? AND status=? AND lease_id=? AND updated_at=?":
+  `UPDATE hhba_opcpay_edit_operations SET status='IN_PROGRESS',lease_id=?,updated_at=?
+   WHERE id=? AND status='FAILED' AND lease_id=? AND updated_at=?
+   AND (SELECT COUNT(*) FROM hhba_opcpay_edit_operations WHERE user_id=?
+    AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED'))
+   < 3*(SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED')`;
+ const args=canResume?[leaseId,now,row.id,row.status,row.lease_id,row.updated_at]:
+  [leaseId,now,row.id,row.lease_id,row.updated_at,userId,userId];
+ const changed=await db.prepare(sql).bind(...args).run();
+ if(changed.meta?.changes!==1)throw failPay('PAYMENT_RESUME_EDIT_IN_PROGRESS',409);
+ return {id:row.id,leaseId};
 }
-export async function finishResumeEdit(env,id,ok){
- if(!id||!paymentEnabled(env))return;
- await env.HHBA_PNVS_AUTH_DB.prepare("UPDATE hhba_opcpay_edits SET status=?,updated_at=? WHERE id=? AND status='IN_PROGRESS'")
- .bind(ok?'COMPLETED':'FAILED',at(),id).run();
+export async function finishResumeEdit(env,claim,status='COMPLETED'){
+ if(!claim||!paymentEnabled(env))return;
+ if(!['COMPLETED','PARTIAL','FAILED'].includes(status))throw failPay('PAYMENT_RESUME_EDIT_INVALID_STATUS',400);
+ const r=await env.HHBA_PNVS_AUTH_DB.prepare(
+  "UPDATE hhba_opcpay_edit_operations SET status=?,updated_at=? WHERE id=? AND lease_id=? AND status='IN_PROGRESS'")
+ .bind(status,at(),claim.id,claim.leaseId).run();
+ if(r.meta?.changes!==1)throw failPay('PAYMENT_RESUME_EDIT_LEASE_LOST',409);
 }
