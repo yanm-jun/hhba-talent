@@ -39,7 +39,7 @@ export async function onRequest({request,env}){
       consumption:caps.capabilities?.consumption===true,
       transaction_query:caps.capabilities?.transaction_query===true},
     ...(accessProbe?{access_probe:{...accessProbe,
-      identity_secret_ready:typeof env?.HHBA_MATCH_LIMIT_PEPPER==='string'&&env.HHBA_MATCH_LIMIT_PEPPER.length>=24}}:{}),
+      identity_secret_ready:typeof env?.HHBA_OPCPAY_IDENTITY_SECRET==='string'&&env.HHBA_OPCPAY_IDENTITY_SECRET.length>=32}}:{}),
     product:{enabled,billing_mode:product?.billing_mode||null,quota_unit:product?.quota_unit||null,
       selected_sku:sku?{sku_id:sku.sku_id,price:sku.price,currency:sku.currency,quota_amount:sku.quota_amount}:null}});
   }catch(e){
