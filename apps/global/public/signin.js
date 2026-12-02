@@ -1,0 +1,10 @@
+const form=document.querySelector('#login'),verify=document.querySelector('#verify'),account=document.querySelector('#account'),message=document.querySelector('#message'),identity=document.querySelector('#identity'),logout=document.querySelector('#logout');
+const token=new URLSearchParams(location.hash.slice(1)).get('token');if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+async function call(action,body){const response=await fetch('/api/auth/'+action,{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const data=await response.json();if(!response.ok)throw Error(data.error||'Please try again.');return data;}
+function show(user){form.hidden=true;verify.hidden=true;account.hidden=false;identity.textContent=user.email;message.textContent='You are signed in.';}
+async function busy(element,run){element.disabled=true;try{await run()}catch(e){message.textContent=e.message||'Please try again.'}finally{element.disabled=false}}
+async function init(){try{const status=await call('status');if(!status.enabled){message.textContent='Email sign-in is not enabled in this preview.';return}if(token){verify.hidden=false;message.textContent='Confirm to sign in securely.';return}try{show((await call('me')).account)}catch{form.hidden=false;message.textContent=''}}catch{message.textContent='Sign-in is temporarily unavailable.'}}
+form.addEventListener('submit',e=>{e.preventDefault();busy(form.querySelector('button'),async()=>{await call('send',{email:document.querySelector('#email').value});message.textContent='Check your inbox for a sign-in link. It expires in 10 minutes.'})});
+verify.addEventListener('click',()=>busy(verify,async()=>show((await call('verify',{token})).account)));
+logout.addEventListener('click',()=>busy(logout,async()=>{await call('logout',{});location.replace('/signin.html')}));
+init();
