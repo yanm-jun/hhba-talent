@@ -67,7 +67,13 @@ export function v5ProfileToV4(value){
 }
 export function v5PresentationFromTask(task){
  if(!task||typeof task!=='object')return {jobs:[],profile:undefined,researchReport:undefined,progressStage:'preparing',omitted:0,pending:false,failed:false};
- const profile=v5ProfileToV4(task.career_profile);
+ // Some valid V5 report snapshots predate stored career-profile support.
+ // They can still open the existing Word editor using the user's ORIGINAL
+ // source document. Only derive target-role labels from reported job titles;
+ // never fabricate skills, employment years or qualifications.
+ const profile=v5ProfileToV4(task.career_profile)||
+  (Array.isArray(task.reports)&&task.reports.length?
+   v5ProfileToV4({role_directions:task.reports.map(x=>x?.title).filter(Boolean)}):undefined);
  // Preserve actual committed order. Do not synthesize partial reports or JD evidence.
  const jobs=(Array.isArray(task.reports)?task.reports:[]).map(v5ReportToV4).filter(Boolean);
  const phase=task.stage||task.phase||'';
