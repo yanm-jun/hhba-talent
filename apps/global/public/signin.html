@@ -1,1 +1,35 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Sign in | HHBA</title><link rel="stylesheet" href="/global.css"><script type="module" src="/signin.js"></script></head><body><header><a class="brand" href="/"><img src="/images/hhba-logo.svg" alt="HHBA logo" width="40" height="40">HHBA</a><a class="button secondary" href="/">Home</a></header><main><section class="panel auth-panel"><div class="eyebrow">YOUR HHBA ACCOUNT</div><h1>Welcome to HHBA.</h1><p>Use your email to sign in or create your account. No password needed.</p><form id="login" hidden><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><button class="button" type="submit">Send sign-in link</button></form><button id="verify" class="button" hidden>Confirm sign-in</button><div id="account" hidden><h2>Your account</h2><p id="identity"></p><p>Your international career research workspace is under development.</p><button class="button secondary" id="logout">Sign out</button></div><p id="message" role="status" aria-live="polite">Checking sign-in availability…</p></section></main><footer>HHBA · Bringing talent and opportunity together.</footer></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5f5f7"><title>Sign in | HHBA</title><link rel="icon" href="/images/hhba-logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/mirror.css"><script src="/xiaohui/mascot.js" defer></script><script src="/xiaohui/companion.js" defer></script><script type="module" src="/global.js"></script><script type="module" src="/signin.js"></script></head><body><main class="app-shell hhba-experience-public"><header class="topbar hhba-experience-header">
+ <div class="hhba-experience-brand"><a href="/" class="logo hhba-main-brand-link" aria-label="HHBA homepage">
+ <span class="hhba-brand-mark hhba-brand-lockup hhba-brand-nav"><img src="/images/hhba-logo.svg" alt="" width="64" height="64"><span class="hhba-brand-text"><strong>HHBA<span class="hhba-brand-dot">.</span></strong><span class="hhba-brand-zh">CAREER NAVIGATION</span></span></span></a></div>
+ <nav aria-label="Public website navigation"><form class="hhba-header-site-search" role="search" action="/jobs.html" method="get">
+ <svg class="icon" width="16" height="16"><use href="/icons.svg#search"/></svg>
+ <input type="search" name="q" maxlength="100" aria-label="Search HHBA opportunities" placeholder="Search HHBA...">
+ <button type="submit" aria-label="Search"><svg class="icon" width="15" height="15"><use href="/icons.svg#arrow"/></svg></button></form>
+ <a class="auth hhba-study-nav-link" href="/jobs.html">International Careers</a>
+ <a class="auth hhba-talent-policy-nav" href="/resources.html">Career Resources</a>
+ <a class="auth" href="/jobs.html">Job Market</a><a class="join-nav-link" href="/resources.html#about">About HHBA</a>
+ <a class="hhba-nav-account" href="/signin.html">Sign in / Register</a></nav>
+</header><section class="mirror-inner-page"><div class="mirror-inner-hero"><span class="page-kicker">YOUR HHBA ACCOUNT</span><h1>Welcome to HHBA.</h1>
+ <p>Use your email address to access your international career workspace. No domestic phone number required.</p></div>
+ <section class="mirror-info-block" style="max-width:540px;padding:36px 32px">
+ <form id="login" hidden><label class="mirror-form-label" for="email">Email address</label>
+  <input class="mirror-native-input" id="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+  <button type="submit" class="mirror-native-button" style="margin-top:16px"><svg class="icon" width="17" height="17"><use href="/icons.svg#mail"/></svg> Send sign-in link</button></form>
+ <button id="verify" class="mirror-native-button" hidden>Confirm sign-in</button>
+ <div id="account" hidden><h2>Your account</h2><p id="identity"></p><p>Your international career research workspace is under development.</p>
+ <button class="mirror-native-button secondary" id="logout">Sign out</button></div>
+ <p id="message" class="mirror-privacy-note" role="status" aria-live="polite">Checking sign-in availability…</p>
+ <p style="font-size:12px;color:#738092">Sign-in uses secure email links. The international account database is separate from the domestic recruitment and login systems.</p>
+ </section></section><footer class="hhba-site-footer">
+ <div class="hhba-site-footer-grid">
+  <div class="hhba-site-footer-brand"><a href="/" aria-label="HHBA homepage"><span class="hhba-brand-mark hhba-brand-lockup hhba-brand-small"><img src="/images/hhba-logo.svg" alt="" width="25" height="25"><span class="hhba-brand-text"><strong>HHBA<span class="hhba-brand-dot">.</span></strong><span class="hhba-brand-zh">CAREER NAVIGATION</span></span></span></a>
+  <p>Bringing talent and opportunity together.</p><small>HHBA · Human Capability Network</small></div>
+  <section class="hhba-site-footer-column"><h2>Career Services</h2><nav aria-label="Career Services"><a href="/match.html">AI Job Matching</a><a href="/match.html">My Career Workspace</a><a href="/signin.html">My Account</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Opportunities</h2><nav aria-label="Opportunities"><a href="/jobs.html">Job Market</a><a href="/jobs.html">International Careers</a><a href="/resources.html">Country Guides</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Workplace Knowledge</h2><nav aria-label="Workplace Knowledge"><a href="/resources.html#rights">Workplace Rights</a><a href="/resources.html#guide">Career Guide</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>About HHBA</h2><nav aria-label="About HHBA"><a href="/resources.html#about">Our Mission</a><a href="/resources.html#about">Our Commitment</a></nav></section>
+  <section class="hhba-site-footer-column"><h2>Help &amp; Support</h2><nav aria-label="Help & Support"><a href="/signin.html">My Account</a><a href="/resources.html#privacy">Privacy &amp; Data</a></nav></section>
+ </div>
+ <div class="hhba-site-footer-bottom"><span>© 2026 HHBA</span><span>Bringing talent and opportunity together.</span>
+ <div><a href="/resources.html#privacy">Privacy</a><a href="/resources.html#about">Our Commitment</a></div></div>
+</footer></main></body></html>
