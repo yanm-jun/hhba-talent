@@ -83,7 +83,8 @@ export function v5Concurrency(env,state,task,{now=Date.now()}={}){
  const proven=reference.calls>=8&&avg<20000?8:reference.calls>=4&&avg<30000?4:2;
  return Math.min(ceiling,proven);
 }
-export async function researchOne(env,state,job,{fetcher,probeSource}){
+export async function researchOne(env,state,job,{fetcher,probeSource,signal=null}){
+ if(signal?.aborted)throw Object.assign(Error('V5_LEASE_LOST'),{code:'V5_LEASE_LOST'});
  const sourceStatus=job.source_checked_at?job.source_status:await probeSource(job.source_url,{fetcher});
  if(['SOURCE_CLOSED','SOURCE_REJECTED'].includes(sourceStatus))
   return {jobId:job.id,sourceStatus,excluded:true};
@@ -103,8 +104,9 @@ export async function researchOne(env,state,job,{fetcher,probeSource}){
     officialJd.posting_status==='CLOSED'||!officialJd.id||!officialJd.jd_sha256||
     typeof officialJd.full_jd!=='string'||officialJd.full_jd.length<80)officialJd=null;
  }catch{officialJd=null;} // Source failures cannot stop private matching.
+ if(signal?.aborted)throw Object.assign(Error('V5_LEASE_LOST'),{code:'V5_LEASE_LOST'});
  const output=await v5Call(env,reportPrompt(state,{...job,source_status:sourceStatus},{officialJd}),
-  'reference-report',{fetcher});
+  'reference-report',{fetcher,signal});
  const assessment=acceptsReport(output.json,state.resume,{...job,source_status:sourceStatus},{officialJd});
  return {jobId:job.id,sourceStatus,assessment,usage:output.usage,latency_ms:output.latency_ms};
 }
@@ -140,7 +142,12 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
  const claim=await v5Acquire(env,id,owner);
  if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
  let committed=false,permit=null,heartbeat=null;
- let renewing=false;
+ let renewing=false,leaseLost=false;
+ const executionAbort=new AbortController();
+ const markLeaseLost=()=>{
+  leaseLost=true;
+  if(!executionAbort.signal.aborted)executionAbort.abort();
+ };
  try{
   // Across accounts, only claim an executor slot after acquiring the private
   // task lease. A full pool yields without making any paid model request.
@@ -150,9 +157,11 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   }
   // Both leases need renewal during long network-bound provider calls.
   heartbeat=setInterval(()=>{
-   if(renewing)return;renewing=true;
+   if(renewing||leaseLost)return;renewing=true;
    void Promise.all([v5RenewLease(env,claim),
-    ...(permit?[v5AdmissionRenew(env,permit)]:[])]).catch(()=>false).finally(()=>{renewing=false;});
+    ...(permit?[v5AdmissionRenew(env,permit)]:[])])
+    .then(renewed=>{if(renewed.some(ok=>ok!==true))markLeaseLost();})
+    .catch(markLeaseLost).finally(()=>{renewing=false;});
   },45000);
   const state=await v5ReadState(env,id),now=Date.now();
   // An interrupted final R2 checkpoint may already be COMPLETE while D1 is
@@ -203,7 +212,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     throw Object.assign(Error('V5_PROFILE_SEGMENTS_INVALID'),{code:'V5_PROFILE_SEGMENTS_INVALID'});
    const output=await v5Call(env,profilePrompt(state,{
     resumeText:segments[done.length],part:done.length+1,total:segments.length
-   }),'resume-profile',{fetcher});
+   }),'resume-profile',{fetcher,signal:executionAbort.signal});
    const profile=output.json;
    const summary=typeof profile?.career_summary==='string'?profile.career_summary.trim():'';
    if(summary.length<12||summary.length>1600)
@@ -280,7 +289,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      tasks.push((async()=>{
       while(nextJob<jobs.length&&state.status!=='COMPLETE'){
        const job=jobs[nextJob++];
-       const result=await researchOne(env,state,job,{fetcher,probeSource});
+       const result=await researchOne(env,state,job,{fetcher,probeSource,signal:executionAbort.signal});
        await enqueueWrite(()=>applyResearchResult(state,result));
        if(!result.excluded&&result.assessment?.kind==='ACCEPT'){
         sourceQueue.enqueue({source_url:job.source_url});
@@ -300,7 +309,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     if(searchDue){
      tasks.push((async()=>{
       const provisionalIds=new Set();
-      const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher,
+      const output=await v5Call(env,discoveryPrompt(state),'job-discovery',{fetcher,signal:executionAbort.signal,
        onDiscoveryJob:async raw=>{
         await enqueueWrite(()=>{
          if(state.status==='COMPLETE')return;
@@ -365,6 +374,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    }
   }
   if(state.status==='COMPLETE')state.completed_at_ms=state.completed_at_ms||Date.now();
+  if(leaseLost)throw Object.assign(Error('V5_LEASE_LOST'),{code:'V5_LEASE_LOST'});
   await v5Commit(env,claim,state);
   committed=true;
    const saved=state.status==='COMPLETE'?await v5ArchiveOnCompletion(env,id,owner):null;
