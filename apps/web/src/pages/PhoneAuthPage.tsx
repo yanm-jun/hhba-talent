@@ -15,6 +15,7 @@ import {
 import '../styles/role-auth.css';
 import '../styles/unified-login.css';
 import { BrandMark } from '../components/BrandMark';
+import { AccountAgreementConsent } from '../components/AccountAgreementConsent';
 
 type Mode = 'login' | 'register';
 type Props = { user: User | null; onUser: (value: User) => void; accountType: AccountType; initialMode: Mode };
@@ -37,6 +38,7 @@ export function PhoneAuthPage({ user, onUser, accountType, initialMode }: Props)
   const [notice, setNotice] = useState('');
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
   const candidate = accountType === 'candidate';
   const stem = candidate ? '/candidate' : '/recruiter';
   const requested = new URLSearchParams(location.search).get('next');
@@ -82,13 +84,13 @@ export function PhoneAuthPage({ user, onUser, accountType, initialMode }: Props)
   const passwordConfirmFeedback = passwordConfirm.length > 0
     ? passwordConfirm === password ? '两次密码一致。' : '两次密码不一致，请重新输入。'
     : '';
-  const canSubmit = useRealAuth
+  const canSubmit = agreementAccepted && (useRealAuth
     ? mode === 'register'
       ? mobileValid && codeValid && realAuthUsernameValid(name) && realAuthPasswordValid(password) && password === passwordConfirm
       : realPasswordLogin
         ? realAuthUsernameValid(name) && password.length > 0
         : mobileValid && codeValid
-    : phoneAuthReady && mobileValid && codeValid;
+    : phoneAuthReady && mobileValid && codeValid);
   // 登录按钮置灰时也要给一句原因，不能静默点不动：用户填了手机号但码没填满时，
   // 以及密码登录时称呼/密码没填对时，页面上直接显示原因，而不是只靠按钮颜色。
   const loginHint = useRealAuth && mode === 'login' && !error
@@ -114,6 +116,7 @@ export function PhoneAuthPage({ user, onUser, accountType, initialMode }: Props)
     setPassword('');
     setPasswordConfirm('');
     setAuthMethod('code');
+    setAgreementAccepted(false);
   }, [initialMode, accountType]);
   useEffect(() => {
     if (seconds <= 0) return;
@@ -178,6 +181,7 @@ export function PhoneAuthPage({ user, onUser, accountType, initialMode }: Props)
     event.preventDefault();
     setError('');
     setNotice('');
+    if (!agreementAccepted) return setError('请先阅读并同意《用户服务协议》与《隐私政策》。');
     if (useRealAuth) {
       const username = name.trim();
       if (mode === 'register') {
@@ -326,6 +330,7 @@ export function PhoneAuthPage({ user, onUser, accountType, initialMode }: Props)
             )}
             {loginHint && <p className="hhba-phone-notice" role="status">{loginHint}</p>}
             {notice && <p className="hhba-phone-notice" role="status">{notice}</p>}
+            <AccountAgreementConsent mode={mode} checked={agreementAccepted} onChange={(value) => { setAgreementAccepted(value); setError(''); }} />
             <button className="hhba-phone-submit" type="submit" disabled={!canSubmit || busy}>{busy ? '验证中…' : mode === 'login' ? '登录' : '注册并继续'}<ArrowRight size={17} /></button>
           </form>
           <div className="hhba-phone-account-change">{mode === 'login' ? '还没有账户？' : '已经有账户？'} <Link to={modeRoute}>{mode === 'login' ? '立即注册' : '返回登录'}</Link></div>
