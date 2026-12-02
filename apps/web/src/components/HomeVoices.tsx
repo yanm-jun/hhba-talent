@@ -119,7 +119,6 @@ export function HomeVoices(){
      <img src={homeVoiceAvatars[voice.avatar]} alt="" width={58} height={58} decoding="async"/>
      <div className="home-voices-person-copy">
       <h3>{voice.name}</h3>
-      <p>经授权整理的使用感受</p>
      </div>
     </div>
     <blockquote>“{voice.quote}”</blockquote>
