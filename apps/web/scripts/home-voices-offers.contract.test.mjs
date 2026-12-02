@@ -43,7 +43,7 @@ test('exactly five offer stories are present and the entire sixth observation is
  const avatarSource=fs.readFileSync('src/data/homeVoiceAvatars.ts','utf8');
  assert.equal((voices.match(/id:'anonymous-/g)||[]).length,5);
  assert.equal((voices.match(/offerIndex:[0-4]/g)||[]).length,5);
- assert.equal((avatarSource.match(/data:image\\/webp;base64,/g)||[]).length,5);
+ assert.equal((avatarSource.match(/data:image\/webp;base64,/g)||[]).length,5);
  assert.doesNotMatch(voices,/Steve Stanton|observation-1|kind:'observation'|职场观察|home-voices-observation/);
  assert.doesNotMatch(css,/home-voices-observation/);
  assert.match(voices,/String\(stories.length\)\.padStart\(2,'0'\)/);
