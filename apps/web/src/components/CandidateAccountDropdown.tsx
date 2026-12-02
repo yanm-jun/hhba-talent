@@ -23,13 +23,14 @@ export function CandidateAccountDropdown({displayName}:{displayName?:string}){
  const [orders,setOrders]=useState<HHBAPaymentHistory['orders']>([]);
  const lastPaymentCheck=useRef(0);
  const [paymentLoading,setPaymentLoading]=useState(false);
+ const [paymentRefresh,setPaymentRefresh]=useState(0);
  const root=useRef<HTMLDivElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
  // Snapshot state before a touch/pointer focuses the trigger; focusing can open the menu.
  const pointerWasOpen=useRef(false);
  const id=useId();
  useEffect(()=>{
-  if(!open||Date.now()-lastPaymentCheck.current<30000)return;
+  if(!open||(paymentRefresh===0&&Date.now()-lastPaymentCheck.current<30000))return;
   let cancelled=false;
   const timer=window.setTimeout(()=>{
    lastPaymentCheck.current=Date.now();
@@ -44,7 +45,7 @@ export function CandidateAccountDropdown({displayName}:{displayName?:string}){
    }).catch(()=>{}).finally(()=>{if(!cancelled)setPaymentLoading(false);});
   },250);
   return()=>{cancelled=true;window.clearTimeout(timer);};
- },[open]);
+ },[open,paymentRefresh]);
  useEffect(()=>{
   if(!open)return;
   function outside(event:PointerEvent){
@@ -92,11 +93,7 @@ export function CandidateAccountDropdown({displayName}:{displayName?:string}){
     {payment?.enabled&&<section className="hhba-account-payment" aria-label="我的求职权益">
       <div className="hhba-account-payment-heading">
         <strong>我的求职权益</strong>
-        <button type="button" disabled={paymentLoading} onClick={()=>{
-         lastPaymentCheck.current=0;
-         setOpen(false);
-         window.requestAnimationFrame(()=>setOpen(true));
-        }}>刷新</button>
+        <button type="button" disabled={paymentLoading} onClick={()=>setPaymentRefresh(n=>n+1)}>刷新</button>
       </div>
       <div className="hhba-account-payment-values">
         <div><small>深度匹配</small><b>{payment.access?.remaining??0}<em>次</em></b></div>
@@ -110,6 +107,7 @@ export function CandidateAccountDropdown({displayName}:{displayName?:string}){
           order.status==='READY'?'等待付款':order.status==='FAILED'?'订单失败':'待确认'}</small>
        </div>)}
       </div>}
+      {orders.length>0&&<p className="hhba-account-payment-status-note">订单展示最近一次查询状态，付款权益以服务端核验为准。</p>}
       <Link to="/candidate/match" className="hhba-account-payment-link" onClick={()=>setOpen(false)}>查看匹配与权益</Link>
     </section>}
    </div>}
