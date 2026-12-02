@@ -90,5 +90,31 @@ with sync_playwright() as p:
         page.goto(BASE+"/candidate/v5-test",wait_until="domcontentloaded")
         expect(page.locator(".v5-report-summary")).to_be_visible(timeout=25000)
         assert page.locator(".hhba-v5-classic-status").count()==0
+        # No active task: public V5 upload must inherit the original V4 form
+        # layout, without losing the V5 endpoint or explicit privacy consent.
+        fresh=context.new_page()
+        fresh.add_init_script("window.localStorage.setItem('hhba_real_auth_token','synthetic-test-only');")
+        def fresh_api(route):
+            url=route.request.url
+            if "/api/match-v5/events" in url:
+                route.fulfill(status=503,content_type="application/json",body='{"error":"SYNTHETIC"}')
+            else:
+                route.fulfill(status=200,content_type="application/json",body=json.dumps(mock(url,False),ensure_ascii=False))
+        fresh.route("**/api/**",fresh_api)
+        fresh.goto(BASE+"/candidate/match",wait_until="domcontentloaded")
+        expect(fresh.locator(".v5-page.hhba-v5-v4-surface")).to_be_visible(timeout=25000)
+        expect(fresh.locator(".hhba-ai-upload")).to_be_visible()
+        expect(fresh.locator(".hhba-ai-drop")).to_be_visible()
+        expect(fresh.get_by_role("button",name="开始智能匹配")).to_be_disabled()
+        computed=fresh.locator(".hhba-ai-upload").evaluate("el=>({background:getComputedStyle(el).backgroundColor,radius:getComputedStyle(el).borderRadius})")
+        assert computed["background"]=="rgb(255, 255, 255)",(name,computed)
+        assert float(computed["radius"].split("px")[0])>=20,(name,computed)
+        if name=="mobile":
+            assert not fresh.locator(".hhba-ai-aside").is_visible()
+        else:
+            expect(fresh.locator(".hhba-ai-aside")).to_be_visible()
+        fresh.screenshot(path=str(OUT/(name+"-v4-upload.png")),animations="disabled",full_page=True)
+        box=fresh.evaluate("()=>({doc:document.documentElement.scrollWidth,width:window.innerWidth})")
+        assert box["doc"]<=box["width"]+4,(name,box)
         context.close()
     browser.close()
