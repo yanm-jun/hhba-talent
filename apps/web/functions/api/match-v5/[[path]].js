@@ -46,16 +46,28 @@ async function driverReady(env){
   return response.ok&&(await response.json().catch(()=>null))?.ok===true;
  }catch{return false;}
 }
-async function schedule(env,row){
+// The instance ID is deterministic: retrying a lost acknowledgement cannot
+// create a second workflow or consume a second paid match. A transient service
+// binding failure must not immediately strand an already persisted task.
+export async function scheduleV5Background(env,row,{attempts=3,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
  const [instance,ticket]=await Promise.all([workflowInstance(env,row),taskTicket(env,row)]);
- try{
-  const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/start',{
-   method:'POST',headers:{'content-type':'application/json'},
-   body:JSON.stringify({instance,ticket,task_id:row.task_id})});
-  return response.ok&&(await response.json().catch(()=>null))?.ok===true;
- }catch{return false;}
+ const requestBody=JSON.stringify({instance,ticket,task_id:row.task_id});
+ const total=Math.min(3,Math.max(1,Number.isInteger(attempts)?attempts:3));
+ const jitter=Number.parseInt(row.task_id.slice(0,8),16)%71;
+ for(let attempt=0;attempt<total;attempt++){
+  try{
+   const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/start',{
+    method:'POST',headers:{'content-type':'application/json'},body:requestBody});
+   if(response.ok&&(await response.json().catch(()=>null))?.ok===true)return true;
+   // A deterministic permanent client error is not fixed by repeating it.
+   if([400,401,403,404].includes(response.status))return false;
+  }catch{/* retry the identical opaque task capability, never its payment */}
+  if(attempt+1<total)await wait(150*(attempt+1)+jitter);
+ }
+ return false;
 }
+const schedule=scheduleV5Background;
 async function backgroundStep(env,request){
  if(!ENABLED(env)||request.method!=='POST')return fail('V5_DISABLED',503);
  let body;try{const text=await request.text();if(text.length>500)return fail('V5_BAD_REQUEST',400);body=JSON.parse(text);}catch{return fail('V5_BAD_REQUEST',400);}
