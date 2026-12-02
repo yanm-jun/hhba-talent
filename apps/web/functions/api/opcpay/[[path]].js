@@ -29,7 +29,13 @@ export async function onRequest({request,env}){
       transaction_query:caps.capabilities?.transaction_query===true},
     product:{enabled,billing_mode:product?.billing_mode||null,quota_unit:product?.quota_unit||null,
       selected_sku:sku?{sku_id:sku.sku_id,price:sku.price,currency:sku.currency,quota_amount:sku.quota_amount}:null}});
-  }catch{return jsonPay({ok:false,error:'PAYMENT_READONLY_PREFLIGHT_UNAVAILABLE'},503);}
+  }catch(e){
+   const allowed=new Set(['PAYMENT_PROVIDER_NETWORK_ERROR','PAYMENT_PROVIDER_KEY_REJECTED',
+    'PAYMENT_PROVIDER_ENDPOINT_NOT_FOUND','PAYMENT_PROVIDER_RATE_LIMITED',
+    'PAYMENT_PROVIDER_UPSTREAM_FAILURE','PAYMENT_PROVIDER_REJECTED',
+    'PAYMENT_PROVIDER_INVALID_RESPONSE']);
+   return jsonPay({ok:false,error:allowed.has(e?.code)?e.code:'PAYMENT_READONLY_PREFLIGHT_UNAVAILABLE'},503);
+  }
  }
  if(!paymentEnabled(env))return jsonPay({ok:true,enabled:false});
  if(!paymentConfigured(env))return jsonPay({ok:false,enabled:true,error:'PAYMENT_NOT_CONFIGURED'},503);

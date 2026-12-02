@@ -14,12 +14,24 @@ export const jsonPay=(data,status=200)=>new Response(JSON.stringify(data),{statu
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export async function payApi(env,path,body){
  if(!paymentCredentialsConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);
- const request=await fetch(API+path,{method:body===undefined?'GET':'POST',redirect:'error',
-  headers:{Authorization:'Bearer '+env.opcpay_api_key,'Content-Type':'application/json'},
-  ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
- let payload;try{payload=await request.json();}catch{throw failPay('PAYMENT_PROVIDER_UNAVAILABLE',502);}
- if(!request.ok||!payload||typeof payload!=='object'||Array.isArray(payload))
-  throw failPay(request.status===429?'PAYMENT_PROVIDER_BUSY':'PAYMENT_PROVIDER_UNAVAILABLE',502);
+ let request;try{
+  request=await fetch(API+path,{method:body===undefined?'GET':'POST',redirect:'error',
+   headers:{Authorization:'Bearer '+env.opcpay_api_key,'Content-Type':'application/json'},
+   ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
+ }catch{throw failPay('PAYMENT_PROVIDER_NETWORK_ERROR',502);}
+ let payload;try{payload=await request.json();}
+ catch{throw failPay('PAYMENT_PROVIDER_INVALID_RESPONSE',502);}
+ if(!request.ok){
+  // Only stable status categories may reach diagnostics. Never expose raw
+  // provider bodies, request headers, API key, or user identity.
+  const category=request.status===401||request.status===403?'PAYMENT_PROVIDER_KEY_REJECTED':
+   request.status===404?'PAYMENT_PROVIDER_ENDPOINT_NOT_FOUND':
+   request.status===429?'PAYMENT_PROVIDER_RATE_LIMITED':
+   request.status>=500?'PAYMENT_PROVIDER_UPSTREAM_FAILURE':'PAYMENT_PROVIDER_REJECTED';
+  throw failPay(category,502);
+ }
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))
+  throw failPay('PAYMENT_PROVIDER_INVALID_RESPONSE',502);
  return payload;
 }
 export async function paymentUserId(env,phone){
