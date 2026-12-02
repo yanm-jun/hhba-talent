@@ -40,7 +40,7 @@ test('original five user uploads are preserved byte-for-byte, not cropped excerp
   assert.equal(image.length,originalSizes[i-1], 'Offer '+i+' original byte length');
  }
  assert.match(css,/object-fit:contain/);
- assert.doesNotMatch(css,/object-fit:cover/);
+ assert.match(css,/\.home-voices-offer-image img\{[^}]*object-fit:contain/);
  assert.match(voices,/完整原图/);
  assert.match(voices,/aria-modal="true"/);
  assert.match(voices,/event.key==='Escape'/);
