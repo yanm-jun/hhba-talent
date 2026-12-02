@@ -30,3 +30,5 @@ async function paymentRequest<T>(path:string,body?:Record<string,unknown>):Promi
 }
 export const getHHBAPaymentState=()=>paymentRequest<HHBAPaymentState>('state');
 export const openHHBAPurchase=(action_id:string)=>paymentRequest<{ok:boolean;status:string;purchase_url?:string;action_id:string}>('purchase',{action_id});
+
+export const queryHHBAPaymentTransaction=(action_id:string)=>paymentRequest<{ok:boolean;status:'PAID'|'PENDING'|'REFUNDED'|'UNKNOWN';checked_at:string|null}>('transaction',{action_id});

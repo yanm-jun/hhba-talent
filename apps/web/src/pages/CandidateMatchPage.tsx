@@ -8,7 +8,7 @@ import {CandidateMatchNativeDialog} from '../components/CandidateMatchNativeDial
 import {listPrivateResumes,privateResumeAvailable,fetchPrivateResumeForLocalReview,uploadPrivateResume,checkPrivateResumeDuplicate,privateResumeFileLimit,type PrivateResume} from '../services/privateResumes';
 import {linkMatchHistoryResume} from '../services/matchHistory';
 import {getRealAuthToken} from '../services/realAuth';
-import {getHHBAPaymentState,openHHBAPurchase,type HHBAPaymentState} from '../services/opcpay';
+import {getHHBAPaymentState,openHHBAPurchase,queryHHBAPaymentTransaction,type HHBAPaymentState} from '../services/opcpay';
 import {matchServiceReady,submitExtractedResumeText,inspectResumeTextLocally,recognizeResumeDocument,resumeFileFormat,resumeMatchFileLimit,redactResumeTextLocally,type MatchResponse,type MatchResearchReport,type MatchedJob,type MatchOptions,type NativeMatchActivity,type NativeMatchProgress,type MatchExecution} from '../services/resumeMatch';
 import {sessionMatchRecoveryAvailable,MATCH_TASK_SIGNAL,readSessionMatchTask,beginSessionMatchTask,advanceSessionMatchTask,closeSessionMatchTask,managedMatchOptions,type SessionMatchTask} from '../services/resumeMatch';
 import '../styles/resume-match.css';
@@ -374,6 +374,9 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   if(paymentBusy)return;
   setPaymentBusy(true);setPaymentNotice('');
   try{
+   // Order status is informational. Only the fresh entitlement query below
+   // can authorize the AI; UNKNOWN and callback redirects never can.
+   if(paymentAction)await queryHHBAPaymentTransaction(paymentAction).catch(()=>null);
    const state=await getHHBAPaymentState();setPaymentState(state);
    if(state.access?.allowed&&state.access.remaining>=1){
     setPaymentOpen(false);if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;

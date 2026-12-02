@@ -45,7 +45,22 @@ export async function onRequest({request,env}){
    let row=await db.prepare("SELECT * FROM hhba_opcpay_purchases WHERE user_id=? AND action_id=?").bind(userId,body.action_id).first();
    if(!row){
     const existing=await db.prepare("SELECT action_id FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first();
-    if(existing)return jsonPay({ok:false,error:'PAYMENT_RESUME_PREVIOUS',action_id:existing.action_id},409);
+    if(existing){
+     const previous=await db.prepare('SELECT * FROM hhba_opcpay_purchases WHERE user_id=? AND action_id=?').bind(userId,existing.action_id).first();
+     // Never infer that a specific order was paid merely from available quota.
+     // When the previous order was truly verified PAID/REFUNDED, clear it for a new purchase.
+     if(previous?.status==='READY'&&capabilities.capabilities?.transaction_query===true&&
+        Date.now()-Date.parse(previous.updated_at)>=15000){
+      try{
+       const observed=await payApi(env,'/transactions/query',{user_id:userId,idempotency_key:previous.id});
+       if(observed.status==='PAID'||observed.status==='REFUNDED')
+        await db.prepare('UPDATE hhba_opcpay_purchases SET status=?,updated_at=? WHERE id=?').bind(observed.status,now(),previous.id).run();
+       else await db.prepare('UPDATE hhba_opcpay_purchases SET updated_at=? WHERE id=?').bind(now(),previous.id).run();
+      }catch{/* Preserve the original purchase if the verification service is unavailable. */}
+     }
+     const remaining=await db.prepare("SELECT action_id FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') LIMIT 1").bind(userId).first();
+     if(remaining)return jsonPay({ok:false,error:'PAYMENT_RESUME_PREVIOUS',action_id:remaining.action_id},409);
+    }
     const id='hhba-purchase-'+crypto.randomUUID(),callbackURL='https://hhba.work/candidate/match?opcpay_return=1',date=now();
     await db.prepare("INSERT OR IGNORE INTO hhba_opcpay_purchases (id,user_id,action_id,sku_id,callback_url,status,created_at,updated_at) VALUES (?,?,?,?,?,'NEW',?,?)")
      .bind(id,userId,body.action_id,sku.sku_id,callbackURL,date,date).run();
@@ -80,6 +95,14 @@ export async function onRequest({request,env}){
   if(!row)return jsonPay({ok:false,error:'PAYMENT_ORDER_NOT_FOUND'},404);
   const {capabilities}=await paymentProfile(env);
   if(capabilities.capabilities?.transaction_query!==true)return jsonPay({ok:false,error:'PAYMENT_TRANSACTION_QUERY_NOT_OPEN'},503);
+  // The verified observation is not a synchronous Alipay lookup; throttle
+  // provider polling to at least 15 seconds per purchase in this D1 ledger.
+  const cutoff=Date.now()-15000;
+  if(row.status==='READY'&&Date.parse(row.updated_at)>cutoff)
+   return jsonPay({ok:true,status:'UNKNOWN',checked_at:null,action_id:row.action_id});
+  const updated=await db.prepare('UPDATE hhba_opcpay_purchases SET updated_at=? WHERE id=? AND updated_at=?')
+   .bind(now(),row.id,row.updated_at).run();
+  if(updated.meta?.changes!==1)return jsonPay({ok:true,status:'UNKNOWN',checked_at:null,action_id:row.action_id});
   const result=await payApi(env,'/transactions/query',{user_id:userId,idempotency_key:row.id});
   if(result.status==='PAID'||result.status==='REFUNDED')
    await db.prepare('UPDATE hhba_opcpay_purchases SET status=?,updated_at=? WHERE id=?').bind(result.status,now(),row.id).run();
