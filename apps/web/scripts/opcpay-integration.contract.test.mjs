@@ -274,3 +274,11 @@ test('provider access diagnostic is read only and never uses a real user identif
  assert.match(client,/PAYMENT_IDENTITY_SECRET_MISSING/);
  assert.doesNotMatch(route,/console\.(?:warn|log)\([^\n]*(?:session\.phone|userId|opcpay_api_key)/);
 });
+
+test('payment state distinguishes server identity secret misconfiguration from user login',()=>{
+ const route=fs.readFileSync(new URL('../functions/api/opcpay/[[path]].js',import.meta.url),'utf8');
+ assert.match(route,/identity_secret_ready:typeof env\?\.HHBA_MATCH_LIMIT_PEPPER/);
+ assert.match(route,/if\(e\?\.code==='PAYMENT_IDENTITY_SECRET_MISSING'\)/);
+ assert.match(route,/return jsonPay\(\{ok:false,error:'PAYMENT_IDENTITY_SECRET_MISSING'\},503\)/);
+ assert.match(route,/return jsonPay\(\{ok:false,error:'PAYMENT_LOGIN_REQUIRED'\},401\)/);
+});
