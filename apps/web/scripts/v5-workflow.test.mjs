@@ -29,6 +29,27 @@ test('V5 Workflow idles on genuine backoff without making more paid model reques
  assert.equal(result.status,'ROLLED_OVER');assert.equal(count,2);
  assert.deepEqual(sleeps,['180 seconds','180 seconds']);
 });
+test('V5 capacity saturation uses growing, bounded per-task delays without retry stampedes',async()=>{
+ const delays=[];
+ const step={async do(_name,_opts,fn){return fn();},async sleep(_name,value){delays.push(Number.parseInt(value,10));}};
+ const result=await driveV5Background(step,ticket,id,async()=>
+  Response.json({status:'WAIT',reason:'CAPACITY',retry_after:20}),
+  {maxSteps:4,rollover:async()=>true});
+ assert.equal(result.status,'ROLLED_OVER');
+ assert.equal(delays.length,4);
+ assert.ok(delays[0]>=20&&delays[0]<=36);
+ assert.ok(delays[1]>=40&&delays[1]<=56);
+ assert.ok(delays[2]>=80&&delays[2]<=96);
+ assert.ok(delays[3]>=160&&delays[3]<=176);
+ assert.ok(delays.every(x=>x<=196));
+});
+test('genuine source backoff remains distinct from capacity waiting',async()=>{
+ const delays=[];
+ const step={async do(_name,_opts,fn){return fn();},async sleep(_name,value){delays.push(value);}};
+ await driveV5Background(step,ticket,id,async()=>Response.json({status:'WAIT',reason:'SOURCE_BACKOFF',retry_after:70}),
+  {maxSteps:2,rollover:async()=>true});
+ assert.deepEqual(delays,['70 seconds','70 seconds']);
+});
 test('V5 Workflow never treats 503, redirects or malformed replies as report completion',async()=>{
  assert.equal((await callV5Step(async()=>new Response('',{status:503}),ticket,id)).status,'RETRY');
  assert.equal((await callV5Step(async()=>new Response('',{status:302}),ticket,id)).status,'FAILED');
