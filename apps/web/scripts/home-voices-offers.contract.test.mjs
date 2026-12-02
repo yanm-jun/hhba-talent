@@ -23,8 +23,8 @@ test('all five unique testimonials and motivational notes are preserved',()=>{
  for(let n=1;n<=5;n++)assert(voices.includes("id:'anonymous-"+n+"'"));
  assert.doesNotMatch(voices,/个人评价暂未公开/);
  assert.match(voices,/授权整理文案/);
- assert.match(voices,/并非逐字原话/);
- assert.match(voices,/不证明录用由 HHBA 促成/);
+ assert.doesNotMatch(voices,/匿名评价为获授权的展示文案，并非逐字原话/);
+ assert.match(voices,/不代表 HHBA 促成录用/);
  assert.doesNotMatch(voices,/★★★★★|5\/5/);
 });
 test('Steve Stanton remains a separate observation with no offer',()=>{
@@ -63,10 +63,17 @@ test('original five user uploads are preserved byte-for-byte, not cropped excerp
  assert.match(voices,/event.key==='Escape'/);
  assert.match(voices,/setZoomed/);
 });
-test('arrows, touch gestures, and auto-play controls change only the active story',()=>{
+test('manual side arrows and touch gestures change only the active story',()=>{
  assert.match(voices,/setActive\(v=>\(v\+delta\+stories.length\)%stories.length\)/);
  assert.match(voices,/Math.abs\(delta\)>=55/);
- assert.match(voices,/setPlaying\(false\)/);
+ assert.match(voices,/className="home-voices-stage"/);
+ assert.match(voices,/home-voices-arrow--previous/);
+ assert.match(voices,/home-voices-arrow--next/);
+ assert.doesNotMatch(voices,/setPlaying|setInterval|自动播放|暂停自动切换|home-voices-note/);
+ assert.doesNotMatch(css,/home-voices-autoplay|home-voices-note/);
+ assert.match(css,/\.home-voices-arrow--previous\{left:-26px\}/);
+ assert.match(css,/\.home-voices-arrow--next\{right:-26px\}/);
+ assert.match(css,/\.home-voices-message>svg\{color:#FF3B30\}/);
  assert.match(voices,/aria-label="上一位体验者"/);
  assert.match(voices,/aria-label="下一位体验者"/);
  assert.match(voices,/offerIndex:4/);
