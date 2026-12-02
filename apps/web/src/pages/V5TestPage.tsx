@@ -91,7 +91,7 @@ export function V5TestPage({user}:{user:User|null}){
  const [dragging,setDragging]=useState(false),[ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
-  [consent,setConsent]=useState(false),[archiveConsent,setArchiveConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
+  [consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),
   [selectedReportId,setSelectedReportId]=useState<string|null>(null),[openPanel,setOpenPanel]=useState<'research'|'optimize'|null>(null),[history,setHistory]=useState<HistoryRow[]>([]),
   [archives,setArchives]=useState<ArchiveRow[]>([]),
   [savedResumes,setSavedResumes]=useState<PrivateResume[]>([]),[wordResumes,setWordResumes]=useState<PrivateResume[]>([]),
@@ -451,7 +451,7 @@ export function V5TestPage({user}:{user:User|null}){
    const matchIntent=entitlement.enabled?
     stableId(paidIntentKey,entitlement.recovery_task_id):undefined;
    const result=await api<{task_id:string;background_scheduled:boolean;auto_archive_authorized?:boolean}>('/start','POST',{
-    resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent,
+    resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:false,
     ...(matchIntent?{match_intent_id:matchIntent}:{})
    });
    // A new purchase must use a fresh action ID once the previous paid
@@ -461,7 +461,6 @@ export function V5TestPage({user}:{user:User|null}){
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
    activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
-   else if(archiveConsent&&!result.auto_archive_authorized)setError('已恢复原先正在运行的任务，但原任务未授权自动归档；完成后请手动点击“保存到我的报告”。');
    void refresh(result.task_id).catch(()=>{});
    void listAllV5TemporaryHistory().then(x=>setHistory(x||[])).catch(()=>{});
   }catch(e){
@@ -767,16 +766,12 @@ export function V5TestPage({user}:{user:User|null}){
        </label>
       </div>
       <header className="v5-section-title">
-       <h2>3. 确认 AI 分析与隐私</h2>
+       <h2>3. 确认 AI 分析与隐私授权</h2>
       </header>
       <label className="v5-consent">
-       <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-       <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权 AI 简历分析、岗位匹配和加密保存执行状态以恢复任务。</span>
+       <input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+       <span>我已阅读并同意 <a href="/privacy" target="_blank" rel="noopener noreferrer">《隐私政策》</a>，授权汇方职场在提供 AI 简历分析、岗位研究、智能匹配和简历优化服务所必需的范围内，处理我主动提交的简历信息及任务数据，并临时加密保存执行状态以恢复任务。</span>
       </label>
-       <label className="v5-consent">
-        <input type="checkbox" checked={archiveConsent} onChange={e=>setArchiveConsent(e.target.checked)}/>
-        <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告、职业画像、真实研究记录及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
-       </label>
       <button className="v5-primary v5-primary-wide hhba-ai-submit" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
        {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始智能匹配'} <ArrowRight size={17}/>
