@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 
 const home=fs.readFileSync('src/pages/HomePage.tsx','utf8');
 const voices=fs.readFileSync('src/components/HomeVoices.tsx','utf8');
@@ -38,6 +39,22 @@ test('original five user uploads are preserved byte-for-byte, not cropped excerp
   assert.equal(image.subarray(0,4).toString(),'RIFF');
   assert.equal(image.subarray(8,12).toString(),'WEBP');
   assert.equal(image.length,originalSizes[i-1], 'Offer '+i+' original byte length');
+ }
+ const originalShas=[
+  'e1747f93a4ad84801245c2eee25caf849c9dc37a',
+  '54e4ba7367ef47d2e9a9e93618f62f82a3bd5e0b',
+  'ec75c0ad10533ef0dd6fc200cb9886b1da48fbc0',
+  '7a8da1a07ba08c326953e25a6cbd9a21304ee427',
+  'cee5ea82cf37b3b7cc9c99c6cf329d6ed8aec8f0'
+ ];
+ for(let i=1;i<=5;i++){
+  const original=fs.readFileSync('public/home-voices/offer-'+i+'.webp');
+  const exactPath='public/home-voices/offer-'+i+'-original-'+originalShas[i-1].slice(0,8)+'.webp';
+  const unchanged=fs.readFileSync(exactPath);
+  assert.deepEqual(unchanged,original,'Offer '+i+' must have exactly the original user-uploaded bytes');
+  const hash=createHash('sha1').update(Buffer.from('blob '+unchanged.length+'\\0')).update(unchanged).digest('hex');
+  assert.equal(hash,originalShas[i-1],'Offer '+i+' must match the uploaded original Git blob hash');
+  assert(voices.includes('offer-'+i+'-original-'+originalShas[i-1].slice(0,8)+'.webp'));
  }
  assert.match(css,/object-fit:contain/);
  assert.match(css,/\.home-voices-offer-image img\{[^}]*object-fit:contain/);
