@@ -8,3 +8,10 @@
 .hhba-account-consent input[type="checkbox"]:focus-visible{outline:2px solid #2365b2;outline-offset:3px}
 .hhba-account-consent input[type="checkbox"]:disabled{opacity:.6}
 @media(max-width:520px){.hhba-account-consent{font-size:11px;gap:8px}}
+
+/* Login form text-field rules must never turn the checkbox into a 49px input. */
+.hhba-phone-form .hhba-account-consent input[type="checkbox"],
+.hhba-unified-auth .hhba-phone-form .hhba-account-consent input[type="checkbox"]{
+ width:15px;height:15px;min-width:15px;min-height:15px;padding:0;border:0;border-radius:3px;
+ background:transparent;box-shadow:none;appearance:auto;-webkit-appearance:checkbox;
+}
