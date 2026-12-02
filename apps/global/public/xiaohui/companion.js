@@ -10,7 +10,7 @@ function mount(options={}){
  if(document.querySelector('[data-hhba-pet-layer]'))return null;
  const pref=read(); if(pref.disabled===true)return null;
  const root=document.createElement('div');root.className='hhba-pet-layer';root.dataset.hhbaPetLayer='true';
- root.innerHTML='<div class="hhba-pet" data-instant="true"><div class="hhba-pet-pose"><div class="hhba-pet-stage"><img class="hhba-pet-photo" alt="" draggable="false" decoding="async"><canvas aria-hidden="true"></canvas><button type="button" class="hhba-pet-hit" aria-label="小汇：点击互动，方向键移动，Escape 隐藏，Delete 关闭"></button></div></div><button type="button" class="hhba-pet-close" aria-label="关闭小汇" title="关闭小汇" hidden>×</button></div>';
+ root.innerHTML='<div class="hhba-pet" data-instant="true"><div class="hhba-pet-pose"><div class="hhba-pet-stage"><img class="hhba-pet-photo" alt="" draggable="false" decoding="async"><canvas aria-hidden="true"></canvas><button type="button" class="hhba-pet-hit" aria-label="HHBA companion: click to interact, arrow keys to move, Escape to hide, Delete to remove"></button></div></div><button type="button" class="hhba-pet-close" aria-label="Remove HHBA companion" title="Remove HHBA companion" hidden>×</button></div>';
  const pet=root.firstElementChild,stage=root.querySelector('.hhba-pet-stage'),hit=root.querySelector('.hhba-pet-hit'),close=root.querySelector('.hhba-pet-close'),image=root.querySelector('img'),canvas=root.querySelector('canvas');
  document.body.append(root);
  let side=pref.side==='left'?'left':'right',ratio=Number.isFinite(pref.ratio)?clamp(pref.ratio,0,1):.79;
