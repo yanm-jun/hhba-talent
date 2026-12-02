@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'apps/web/functions/_lib/opcpay-bridge.js'
+      - 'apps/web/functions/_lib/opcpay-v5.js'
       - 'apps/web/functions/api/opcpay/**'
       - 'apps/web/functions/api/match-v4/**'
       - 'apps/web/functions/api/match-v5/**'
@@ -12,6 +13,8 @@ on:
       - 'apps/web/src/pages/CandidateMatchPage.tsx'
       - 'apps/web/src/services/opcpay.ts'
       - 'apps/web/scripts/opcpay-integration.contract.test.mjs'
+      - 'apps/web/scripts/opcpay-v5.contract.test.mjs'
+      - 'apps/web/d1/20261202_opcpay_one_pending_match.sql'
       - 'apps/web/d1/20261202_opcpay_entitlements.sql'
       - '.github/workflows/hhba-opcpay-ci.yml'
   workflow_dispatch:
@@ -29,6 +32,7 @@ jobs:
       - name: Validate payment server handler syntax
         run: |
           node --check apps/web/functions/_lib/opcpay-bridge.js
+          node --check apps/web/functions/_lib/opcpay-v5.js
           node --check 'apps/web/functions/api/opcpay/[[path]].js'
           node --check 'apps/web/functions/api/match-v4/[[path]].js'
           node --check 'apps/web/functions/api/match-v5/[[path]].js'
@@ -38,7 +42,7 @@ jobs:
           node --check ops/opcpay/check.mjs
       - name: Verify idempotency and entitlement mocks (no real money or API Key)
         working-directory: apps/web
-        run: node --test scripts/opcpay-integration.contract.test.mjs
+        run: node --test scripts/opcpay-integration.contract.test.mjs scripts/opcpay-v5.contract.test.mjs
       - name: Install current website dependencies
         working-directory: apps/web
         run: npm ci --no-audit --no-fund

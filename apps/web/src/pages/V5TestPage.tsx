@@ -6,6 +6,7 @@ import {CandidateMatchNativeDialog} from '../components/CandidateMatchNativeDial
 import {v5PresentationFromTask} from '../services/v5V4Presentation.mjs';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
+import {getHHBAPaymentState,openHHBAPurchase,queryHHBAPaymentTransaction,type HHBAPaymentState} from '../services/opcpay';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
 import {listPrivateResumes,fetchPrivateResumeForLocalReview,type PrivateResume} from '../services/privateResumes';
 const TargetedResumeOptimization=lazy(()=>import('../components/TargetedResumeOptimization').then(mod=>({default:mod.TargetedResumeOptimization})));
@@ -69,6 +70,24 @@ async function api<T>(route:string,method:'GET'|'POST'='GET',payload?:unknown):P
 }
 export function V5TestPage({user}:{user:User|null}){
  const [classicDialogOpen,setClassicDialogOpen]=useState(true);
+ const [paymentOpen,setPaymentOpen]=useState(false);
+ const [paymentBusy,setPaymentBusy]=useState(false);
+ const [paymentState,setPaymentState]=useState<HHBAPaymentState|null>(null);
+ const [paymentUrl,setPaymentUrl]=useState('');
+ const [paymentAction,setPaymentAction]=useState('');
+ const [paymentNotice,setPaymentNotice]=useState('');
+ // A UUID is stored per signed-in candidate, never the resume or payment API
+ // key. A lost start response retries this exact business operation.
+ const paidIntentKey='hhba:v5:paid-start:'+String(user?.id||'guest');
+ const paidPurchaseKey='hhba:v5:purchase:'+String(user?.id||'guest');
+ const stableId=(key:string,preferred?:string|null)=>{
+  const valid=/^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+  let previous=preferred||'';
+  try{previous=previous||sessionStorage.getItem(key)||'';}catch{}
+  const id=valid.test(previous)?previous:crypto.randomUUID();
+  try{sessionStorage.setItem(key,id);}catch{}
+  return id;
+ };
  const [dragging,setDragging]=useState(false),[ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
@@ -349,6 +368,56 @@ export function V5TestPage({user}:{user:User|null}){
   const file=e.target.files?.[0];e.target.value='';
   if(file)await loadFile(file);
  };
+ useEffect(()=>{
+  if(!loggedIn||new URLSearchParams(window.location.search).get('opcpay_return')!=='1')return;
+  let cancelled=false;
+  setPaymentOpen(true);setPaymentNotice('已返回 HHBA。付款以服务端查询到的权益为准，请点击核验。');
+  void getHHBAPaymentState().then(state=>{
+   if(cancelled)return;
+   setPaymentState(state);
+   const action=state.pending_purchase?.action_id||stableId(paidPurchaseKey);
+   setPaymentAction(action);setPaymentUrl(state.pending_purchase?.purchase_url||'');
+  }).catch(()=>{});
+  return()=>{cancelled=true;};
+ },[loggedIn,paidPurchaseKey]);
+ const beginPurchase=async()=>{
+  if(paymentBusy)return;
+  setPaymentBusy(true);setPaymentNotice('');
+  const id=paymentAction||stableId(paidPurchaseKey);
+  setPaymentAction(id);
+  try{
+   const r=await openHHBAPurchase(id);
+   if(r.status==='READY'&&r.purchase_url){
+    setPaymentUrl(r.purchase_url);
+    setPaymentNotice('已生成支付宝入口。请点击下方按钮，在新窗口完成付款。');
+   }else setPaymentNotice('订单恢复中，请不要重复下单。');
+  }catch(e){
+   setPaymentNotice(e instanceof Error?e.message:'创建支付入口失败。');
+   // Recover a previous payment intent rather than issuing another order.
+   try{
+    const state=await getHHBAPaymentState();setPaymentState(state);
+    if(state.pending_purchase?.action_id){
+     setPaymentAction(state.pending_purchase.action_id);
+     setPaymentUrl(state.pending_purchase.purchase_url||'');
+    }
+   }catch{}
+  }finally{setPaymentBusy(false);}
+ };
+ const recheckPayment=async()=>{
+  if(paymentBusy)return;
+  setPaymentBusy(true);setPaymentNotice('');
+  try{
+   if(paymentAction)await queryHHBAPaymentTransaction(paymentAction).catch(()=>null);
+   const state=await getHHBAPaymentState();setPaymentState(state);
+   if(state.recovery_task_id||(state.access?.allowed&&state.access.remaining>=1)){
+    if(state.recovery_task_id)stableId(paidIntentKey,state.recovery_task_id);
+    setPaymentOpen(false);setPaymentBusy(false);
+    void start();return;
+   }
+   setPaymentNotice('目前尚未查询到可用匹配额度。如已完成支付宝付款，请稍后再核验，不需要重复付款。');
+  }catch(e){setPaymentNotice(e instanceof Error?e.message:'权益查询暂不可用。');}
+  finally{setPaymentBusy(false);}
+ };
  const start=async()=>{
   if(!loggedIn||!testsReady)return;
   if(!consent){setError('请先同意 AI 简历分析和岗位匹配。');return;}
@@ -356,17 +425,49 @@ export function V5TestPage({user}:{user:User|null}){
    if(resume.length>MAX_V5_RESUME_LENGTH){setError('V5_RESUME_TOO_LONG');return;}
   setBusy(true);setError('');
   try{
+   const entitlement=await getHHBAPaymentState();
+   setPaymentState(entitlement);
+   if(entitlement.enabled&&!entitlement.recovery_task_id&&
+      !(entitlement.access?.allowed&&entitlement.access.remaining>=1)){
+    setPaymentAction(entitlement.pending_purchase?.action_id||stableId(paidPurchaseKey));
+    setPaymentUrl(entitlement.pending_purchase?.purchase_url||'');
+    setPaymentNotice('');
+    setPaymentOpen(true);
+    return;
+   }
+   // Never consume at the client. The V5 backend confirms the same single
+   // provider quota before creating any executable background task.
+   const matchIntent=entitlement.enabled?
+    stableId(paidIntentKey,entitlement.recovery_task_id):undefined;
    const result=await api<{task_id:string;background_scheduled:boolean;auto_archive_authorized?:boolean}>('/start','POST',{
-    resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent
+    resume_text:resume,role,city,consent:true,recovery_consent:true,archive_consent:archiveConsent,
+    ...(matchIntent?{match_intent_id:matchIntent}:{})
    });
+   // A new purchase must use a fresh action ID once the previous paid
+   // match has started; otherwise repeat buyers hit PAYMENT_ORDER_COMPLETED.
+   try{sessionStorage.removeItem(paidIntentKey);sessionStorage.removeItem(paidPurchaseKey);}catch{}
+   setPaymentAction('');setPaymentUrl('');
    sessionStorage.setItem('hhba:v5-test-task-id',result.task_id);
    activateTask(result.task_id);
    if(!result.background_scheduled)setError('任务已保存，但后台执行器没有确认启动，请检查当前任务状态。');
    else if(archiveConsent&&!result.auto_archive_authorized)setError('已恢复原先正在运行的任务，但原任务未授权自动归档；完成后请手动点击“保存到我的报告”。');
    void refresh(result.task_id).catch(()=>{});
    void listAllV5TemporaryHistory().then(x=>setHistory(x||[])).catch(()=>{});
-  }catch(e){setError(e instanceof Error?e.message:'启动失败');}
-  finally{setBusy(false);}
+  }catch(e){
+   const code=e instanceof Error?e.message:'';
+   if(code==='PAYMENT_PURCHASE_REQUIRED'||code==='PAYMENT_MATCH_RECOVERY_REQUIRED'){
+    if(code==='PAYMENT_PURCHASE_REQUIRED')try{sessionStorage.removeItem(paidIntentKey);}catch{}
+    try{
+     const state=await getHHBAPaymentState();setPaymentState(state);
+     if(state.recovery_task_id)stableId(paidIntentKey,state.recovery_task_id);
+     setPaymentAction(state.pending_purchase?.action_id||stableId(paidPurchaseKey));
+     setPaymentUrl(state.pending_purchase?.purchase_url||'');setPaymentOpen(true);
+    }catch{setError('付款权益暂未确认，请恢复网络后重试。');}
+   }else setError(code==='PAYMENT_CONSUMPTION_PENDING'?
+    '额度核销正在确认中。重试时会继续使用同一次任务，不会额外扣费。':
+    code==='PAYMENT_ACTIVATION_NOT_READY'?'收款系统正在启用，请稍后再试。':
+    code||'启动失败');
+  }finally{setBusy(false);}
  };
  const cancel=async(confirmFirst=true)=>{
   if(!taskId||busy||(confirmFirst&&!window.confirm('停止当前后台研究？已完成的匹配报告将加密保留，在保存期限内仍可查看。')))return;
@@ -938,5 +1039,33 @@ export function V5TestPage({user}:{user:User|null}){
     </section>:null}
    </div>}
   </main>
+  {paymentOpen&&<div className="hhba-opcpay-overlay" role="presentation"
+    onMouseDown={e=>{if(e.target===e.currentTarget&&!paymentBusy)setPaymentOpen(false);}}>
+   <div className="hhba-opcpay-dialog" role="dialog" aria-modal="true" aria-labelledby="hhba-v5-opcpay-title">
+    <button type="button" className="hhba-opcpay-close" aria-label="关闭购买窗口"
+     disabled={paymentBusy} onClick={()=>setPaymentOpen(false)}>×</button>
+    <div className="hhba-opcpay-eyebrow">HHBA · 汇方职场</div>
+    <h2 id="hhba-v5-opcpay-title">你的未来，不止于此</h2>
+    <p className="hhba-opcpay-intro">一份完整的深度职业研究，为下一步认真准备。</p>
+    <div className="hhba-opcpay-price"><strong>¥{paymentState?.product?.price||'19.90'}</strong>
+     <small>单次购买 · 不自动续费</small></div>
+    <div className="hhba-opcpay-includes">
+     <div><span>AI 深度岗位研究与匹配</span><b>1 次</b></div>
+     <div><span>岗位研究报告</span><b>完整研究</b></div>
+     <div><span>针对目标岗位优化简历</span><b>3 次</b></div>
+     <div><span>保存研究成果与导出简历</span><b>包含</b></div>
+    </div>
+    {paymentState?.resume_edits_remaining? <p className="hhba-opcpay-remaining">
+     账户另有 {paymentState.resume_edits_remaining} 次简历优化额度。</p>:null}
+    {paymentUrl?<a className="hhba-opcpay-primary" href={paymentUrl}
+      target="_blank" rel="noopener noreferrer">打开支付宝完成付款 <ArrowRight size={17}/></a>:
+      <button type="button" className="hhba-opcpay-primary" disabled={paymentBusy||paymentState?.purchase_ready!==true}
+       onClick={()=>{void beginPurchase();}}>{paymentBusy?'正在生成订单…':'支付宝支付 ¥'+(paymentState?.product?.price||'19.90')}</button>}
+    <button type="button" className="hhba-opcpay-verify" disabled={paymentBusy}
+     onClick={()=>{void recheckPayment();}}>{paymentBusy?'核验中…':'我已付款 · 核验权益并开始匹配'}</button>
+    {paymentNotice&&<p className="hhba-opcpay-notice" role="status">{paymentNotice}</p>}
+    <p className="hhba-opcpay-footnote">仅服务端核实可用权益后才启动 V5 深度研究；付款页面跳回不等于到账，也不会重复扣费。</p>
+   </div>
+  </div>}
  </Shell>;
 }

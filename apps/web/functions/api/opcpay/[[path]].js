@@ -56,7 +56,7 @@ export async function onRequest({request,env}){
    const [{product,capabilities,sku},access,latest,matches,edits]=await Promise.all([
     paymentProfile(env),paymentAccess(env,userId),
     db.prepare("SELECT id,action_id,sku_id,status,purchase_url,updated_at FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
-    db.prepare("SELECT task_id FROM hhba_opcpay_matches WHERE user_id=? AND status='CONFIRMED' ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
+    db.prepare("SELECT task_id FROM hhba_opcpay_matches WHERE user_id=? AND status IN ('NEW','UNKNOWN','CONFIRMED') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
     db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edit_operations WHERE user_id=? AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED')) AS edits").bind(userId,userId).first()
    ]);
    let pending=latest;
