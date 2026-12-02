@@ -10,10 +10,10 @@ const resources=read('../public/resources.html');
 const css=read('../public/mirror.css');
 const domesticHome=read('../../web/src/pages/HomePage.tsx');
 const domesticShell=read('../../web/src/components/Shell.tsx');
+const nativeSources=[domesticHome,domesticShell,read('../../web/src/components/UnifiedJobMarket.tsx'),read('../../web/src/components/HomeWorkplacePromise.tsx'),read('../../web/src/components/HomeVoices.tsx'),read('../../web/src/components/HomeCompanyMarquee.tsx')];
 test('international homepage mirrors actual domestic HHBA component names and content order',()=>{
  const classes=['hhba-experience-header','hhba-public-hero','hhba-home-entry-grid','home-match-promo','unified-market','hhba-home-workplace','home-talent-service-link','home-voices','home-company-marquee','hhba-site-footer'];
- const original=[...classes].map(cls=>domesticHome.includes(cls)?domesticHome.indexOf(cls):domesticShell.indexOf(cls)>=0?-1:-999);
- for(const cls of classes){assert.ok(domesticHome.includes(cls)||domesticShell.includes(cls),'domestic component missing: '+cls);assert.ok(home.includes(cls),'mirror missing: '+cls)}
+ for(const cls of classes){assert.ok(nativeSources.some(src=>src.includes(cls)),'domestic component missing: '+cls);assert.ok(home.includes(cls),'mirror missing: '+cls)}
  assert.ok(home.indexOf('hhba-public-hero')<home.indexOf('hhba-home-entry-grid'));
  assert.ok(home.indexOf('hhba-home-entry-grid')<home.indexOf('home-match-promo'));
  assert.ok(home.indexOf('home-match-promo')<home.indexOf('unified-market'));
