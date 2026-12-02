@@ -7,7 +7,7 @@ const page = readFileSync(new URL('../src/pages/JoinUsPage.tsx', import.meta.url
 const intake = readFileSync(new URL('../functions/api/join-apply.js', import.meta.url), 'utf8');
 const email = readFileSync(new URL('../functions/_lib/hhba-brand-email.js', import.meta.url), 'utf8');
 const rolesBlock = page.split('const roles = [')[1].split('] as const;')[0];
-const ids = [...rolesBlock.matchAll(/\b(?:id:|"id"\s*:)\s*['"]([a-z-]+)['"]/g)].map(m => m[1]);
+const ids = [...rolesBlock.matchAll(/(?:\bid\s*:|"id"\s*:)\s*['"]([a-z-]+)['"]/g)].map(m => m[1]);
 const expected = ['tech-lead', 'backend', 'ai-data', 'ai-agent', 'content-growth', 'product', 'international-localization', 'resume-doc', 'payments', 'edge-apply', 'governance', 'other'];
 
 test('12 unique public roles, matching server whitelist and email labels', () => {
