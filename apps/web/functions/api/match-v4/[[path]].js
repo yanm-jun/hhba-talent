@@ -4,6 +4,7 @@
  * Reuses existing resume upload and results modal. Preview only until tested.
  */
 import {sessionOfBearer,getUserByPhone} from '../../_lib/real-auth.js';
+import {paymentEnabled,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted} from '../../_lib/opcpay-bridge.js';
 import {redactForModel} from '../../_lib/resume-match-core.js';
 import {qualifiedReport,completedReferenceReport,v4ReportFirstTask,v4PlanReferenceReplenishment} from '../../_lib/v4-curated-reports.js';
 import {createAiUsageBuffer} from '../../_lib/ai-token-usage.js';
@@ -836,10 +837,20 @@ export async function onRequest(context){
   if(action==='start'&&(body?.consent!==true||body?.recovery_consent!==true||body?.options?.country!=='CN'))return fail('EXPLICIT_AI_SHARING_CONSENT_REQUIRED',403);
   const text=action==='start'?sanitize(body.text):null;
   if(action==='start'&&!text)return fail('INVALID_RESUME_TEXT',400);
+  // Payment enforcement belongs here, before registration/AI scheduling. Any
+  // retry of this same server-registered task reuses its original consumption.
+  if(action==='start'&&paymentEnabled(env)){
+   try{
+    const existing=await getSessionTask(env,session).catch(()=>null);
+    if(!existing)await requirePaidMatch(env,String(candidate.id),body.task_id);
+   }catch(e){return fail(e?.code||'PAYMENT_CONSUMPTION_PENDING',e?.status||503);}
+  }
   const entry=action==='start'?{id:body.task_id,text,role:typeof body.options.role_hint==='string'?body.options.role_hint.trim():'',preferred_cities:normalizePreferredCities(body.options.preferred_cities),excludeUrls:[],resume_id:body.resume_id||null}:{id:body.task_id,generation:body.generation};
   try{
    const previous=action==='close'||action==='cancel'?await getSessionTask(env,session).catch(()=>null):null;
    const task=await updateSessionTask(env,session,action,entry);
+   if(action==='start'&&paymentEnabled(env)&&task?.id===body.task_id)
+    await markPaidMatchStarted(env,String(candidate.id),task.id);
    if(previous&&previous.id===entry.id&&previous.generation===entry.generation){
     const ticket=await matchTaskKey(env,session.phone,previous.id,{scope:'workflow-ticket-v1',session_hash:session.token_hash,generation:previous.generation});
     // Invalidated session task is the authority; this best-effort wake
@@ -861,6 +872,7 @@ export async function onRequest(context){
  if(body?.options?.country!=='CN')return fail('INVALID_REQUEST',400);
  const resume=sanitize(body.text);
  if(!resume)return fail('INVALID_RESUME_TEXT',400);
+ if(paymentEnabled(env)&&body.task_managed!==true)return fail('PAYMENT_MANAGED_TASK_REQUIRED',402);
  const role=typeof body?.options?.role_hint==='string'?
   body.options.role_hint.trim():'';
  const excludeUrls=Array.isArray(body?.options?.exclude_urls)?body.options.exclude_urls.filter(x=>typeof x==='string'):[];
@@ -869,6 +881,7 @@ export async function onRequest(context){
  if(body.task_managed===true){
   try{
    const task=await assertSessionTaskActive(env,session,body.task_id,body.research_generation??0);
+   await assertPaidMatchStarted(env,String(candidate.id),task.id);
    if(task.text!==resume||task.role!==role||task.resume_id!==input.resume_id||JSON.stringify(task.excludeUrls)!==JSON.stringify(excludeUrls)||JSON.stringify(task.preferred_cities||[])!==JSON.stringify(input.preferred_cities))return fail('AI_CHECKPOINT_INVALID',409);
    Object.assign(input,{managed:true,session,taskId:task.id,sessionTask:task});
   }catch(e){return fail(e?.code||'AI_CHECKPOINT_DB_UNAVAILABLE',e?.status||503);}
