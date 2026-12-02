@@ -1064,7 +1064,6 @@ export function V5TestPage({user}:{user:User|null}){
     <button type="button" className="hhba-opcpay-verify" disabled={paymentBusy}
      onClick={()=>{void recheckPayment();}}>{paymentBusy?'核验中…':'我已付款 · 核验权益并开始匹配'}</button>
     {paymentNotice&&<p className="hhba-opcpay-notice" role="status">{paymentNotice}</p>}
-    <p className="hhba-opcpay-footnote">仅服务端核实可用权益后才启动 V5 深度研究；付款页面跳回不等于到账，也不会重复扣费。</p>
    </div>
   </div>}
  </Shell>;
