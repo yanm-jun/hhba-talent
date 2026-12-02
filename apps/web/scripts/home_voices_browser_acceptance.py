@@ -30,6 +30,26 @@ with sync_playwright() as playwright:
         section=page.locator('.home-voices')
         section.scroll_into_view_if_needed()
         assert section.locator('h2').inner_text().strip()=='每一份认可，都是我们前进的动力'
+        assert section.locator('.home-voices-note').count()==0
+        assert section.get_by_role('button',name='自动播放').count()==0
+        assert section.locator('.home-voices-autoplay').count()==0
+        assert section.locator('.home-voices-arrow').count()==2
+        assert section.locator('.home-voices-controls .home-voices-arrow').count()==0
+        assert section.locator('.home-voices-controls .home-voices-counter').count()==1
+        heart_color=section.locator('.home-voices-message > svg').evaluate('(el)=>getComputedStyle(el).color')
+        assert heart_color=='rgb(255, 59, 48)',f'{device} heart color: {heart_color}'
+        navigation=section.evaluate("""el=>{
+            const card=el.querySelector('.home-voices-feature').getBoundingClientRect();
+            const prev=el.querySelector('.home-voices-arrow--previous').getBoundingClientRect();
+            const next=el.querySelector('.home-voices-arrow--next').getBoundingClientRect();
+            return {cardX:card.x,cardRight:card.right,previousX:prev.x,nextRight:next.right,
+              previousCenterY:prev.y+prev.height/2,nextCenterY:next.y+next.height/2,
+              cardY:card.y,cardHeight:card.height};
+        }""")
+        assert navigation['previousX'] < navigation['cardX']+16,navigation
+        assert navigation['nextRight'] > navigation['cardRight']-16,navigation
+        assert abs(navigation['previousCenterY']-navigation['nextCenterY'])<=1,navigation
+        assert navigation['cardY'] < navigation['previousCenterY'] < navigation['cardY']+navigation['cardHeight'],navigation
         for i in range(5):
             assert section.locator('.home-voices-person-copy h3').inner_text().strip()==f'匿名体验者 {i+1:02d}'
             image=section.locator('.home-voices-offer-image img')

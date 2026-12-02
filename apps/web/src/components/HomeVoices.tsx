@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {TouchEvent} from 'react';
-import {ArrowLeft,ArrowRight,HeartHandshake,Maximize2,Pause,Play,Quote,X,ZoomIn,ZoomOut} from 'lucide-react';
+import {ChevronLeft,ChevronRight,HeartHandshake,Maximize2,Quote,X,ZoomIn,ZoomOut} from 'lucide-react';
 import {homeVoiceAvatars} from '../data/homeVoiceAvatars';
 import '../styles/home-voices.css';
 
@@ -47,28 +47,15 @@ const imageUrl=(index:number)=>import.meta.env.BASE_URL+'home-voices/'+originalO
 
 export function HomeVoices(){
  const [active,setActive]=useState(0);
- const [playing,setPlaying]=useState(false);
  const [preview,setPreview]=useState<number|null>(null);
  const [zoomed,setZoomed]=useState(false);
  const [imageError,setImageError]=useState(false);
- const section=useRef<HTMLElement>(null);
  const startX=useRef<number|null>(null);
  const modal=useRef<HTMLDivElement>(null);
  const returnFocus=useRef<HTMLElement|null>(null);
  const closeButton=useRef<HTMLButtonElement>(null);
  const voice=stories[active];
  const hasOffer=voice.offerIndex!==undefined;
-
- useEffect(()=>{
-  if(!playing||preview!==null)return;
-  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const handle=window.setInterval(()=>{
-   if(!document.hidden&&!reduce.matches&&!section.current?.matches(':hover')&&!section.current?.contains(document.activeElement)){
-    setActive(v=>(v+1)%stories.length);
-   }
-  },12000);
-  return ()=>window.clearInterval(handle);
- },[playing,preview]);
 
  useEffect(()=>{
   if(preview===null)return;
@@ -93,7 +80,6 @@ export function HomeVoices(){
  },[preview]);
 
  function navigate(delta:number){
-  setPlaying(false);
   setImageError(false);
   setActive(v=>(v+delta+stories.length)%stories.length);
  }
@@ -113,14 +99,16 @@ export function HomeVoices(){
  }
  const count=String(active+1).padStart(2,'0')+' / '+String(stories.length).padStart(2,'0');
 
- return <section className="home-voices" ref={section} aria-labelledby="home-voices-title">
+ return <section className="home-voices" aria-labelledby="home-voices-title">
   <header className="home-voices-heading">
    <p className="home-voices-kicker">HHBA · REAL STORIES</p>
    <h2 id="home-voices-title">每一份认可，都是我们前进的动力</h2>
    <p>每一次真实的体验，都让我们变得更好。</p>
   </header>
 
-  <div className="home-voices-feature" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
+  <div className="home-voices-stage">
+   <button type="button" className="home-voices-arrow home-voices-arrow--previous" aria-label="上一位体验者" onClick={()=>navigate(-1)}><ChevronLeft size={26} aria-hidden="true"/></button>
+   <div className="home-voices-feature" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
    aria-roledescription="轮播" aria-label="职业体验与录用成果展示">
    <div className="home-voices-media" key={'media-'+voice.id}>
     {hasOffer?<button type="button" className="home-voices-offer-image"
@@ -136,7 +124,7 @@ export function HomeVoices(){
      </div>}
    </div>
 
-   <article className="home-voices-story" key={'story-'+voice.id} aria-live={playing?'off':'polite'}>
+   <article className="home-voices-story" key={'story-'+voice.id} aria-live="polite">
     <div className="home-voices-person">
      <img src={homeVoiceAvatars[voice.avatar]} alt="" width={58} height={58} decoding="async"/>
      <div className="home-voices-person-copy">
@@ -160,16 +148,11 @@ export function HomeVoices(){
    </article>
   </div>
 
-  <nav className="home-voices-controls" aria-label="切换职业故事">
-   <button type="button" className="home-voices-arrow" aria-label="上一位体验者" onClick={()=>navigate(-1)}><ArrowLeft size={19}/></button>
+   <button type="button" className="home-voices-arrow home-voices-arrow--next" aria-label="下一位体验者" onClick={()=>navigate(1)}><ChevronRight size={26} aria-hidden="true"/></button>
+  </div>
+  <div className="home-voices-controls" aria-label="当前展示序号">
    <span className="home-voices-counter" aria-label={'当前第'+(active+1)+'项，共'+stories.length+'项'}>{count}</span>
-   <button type="button" className="home-voices-arrow" aria-label="下一位体验者" onClick={()=>navigate(1)}><ArrowRight size={19}/></button>
-   <button type="button" className="home-voices-autoplay" aria-pressed={playing} onClick={()=>setPlaying(v=>!v)}>
-    {playing?<Pause size={13} aria-hidden="true"/>:<Play size={13} aria-hidden="true"/>}{playing?'暂停自动切换':'自动播放'}
-   </button>
-  </nav>
-
-  <p className="home-voices-note">匿名评价为获授权的展示文案，并非逐字原话。录用通知由提供方预先打码并以原图比例完整展示；材料本身不证明录用由 HHBA 促成。五份材料目前按上传顺序关联头像。</p>
+  </div>
 
   <aside className="home-voices-message" aria-label="送给每一位正在求职的人">
    <HeartHandshake size={23} strokeWidth={1.6} aria-hidden="true"/>
