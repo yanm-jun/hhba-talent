@@ -551,6 +551,23 @@ function renderV5CapacityHealth(){
   add('是否达到上限',data.saturated?'是，新的研究步骤将等待':'否');
  }
  add('底层准入槽位',fmt.format(data.capacitySlots)+' 个 · 不代表同时启动全部槽位');
+ // Backlog and expiry are separate from the active executor slot counter:
+ // a sleeping Workflow is not an actively leased Worker.
+ const backlog=growth?.v5WorkloadHealth;
+ if(backlog?.quality!=='collected'){
+  add('研究积压与过期风险','暂不可用；不是零任务');
+  return;
+ }
+ const number=value=>Number.isFinite(value)?fmt.format(value):'未知';
+ const minutes=value=>value===null||!Number.isFinite(value)?'暂无':number(Math.ceil(value/60000))+' 分钟';
+ add('未完成研究任务',number(backlog.runningTasks)+' · 正在持有执行租约 '+number(backlog.leasedTasks));
+ add('未持有租约（含等待与退避）',number(backlog.unleasedTasks)+' · 不等于 FIFO 排队人数');
+ add('新研究任务准入',backlog.admissionEnabled?'已开启 · 未完成任务上限 '+number(backlog.maxPendingTasks):'未启用容量闸门');
+ add('启动中预留名额',number(backlog.pendingStartReservations));
+ add('最老未完成任务已存在',minutes(backlog.oldestRunningAgeMs));
+ add('最近任务到期剩余',minutes(backlog.earliestExpiryInMs));
+ add('2小时内将到期 / 已过期未清理',number(backlog.atRiskWithin2h)+' / '+number(backlog.expiredRunningTasks));
+ add('模型429全局冷却剩余',minutes(backlog.providerCooldownMs));
 }
 function renderV5ProviderOps(){
  const data=growth?.v5ProviderOps,state=byId('v5-provider-ops-state'),root=byId('v5-provider-ops-details');
