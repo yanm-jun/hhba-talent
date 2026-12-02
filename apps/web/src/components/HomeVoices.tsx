@@ -108,11 +108,13 @@ export function HomeVoices(){
   if(e.pointerType!=='mouse'||e.button!==0)return;
   dragged.current=false;
   drag.current={x:e.clientX,left:e.currentTarget.scrollLeft};
-  e.currentTarget.setPointerCapture(e.pointerId);
  }
  function moveDrag(e:PointerEvent<HTMLDivElement>){
   if(!drag.current)return;
-  if(Math.abs(e.clientX-drag.current.x)>6)dragged.current=true;
+  if(Math.abs(e.clientX-drag.current.x)>6&&!dragged.current){
+   dragged.current=true;
+   e.currentTarget.setPointerCapture(e.pointerId);
+  }
   if(dragged.current)e.currentTarget.scrollLeft=drag.current.left+drag.current.x-e.clientX;
  }
  function stopDrag(){
