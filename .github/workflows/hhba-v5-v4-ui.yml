@@ -28,6 +28,8 @@ jobs:
         run: node --test scripts/v5-v4-presentation.contract.test.mjs scripts/v5-v4-unified-ui.contract.test.mjs
       - name: Build V5 behind original V4 layout
         working-directory: apps/web
+        env:
+          VITE_HHBA_REAL_AUTH_ENABLED: '1'
         run: |
           npm ci --no-audit --no-fund
           npm run build
