@@ -2,6 +2,7 @@
 // invocation. No V4 orchestration, source ranking or legacy keyword weights.
 import {recordV5ProviderAttempt} from './v5-provider-metrics.js';
 import {V5DiscoveryCursor} from './v5-stream-jobs.js';
+import {v5ProviderCooldownMs,v5RegisterProvider429} from './v5-provider-backpressure.js';
 const DEFAULT_BASE='https://api-c.reqtoken.com/v1';
 const DEFAULT_MODEL='gpt-6.2-sol';
 // Request-level hang guard, NOT a cap on search rounds, model reasoning or
@@ -78,6 +79,9 @@ export async function v5ReadResponseStream(response,{onDiscoveryJob=null}={}){
 async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=null,signal=null}={}){
  const started=Date.now();
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
+ // A provider 429 is not one applicant's problem: guard EVERY V5 model stage
+ // against the shared cooldown before spending another external API request.
+ if(await v5ProviderCooldownMs(env)>0)throw failure('AI_V5_PROVIDER_RATE_LIMIT',429);
  const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
  if(signal?.aborted)throw failure('V5_LEASE_LOST',409);
  const timeout=AbortSignal.timeout(V5_PROVIDER_REQUEST_TIMEOUT_MS);
@@ -98,7 +102,10 @@ async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=n
  if(response.status>=300&&response.status<400)throw failure('AI_V5_UPSTREAM_REDIRECT',502);
  if(!response.ok){
   if([401,403].includes(response.status))throw failure('AI_V5_PROVIDER_AUTH',503);
-  if(response.status===429)throw failure('AI_V5_PROVIDER_RATE_LIMIT',429);
+  if(response.status===429){
+   await v5RegisterProvider429(env,response.headers.get('retry-after'));
+   throw failure('AI_V5_PROVIDER_RATE_LIMIT',429);
+  }
   if(response.status>=500)throw failure('AI_V5_PROVIDER_UPSTREAM',503);
   throw failure('AI_V5_PROVIDER_REQUEST_INVALID',502);
  }
