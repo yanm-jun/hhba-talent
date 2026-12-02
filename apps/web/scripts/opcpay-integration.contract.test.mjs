@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {paymentEnabled,paymentProfile,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted,reserveResumeEdit,finishResumeEdit} from '../functions/_lib/opcpay-bridge.js';
+import {paymentEnabled,paymentProfile,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../functions/_lib/opcpay-bridge.js';
 
 const uuid=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
 function fakeDb(){
@@ -13,9 +13,9 @@ function fakeDb(){
     if(sql.startsWith('SELECT status FROM hhba_opcpay_matches')){
      const x=matches.get(a[0]);return x?.user_id===a[1]?{status:x.status}:null;
     }
-    if(sql.startsWith('SELECT id,status')){
-     const x=Array.from(edits.values()).find(x=>x.user_id===a[0]&&x.job_key===a[1]);
-     return x?{id:x.id,status:x.status,updated_at:x.updated_at}:null;
+    if(sql.startsWith('SELECT id,status,lease_id,updated_at FROM hhba_opcpay_edit_operations')){
+     const x=[...edits.values()].find(x=>x.user_id===a[0]&&x.operation_key===a[1]);
+     return x?{...x}:null;
     }
     throw Error('Unexpected D1 first: '+sql);
    },
@@ -26,28 +26,37 @@ function fakeDb(){
      return {meta:{changes:1}};
     }
     if(sql.startsWith('UPDATE hhba_opcpay_matches SET status=')){
-     const id=sql.includes("status='STARTED'")?a[1]:a[1],m=matches.get(id);
+     const id=a[1],m=matches.get(id);
      if(m&&(!sql.includes("status='STARTED'")||m.user_id===a[2]))
       m.status=sql.includes("status='STARTED'")?'STARTED':
        sql.includes("status='CONFIRMED'")?'CONFIRMED':
        sql.includes("status='UNKNOWN'")?'UNKNOWN':'FAILED';
      return {meta:{changes:m?1:0}};
     }
-    if(sql.startsWith('INSERT OR IGNORE INTO hhba_opcpay_edits')){
-     const [id,user_id,job_key,created_at,updated_at]=a;
-     const limit=Array.from(matches.values()).filter(x=>x.user_id===user_id&&x.status==='STARTED').length*3;
-     const count=Array.from(edits.values()).filter(x=>x.user_id===user_id&&['IN_PROGRESS','COMPLETED'].includes(x.status)).length;
-     if(count<limit&&!Array.from(edits.values()).some(x=>x.user_id===user_id&&x.job_key===job_key))
-      edits.set(id,{id,user_id,job_key,status:'IN_PROGRESS',created_at,updated_at});
-     return {meta:{changes:count<limit?1:0}};
+    if(sql.startsWith('INSERT OR IGNORE INTO hhba_opcpay_edit_operations')){
+     const [id,user_id,operation_key,lease_id,created_at,updated_at]=a;
+     const limit=[...matches.values()].filter(x=>x.user_id===user_id&&x.status==='STARTED').length*3;
+     const count=[...edits.values()].filter(x=>x.user_id===user_id&&['IN_PROGRESS','PARTIAL','COMPLETED'].includes(x.status)).length;
+     if(count>=limit||[...edits.values()].some(x=>x.user_id===user_id&&x.operation_key===operation_key))
+      return {meta:{changes:0}};
+     edits.set(id,{id,user_id,operation_key,lease_id,status:'IN_PROGRESS',created_at,updated_at});
+     return {meta:{changes:1}};
     }
-    if(sql.startsWith("UPDATE hhba_opcpay_edits SET status='IN_PROGRESS'")){
-     const x=edits.get(a[1]);if(x&&x.status==='FAILED')x.status='IN_PROGRESS';
-     return {meta:{changes:x?1:0}};
+    if(sql.startsWith("UPDATE hhba_opcpay_edit_operations SET status='IN_PROGRESS'")){
+     const [lease_id,updated_at,id]=a,x=edits.get(id);
+     if(!x)return {meta:{changes:0}};
+     if(sql.includes("status='FAILED'")){
+      const limit=[...matches.values()].filter(m=>m.user_id===a[5]&&m.status==='STARTED').length*3;
+      const count=[...edits.values()].filter(e=>e.user_id===a[5]&&['IN_PROGRESS','PARTIAL','COMPLETED'].includes(e.status)).length;
+      if(x.status!=='FAILED'||x.lease_id!==a[3]||x.updated_at!==a[4]||count>=limit)return {meta:{changes:0}};
+     }else if(x.status!==a[3]||x.lease_id!==a[4]||x.updated_at!==a[5])return {meta:{changes:0}};
+     x.status='IN_PROGRESS';x.lease_id=lease_id;x.updated_at=updated_at;
+     return {meta:{changes:1}};
     }
-    if(sql.startsWith('UPDATE hhba_opcpay_edits SET status=?')){
-     const x=edits.get(a[2]);if(x&&x.status==='IN_PROGRESS')x.status=a[0];
-     return {meta:{changes:x?1:0}};
+    if(sql.startsWith('UPDATE hhba_opcpay_edit_operations SET status=?')){
+     const [status,updated_at,id,lease_id]=a,x=edits.get(id);
+     if(!x||x.status!=='IN_PROGRESS'||x.lease_id!==lease_id)return {meta:{changes:0}};
+     x.status=status;x.updated_at=updated_at;return {meta:{changes:1}};
     }
     throw Error('Unexpected D1 run: '+sql);
    }
@@ -129,19 +138,55 @@ test('lost consume response resumes the ORIGINAL provider operation after restar
   assert.equal(p.calls.filter(x=>x.path.endsWith('/consume')).length,1);
  });
 });
-test('one confirmed deep match permits three distinct job-scoped optimizations',async()=>{
+test('three separate edits on the SAME job consume all 3 credits',async()=>{
  const p=provider(),db=fakeDb();
  await withProvider(p,async()=>{
   await requirePaidMatch(env(db),'usr-1',uuid(5));
   await markPaidMatchStarted(env(db),'usr-1',uuid(5));
+  const job={official_url:'https://company.example/jobs/123'};
+  const operationKeys=await Promise.all([1,2,3].map(i=>paidResumeJobKey(job,uuid(i+10))));
   for(let i=0;i<3;i++){
-   const credit=await reserveResumeEdit(env(db),'usr-1','job-'+i);
-   assert.ok(credit.startsWith('hhba-edit-'));
-   await finishResumeEdit(env(db),credit,true);
+   const credit=await reserveResumeEdit(env(db),'usr-1',operationKeys[i]);
+   assert.ok(credit.id.startsWith('hhba-edit-'));
+   assert.ok(credit.leaseId);
+   await finishResumeEdit(env(db),credit,'COMPLETED');
+   await assert.rejects(reserveResumeEdit(env(db),'usr-1',operationKeys[i]),{code:'PAYMENT_RESUME_EDIT_ALREADY_COMPLETED'});
   }
-  await assert.rejects(reserveResumeEdit(env(db),'usr-1','job-4'),{code:'PAYMENT_RESUME_EDITS_EXHAUSTED'});
+  await assert.rejects(reserveResumeEdit(env(db),'usr-1',await paidResumeJobKey(job,uuid(15))),{code:'PAYMENT_RESUME_EDITS_EXHAUSTED'});
   assert.equal(db.edits.size,3);
  });
+});
+test('partial edits can continue using same credit with old worker fenced out',async()=>{
+ const p=provider(),db=fakeDb();
+ await withProvider(p,async()=>{
+  await requirePaidMatch(env(db),'usr-1',uuid(26));
+  await markPaidMatchStarted(env(db),'usr-1',uuid(26));
+  const key=await paidResumeJobKey({official_url:'https://company.example/jobs/123'},uuid(20));
+  const first=await reserveResumeEdit(env(db),'usr-1',key);
+  await assert.rejects(reserveResumeEdit(env(db),'usr-1',key),{code:'PAYMENT_RESUME_EDIT_IN_PROGRESS'});
+  await finishResumeEdit(env(db),first,'PARTIAL');
+  const second=await reserveResumeEdit(env(db),'usr-1',key);
+  assert.equal(second.id,first.id);assert.notEqual(second.leaseId,first.leaseId);
+  await assert.rejects(finishResumeEdit(env(db),first,'COMPLETED'),{code:'PAYMENT_RESUME_EDIT_LEASE_LOST'});
+  await finishResumeEdit(env(db),second,'COMPLETED');
+  assert.equal(db.edits.size,1);
+ });
+});
+test('failed optimization can retry original operation ID without double charge',async()=>{
+ const p=provider(),db=fakeDb();
+ await withProvider(p,async()=>{
+  await requirePaidMatch(env(db),'usr-1',uuid(35));await markPaidMatchStarted(env(db),'usr-1',uuid(35));
+  const key=await paidResumeJobKey({official_url:'https://company.example/jobs/456'},uuid(36));
+  const one=await reserveResumeEdit(env(db),'usr-1',key);
+  await finishResumeEdit(env(db),one,'FAILED');
+  const two=await reserveResumeEdit(env(db),'usr-1',key);
+  assert.equal(two.id,one.id);
+  await finishResumeEdit(env(db),two,'COMPLETED');
+  assert.equal(db.edits.size,1);
+ });
+});
+test('forged or missing operation identifiers are rejected',async()=>{
+ await assert.rejects(paidResumeJobKey({official_url:'https://company.example/jobs/1'},'not-a-uuid'),{code:'PAYMENT_RESUME_OPERATION_INVALID'});
 });
 test('V4 backend enforces quota both at task creation and direct resume execution',()=>{
  const v4=fs.readFileSync(new URL('../functions/api/match-v4/[[path]].js',import.meta.url),'utf8');
@@ -167,4 +212,13 @@ test('Workers use manual redirects and never follow credential-bearing responses
  assert.match(source,/redirect:'manual'/);
  assert.match(source,/request\.status>=300&&request\.status<400/);
  assert.equal(source.includes("redirect:'error',"),false);
+});
+
+test('client issues one operation ID per initiated rewrite and reuses it across continuations',()=>{
+ const source=fs.readFileSync(new URL('../src/services/resumeOptimizationApi.ts',import.meta.url),'utf8');
+ const whole=fs.readFileSync(new URL('../src/services/resumeWholeRewriteApi.ts',import.meta.url),'utf8');
+ assert.match(source,/billingOperationId=document\?\.billingOperationId\|\|crypto\.randomUUID/);
+ assert.match(whole,/billing_operation_id:crypto\.randomUUID/);
+ const step=fs.readFileSync(new URL('../functions/api/resume-rewrite-step.js',import.meta.url),'utf8');
+ assert.match(step,/body\.draft\?\.billing_operation_id/);
 });
