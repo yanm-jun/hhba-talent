@@ -1,7 +1,7 @@
 // HHBA Pages Functions adapter for the opcpay v0.3.5 HTTP contract.
 // The npm SDK uses node:fs/node:url and runs on Node 18+; Cloudflare Pages
 // Functions use this server-only fetch adapter without shipping the SDK or key.
-import {sessionOfBearer,getUserByPhone} from './real-auth.js';
+import {sessionOfBearer,getUserByPhone,sha256Hex} from './real-auth.js';
 const API='https://ai6666.com/opcpay/api/pay/v1';
 export const paymentEnabled=env=>env?.HHBA_OPCPAY_ENABLED==='1';
 export const paymentConfigured=env=>paymentEnabled(env)&&
@@ -21,12 +21,19 @@ export async function payApi(env,path,body){
   throw failPay(request.status===429?'PAYMENT_PROVIDER_BUSY':'PAYMENT_PROVIDER_UNAVAILABLE',502);
  return payload;
 }
+export async function paymentUserId(env,phone){
+ const secret=env?.HHBA_MATCH_LIMIT_PEPPER;
+ if(typeof secret!=='string'||secret.length<24)throw failPay('PAYMENT_IDENTITY_SECRET_MISSING',503);
+ // HHBA's auth_users uses phone as primary key; never forward phone numbers
+ // to the payment merchant as user identifiers.
+ return sha256Hex(secret+':hhba-opcpay-user-v1:'+phone);
+}
 export async function paymentIdentity(env,request){
  const session=await sessionOfBearer(env.HHBA_PNVS_AUTH_DB,request,Date.now());
  if(!session)throw failPay('PAYMENT_LOGIN_REQUIRED',401);
  const user=await getUserByPhone(env.HHBA_PNVS_AUTH_DB,session.phone);
- if(user?.role!=='candidate'||!user?.id)throw failPay('PAYMENT_LOGIN_REQUIRED',401);
- return {id:String(user.id),session};
+ if(user?.role!=='candidate')throw failPay('PAYMENT_LOGIN_REQUIRED',401);
+ return {id:await paymentUserId(env,session.phone),session};
 }
 export async function paymentProfile(env){
  const [capabilities,product]=await Promise.all([payApi(env,'/capabilities'),payApi(env,'/product')]);
