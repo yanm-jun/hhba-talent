@@ -55,7 +55,7 @@ test('every already approved domestic logo/photo still resolves to a real origin
  assert.ok(companiesWithPhotos>=137,'unexpected loss of company photos: '+companiesWithPhotos);
  assert.ok(photos>=214,'unexpected loss of local photos: '+photos);
 });
-test('all career and vision pages are linked, original four cards are on join page not vision',()=>{
+test('all career and vision pages are linked, HHBA V5 roles visible on join page',()=>{
  assert.match(shell,/to="\/join"/);
  assert.ok(main.includes("route==='/join'"));
  assert.ok(main.includes("route==='/vision'"));
@@ -66,9 +66,13 @@ test('all career and vision pages are linked, original four cards are on join pa
  assert.equal((vision.match(/number: '0[1-4]'/g)||[]).length,4);
  for(const text of ['FOR EVERY PERSON','FOR EVERY ORGANIZATION','FOR A BETTER MARKET','FOR THE FUTURE OF SOCIETY','THE WORLD WE ENVISION'])
    assert.ok(vision.includes(text),'missing vision '+text);
- for(const text of ['技术负责人 / 全栈架构工程师','后端与数据库工程师','官方招聘数据与检索工程师',
- 'AI 匹配与推荐算法工程师','Edge 网申插件工程师','新媒体内容与用户增长伙伴',
- '企业治理与劳动权益研究伙伴','企业合作与商业发展伙伴','产品设计 / 前端体验伙伴','其他专业 / 自荐加入'])
+ for(const text of [
+ '技术负责人 / 全栈架构工程师','AI Agent 与智能工作流工程师',
+ '后端与云计算工程师','招聘数据与 AI 检索工程师',
+ '新媒体与用户增长负责人','前端与交互体验工程师',
+ '国际业务与本地化负责人','AI 简历解析与文档工程师',
+ '支付与商业化工程师','浏览器网申自动化工程师（储备）',
+ '劳动权益与合规顾问（储备）','其他专业 / 自荐加入'])
    assert.ok(join.includes(text),'missing recruitment role '+text);
  assert.match(css,/\.join-page\{/);
  assert.match(css,/\.join-vision-opening\{/);

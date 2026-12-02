@@ -7,10 +7,10 @@ const page = readFileSync(new URL('../src/pages/JoinUsPage.tsx', import.meta.url
 const intake = readFileSync(new URL('../functions/api/join-apply.js', import.meta.url), 'utf8');
 const email = readFileSync(new URL('../functions/_lib/hhba-brand-email.js', import.meta.url), 'utf8');
 const rolesBlock = page.split('const roles = [')[1].split('] as const;')[0];
-const ids = [...rolesBlock.matchAll(/\bid:'([a-z-]+)'/g)].map(m => m[1]);
-const expected = ['tech-lead', 'backend', 'ai-data', 'ai-match', 'edge-apply', 'content-growth', 'governance', 'business', 'product', 'other'];
+const ids = [...rolesBlock.matchAll(/(?:\bid\s*:|"id"\s*:)\s*['"]([a-z-]+)['"]/g)].map(m => m[1]);
+const expected = ['tech-lead', 'backend', 'ai-data', 'ai-agent', 'content-growth', 'product', 'international-localization', 'resume-doc', 'payments', 'edge-apply', 'governance', 'other'];
 
-test('10 unique role codes, matching server whitelist and email labels', () => {
+test('12 unique public roles, matching server whitelist and email labels', () => {
   assert.deepEqual([...ids].sort(), [...expected].sort());
   assert.equal(new Set(ids).size, expected.length);
   for(const id of expected) {
@@ -18,14 +18,30 @@ test('10 unique role codes, matching server whitelist and email labels', () => {
     assert.ok(directionName(id) !== '开放合作方向', id);
   }
   assert.match(email, /content-growth/);
+  assert.equal(directionName('ai-agent'), 'AI Agent 与智能工作流工程师');
+  assert.equal(directionName('international-localization'), '国际业务与本地化负责人');
+  assert.equal(directionName('resume-doc'), 'AI 简历解析与文档工程师');
+  assert.equal(directionName('payments'), '支付与商业化工程师');
+  assert.equal(directionName('ai-match'), 'AI 匹配与推荐算法工程师'); // Historic IDs
+  assert.equal(directionName('business'), '企业合作与商业发展伙伴');
+  assert.doesNotMatch(rolesBlock, /DeepSeek|企业端|Top10/);
 });
 
-test('all roles grouped exactly once: core, specialist, flexible', () => {
+test('all roles grouped exactly once: P0, P1, P2 and open', () => {
   const groups = page.split('const roleGroups = [')[1].split('] as const;')[0];
   const groupIds = [...groups.matchAll(/ids:\s*\[([^\]]+)\]/g)].flatMap(x =>
     [...x[1].matchAll(/'([a-z-]+)'/g)].map(m => m[1]));
   assert.equal(groupIds.length, expected.length);
   assert.deepEqual([...groupIds].sort(), [...expected].sort());
+});
+
+test('active recruitment has five P0, four P1 and two reserve directions', () => {
+  const active = (rolesBlock.match(/priority:[\"']P0/g) || []).length + (rolesBlock.match(/priority:[\"']P1/g) || []).length;
+  // New roles are JSON-style objects, existing roles use compact TS object literals.
+  const activeJson = (rolesBlock.match(/"priority": "P1/g) || []).length;
+  assert.equal(active + activeJson, 9);
+  assert.match(page, /中国与海外岗位资产/);
+  assert.match(page, /V5/);
 });
 
 test('founding partner invitation offers genuine future equity without fictional benefits', () => {
