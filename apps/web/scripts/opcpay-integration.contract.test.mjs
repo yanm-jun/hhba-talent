@@ -254,3 +254,11 @@ test('payment preflight releases its spinner before handing off a long-running m
  assert.match(code,/setPaymentBusy\(false\);void run\(\);return;/);
  assert.doesNotMatch(code,/setPaymentOpen\(false\);await run\(\)/);
 });
+
+test('a verified PAID or REFUNDED checkout cannot stay in pending purchase when customer buys again',()=>{
+ const route=fs.readFileSync(new URL('../functions/api/opcpay/[[path]].js',import.meta.url),'utf8');
+ assert.match(route,/let pending=latest;/);
+ assert.match(route,/pending=null;/);
+ assert.match(route,/observed\.status==='PAID'\|\|observed\.status==='REFUNDED'/);
+ assert.match(route,/PAYMENT_ORDER_COMPLETED/);
+});
