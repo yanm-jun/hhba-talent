@@ -2,6 +2,7 @@ import { ArrowUpRight, BriefcaseBusiness, Scale, Sparkles, Mail } from 'lucide-r
 import { Link, navigate } from '../router';
 import { Shell } from '../components/Shell';
 import { UnifiedJobMarket } from '../components/UnifiedJobMarket';
+import { HomeVoices } from '../components/HomeVoices';
 import { HomeCompanyMarquee } from '../components/HomeCompanyMarquee';
 import { WinterInternshipPopup } from '../components/WinterInternshipPopup';
 import { HomeOpenLetter } from '../components/HomeOpenLetter';
@@ -59,6 +60,7 @@ export function HomePage({user}:{user:User|null}){
    <div><strong>人才服务 · 从工作机会到城市生活</strong><p style={{color:'#60758F',fontSize:13,margin:'7px 0 0'}}>看看人才公寓、城市人才政策、住房与生活补贴，以及申请指南（静态预览）。</p></div>
    <Link to="/talent-service" style={{display:'inline-flex',alignItems:'center',gap:7,color:'#125EBC',fontSize:13,fontWeight:700,textDecoration:'none'}}>了解人才服务 <ArrowUpRight size={15}/></Link>
   </section>
+  <HomeVoices/>
   <HomeCompanyMarquee/>
   <HomeOpenLetter autoOpen={false}/>
   <WinterInternshipPopup/>
