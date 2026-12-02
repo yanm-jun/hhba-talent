@@ -19,6 +19,7 @@ else:
     raise AssertionError('Production preview did not start')
 
 original_dimensions=[(942,2048),(1320,1739),(1223,2048),(1320,1844),(1320,1820)]
+original_filenames=['offer-1-original-e1747f93.webp','offer-2-original-54e4ba73.webp','offer-3-original-ec75c0ad.webp','offer-4-original-7a8da1a0.webp','offer-5-original-cee5ea82.webp']
 with sync_playwright() as playwright:
     browser=playwright.chromium.launch(headless=True)
     for device,w,h in [('desktop',1440,900),('mobile',390,844)]:
@@ -33,6 +34,7 @@ with sync_playwright() as playwright:
             assert section.locator('.home-voices-person-copy h3').inner_text().strip()==f'匿名体验者 {i+1:02d}'
             image=section.locator('.home-voices-offer-image img')
             image.wait_for(state='visible')
+            assert image.get_attribute('src').endswith(original_filenames[i]),f'{device} Offer {i+1} must use uncached original-file URL'
             image.evaluate('(el)=>el.decode()')
             dimensions=image.evaluate('(el)=>[el.naturalWidth,el.naturalHeight,getComputedStyle(el).objectFit]')
             assert tuple(dimensions[:2])==original_dimensions[i],f'{device} Offer {i+1}: {dimensions}'
@@ -42,7 +44,7 @@ with sync_playwright() as playwright:
         section.get_by_role('button',name='查看完整 Offer').click()
         dialog=page.get_by_role('dialog')
         dialog.wait_for(state='visible')
-        assert dialog.locator('img').get_attribute('src').endswith('offer-5.webp')
+        assert dialog.locator('img').get_attribute('src').endswith(original_filenames[4])
         dialog.get_by_role('button',name='放大查看').click()
         assert 'is-zoomed' in dialog.locator('.home-voices-image-wrap').get_attribute('class')
         page.keyboard.press('Escape')
