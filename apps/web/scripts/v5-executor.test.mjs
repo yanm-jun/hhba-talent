@@ -6,10 +6,12 @@ import {newV5State,normalizeJob} from '../functions/_lib/v5-core.js';
 import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release,
  v5Cancel,v5Delete,v5FindHistory,v5Commit,v5WriteState,v5Ready} from '../functions/_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
+import {v5AdmissionAcquire,v5AdmissionRelease} from '../functions/_lib/v5-admission.js';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
 const archiveV2Sql=readFileSync(new URL('../d1/20261201_v5_archive_unlimited_count.sql',import.meta.url),'utf8');
 const deliverySql=readFileSync(new URL('../d1/20261202_v5_delivery_observability.sql',import.meta.url),'utf8');
+const admissionSql=readFileSync(new URL('../d1/20261202_v5_global_admission.sql',import.meta.url),'utf8');
 
 const resume='负责门店销售流程监督、员工培训、团队指导和 CRM 数据分析，曾经参与区域渠道活动组织及门店经营复盘。';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -99,6 +101,27 @@ test('real encrypted R2 + D1 business cycle: one search call then one reference 
  const stored=await v5ReadState(env,id);assert.equal(stored.reports.length,1);
  sqlite.close();
 });
+test('global capacity backpressure waits before paid calls and safely releases task lease',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.exec(admissionSql);
+ env.HHBA_V5_ADMISSION_ENABLED='1';
+ env.HHBA_V5_GLOBAL_ACTIVE_LIMIT='1';
+ const blocker=await v5AdmissionAcquire(env,'other-account-task','other-lease');
+ assert.ok(blocker);
+ const provider=fakeProvider();
+ const waiting=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(waiting.status,'WAIT');
+ assert.equal(waiting.reason,'CAPACITY');
+ assert.equal(provider.requests.length,0,'saturated admission pool may not spend tokens');
+ assert.equal((await v5TaskRow(env,id,owner)).lease_owner,null,'task lease is freed while queued');
+ assert.equal(await v5AdmissionRelease(env,blocker),true);
+ const running=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(running.status,'CONTINUE');
+ assert.equal(provider.requests.length,1);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,0);
+ sqlite.close();
+});
+
 test('lease contention and explicit user cancellation prevent duplicate paid work',async()=>{
  const {env,sqlite,blobs}=fixture(),owner=await begin(env);
  const first=await v5Acquire(env,id,owner);
