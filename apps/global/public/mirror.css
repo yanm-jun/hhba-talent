@@ -105,3 +105,26 @@ html{scroll-behavior:smooth}
  .mirror-letter-dialog{padding:32px 24px}
 }
 @media(prefers-reduced-motion:reduce){.mirror-proof-orb{animation:none}}
+
+/* Keep the domestic compact header proportions on English mobile screens. */
+.mirror-mobile-label{display:none}
+@media(max-width:680px){
+ .mirror-desktop-label{display:none}
+ .mirror-mobile-label{display:inline}
+ .app-shell .hhba-experience-header{
+  display:grid;grid-template-columns:minmax(102px,112px) minmax(0,1fr);
+  align-items:center;gap:0 9px;padding:12px 13px;
+ }
+ .app-shell .hhba-experience-brand{grid-column:1;grid-row:1 / span 2;align-self:center}
+ .app-shell .hhba-experience-header>nav{
+  grid-column:2;grid-row:1 / span 2;width:100%;min-width:0;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:7px 12px;
+ }
+ .app-shell .hhba-experience-header>nav .hhba-header-site-search{
+  order:-1;flex:1 0 100%;max-width:none;width:100%;min-width:0;
+ }
+ .app-shell .hhba-experience-header>nav a.auth,
+ .app-shell .hhba-experience-header>nav .join-nav-link{padding:4px 0;font-size:11px}
+ .app-shell .hhba-nav-account{padding:7px 12px;font-size:11px}
+ .app-shell .hhba-experience-header .hhba-brand-zh{font-size:7px;letter-spacing:.04em}
+}
