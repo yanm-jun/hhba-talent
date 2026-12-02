@@ -17,15 +17,27 @@ test('editorial story lives between talent service and company discovery',()=>{
  assert.match(css,/@media\(max-width:780px\)/);
  assert.match(css,/grid-template-columns:1fr/);
 });
-test('all five unique testimonials and motivational notes are preserved',()=>{
+test('five concise, individually worded testimonials and one collective encouragement remain',()=>{
  assert.match(voices,/每一份认可，都是我们前进的动力/);
  assert.match(voices,/别因为暂时没有收到那封 Offer，就怀疑自己的价值/);
  for(let n=1;n<=5;n++)assert(voices.includes("id:'anonymous-"+n+"'"));
  assert.doesNotMatch(voices,/个人评价暂未公开/);
- assert.match(voices,/授权整理文案/);
+ assert.match(voices,/经授权整理的使用感受/);
  assert.doesNotMatch(voices,/匿名评价为获授权的展示文案，并非逐字原话/);
  assert.match(voices,/不代表 HHBA 促成录用/);
  assert.doesNotMatch(voices,/★★★★★|5\/5/);
+ assert.doesNotMatch(voices,/想对正在求职的你说|home-voices-personal-note|home-voices-topic/);
+ assert.doesNotMatch(voices,/匿名体验者 0[1-5]/);
+ assert.match(voices,/name:'匿名求职者'/);
+ assert.match(voices,/我之前找工作基本就是海投/);
+ assert.match(voices,/看着都叫 Agent 岗/);
+ assert.match(voices,/以前给每家公司投的都是同一版简历/);
+ assert.match(voices,/刚开始找工作，我眼里只有工资和岗位名/);
+ assert.match(voices,/我之前总觉得自己的项目太普通/);
+ assert.match(voices,/录用材料 ·/);
+ assert.match(voices,/查看这份 Offer/);
+ assert.match(css,/\.home-voices-offer-image img\{[^}]*box-shadow:/);
+ assert.doesNotMatch(css,/home-voices-personal-note|home-voices-topic/);
 });
 test('Steve Stanton remains a separate observation with no offer',()=>{
  assert.match(voices,/id:'observation-1',name:'Steve Stanton',avatar:0,kind:'observation'/);
