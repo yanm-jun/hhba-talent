@@ -6,6 +6,7 @@ import {readV4PhaseOps} from '../../_lib/v4-phase-ops-metrics.js';
 import {readV4JobOps} from '../../_lib/v4-job-ops-metrics.js';
 import {readV5TaskHealth} from '../../_lib/v5-task-health.js';
 import {readV5CapacityHealth} from '../../_lib/v5-capacity-health.js';
+import {readV5WorkloadHealth} from '../../_lib/v5-workload-health.js';
 import {readV4QueueHealth} from '../../_lib/v4-queue-health.js';
 import {readV5ProviderOps} from '../../_lib/v5-provider-metrics.js';
 import {readV4MinuteOps} from '../../_lib/v4-minute-performance.js';
@@ -52,7 +53,7 @@ export async function onRequestGet({request,env}){
   const result={kind:'HHBA_CLOUDFLARE_PRIVATE_METRICS_V1',asOf:new Date().toISOString(),period:{start:since,end:until,days,timezone:'UTC'},collectorStartedAt:installed?.value||null,
    traffic:{quality:'collected',pv:sum('pv'),dailyUvSum:null,jobViews:sum('jobViews'),searches:sum('searches'),outboundClicks:sum('outboundClicks'),series,scope:'UNLINKED_AGGREGATE_EVENT_COUNTS_NO_UV'},
    devices:{quality:'collected',savedJobs:Number(saved?.n||0),devicesWithSavedJobs:Number(saved?.devices||0),added:counts.added||0,removed:counts.removed||0,scope:'CLOUDFLARE_DEVICE_COOKIE_ONLY_NOT_ACCOUNT_SAVES'},
-   account:accounts,activity,aiUsage:await readAiUsage(env,since,until),v4Operations:await readV4PhaseOps(db,since,until),v4IndependentJobs:await readV4JobOps(db,since,until),v5TaskHealth:await readV5TaskHealth(env.HHBA_PNVS_AUTH_DB,since,until),v5CapacityHealth:await readV5CapacityHealth(env.HHBA_PNVS_AUTH_DB,env),v4QueueHealth:await readV4QueueHealth(env.HHBA_PNVS_AUTH_DB),v5ProviderOps:await readV5ProviderOps(db,since,until),v4MinuteOps:await readV4MinuteOps(db,since,until),v4SearchSpeed:await readV4SearchSpeed(db,since,until),savedMatchReports:await readV4SavedReportMetrics(env.HHBA_PNVS_AUTH_DB,since,until),archiveRecovery:await readV4ArchiveRecovery(env.HHBA_PNVS_AUTH_DB),publicJobAssets:await v5PublicAssetStats(env),publicJobIdentity:await publicJobIdentityStats(env)
+   account:accounts,activity,aiUsage:await readAiUsage(env,since,until),v4Operations:await readV4PhaseOps(db,since,until),v4IndependentJobs:await readV4JobOps(db,since,until),v5TaskHealth:await readV5TaskHealth(env.HHBA_PNVS_AUTH_DB,since,until),v5CapacityHealth:await readV5CapacityHealth(env.HHBA_PNVS_AUTH_DB,env),v5WorkloadHealth:await readV5WorkloadHealth(env.HHBA_PNVS_AUTH_DB,env),v4QueueHealth:await readV4QueueHealth(env.HHBA_PNVS_AUTH_DB),v5ProviderOps:await readV5ProviderOps(db,since,until),v4MinuteOps:await readV4MinuteOps(db,since,until),v4SearchSpeed:await readV4SearchSpeed(db,since,until),savedMatchReports:await readV4SavedReportMetrics(env.HHBA_PNVS_AUTH_DB,since,until),archiveRecovery:await readV4ArchiveRecovery(env.HHBA_PNVS_AUTH_DB),publicJobAssets:await v5PublicAssetStats(env),publicJobIdentity:await publicJobIdentityStats(env)
   };
   return json(result);
  }catch(e){console.error('HHBA_METRICS_PRIVATE_QUERY_FAILED',e?.name||'error');return bad('PRIVATE_METRICS_QUERY_FAILED')}
