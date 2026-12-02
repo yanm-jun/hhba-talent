@@ -57,7 +57,7 @@ with sync_playwright() as playwright:
         assert navigation['cardY'] < navigation['previousCenterY'] < navigation['cardY']+navigation['cardHeight'],navigation
         for i in range(5):
             assert section.locator('.home-voices-person-copy h3').inner_text().strip()=='匿名求职者'
-            assert section.locator('.home-voices-person-copy p').inner_text().strip()=='经授权整理的使用感受'
+            assert section.locator('.home-voices-person-copy p').count()==0
             assert section.locator('.home-voices-story blockquote').inner_text().strip()!=''
             image=section.locator('.home-voices-offer-image img')
             image.wait_for(state='visible')
