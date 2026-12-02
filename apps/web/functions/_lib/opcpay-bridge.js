@@ -5,7 +5,7 @@ import {sessionOfBearer,getUserByPhone,sha256Hex} from './real-auth.js';
 const API='https://ai6666.com/opcpay/api/pay/v1';
 export const paymentEnabled=env=>env?.HHBA_OPCPAY_ENABLED==='1';
 export const paymentCredentialsConfigured=env=>
- typeof env?.opcpay_api_key==='string'&&env.opcpay_api_key.length>15&&
+ typeof env?.opcpay_api_key==='string'&&env.opcpay_api_key.trim().length>15&&
  typeof env?.HHBA_PNVS_AUTH_DB?.prepare==='function';
 export const paymentConfigured=env=>paymentEnabled(env)&&paymentCredentialsConfigured(env);
 export const failPay=(code,status=409)=>Object.assign(new Error(code),{code,status});
@@ -15,10 +15,16 @@ export const jsonPay=(data,status=200)=>new Response(JSON.stringify(data),{statu
 export async function payApi(env,path,body){
  if(!paymentCredentialsConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);
  let request;try{
-  request=await fetch(API+path,{method:body===undefined?'GET':'POST',redirect:'error',
-   headers:{Authorization:'Bearer '+env.opcpay_api_key,'Content-Type':'application/json'},
+  // Pages compatibility_date=2026-11-01 does not support redirect:'error'.
+  // 'manual' does not follow redirects or forward our Authorization header;
+  // every 3xx is rejected immediately below.
+  request=await fetch(API+path,{method:body===undefined?'GET':'POST',redirect:'manual',
+   headers:{Authorization:'Bearer '+env.opcpay_api_key.trim(),'Content-Type':'application/json'},
    ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
+
  }catch{throw failPay('PAYMENT_PROVIDER_NETWORK_ERROR',502);}
+ if(request.status>=300&&request.status<400)
+  throw failPay('PAYMENT_PROVIDER_UNEXPECTED_REDIRECT',502);
  let payload;try{payload=await request.json();}
  catch{throw failPay('PAYMENT_PROVIDER_INVALID_RESPONSE',502);}
  if(!request.ok){

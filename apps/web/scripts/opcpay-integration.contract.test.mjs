@@ -161,3 +161,10 @@ test('paid matching preflight does not ignore a previously confirmed but not sta
  const page=fs.readFileSync(new URL('../src/pages/CandidateMatchPage.tsx',import.meta.url),'utf8');
  assert.match(page,/state\.recovery_task_id\|\|\(state\.access\?\.allowed/);
 });
+
+test('Workers use manual redirects and never follow credential-bearing responses',()=>{
+ const source=fs.readFileSync(new URL('../functions/_lib/opcpay-bridge.js',import.meta.url),'utf8');
+ assert.match(source,/redirect:'manual'/);
+ assert.match(source,/request\.status>=300&&request\.status<400/);
+ assert.doesNotMatch(source,/redirect:'error'/);
+});
