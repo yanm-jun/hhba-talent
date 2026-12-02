@@ -22,7 +22,7 @@ test('five concise, individually worded testimonials and one collective encourag
  assert.match(voices,/别因为暂时没有收到那封 Offer，就怀疑自己的价值/);
  for(let n=1;n<=5;n++)assert(voices.includes("id:'anonymous-"+n+"'"));
  assert.doesNotMatch(voices,/个人评价暂未公开/);
- assert.match(voices,/经授权整理的使用感受/);
+ assert.doesNotMatch(voices,/经授权整理的使用感受/);
  assert.doesNotMatch(voices,/匿名评价为获授权的展示文案，并非逐字原话/);
  assert.match(voices,/不代表 HHBA 促成录用/);
  assert.doesNotMatch(voices,/★★★★★|5\/5/);
