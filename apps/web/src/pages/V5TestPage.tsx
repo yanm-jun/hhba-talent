@@ -42,7 +42,7 @@ type V5Task={id:string;status:string;stage:string;target:number;archive_autosave
  recovery?:{recovered_steps:number;recovered_failures:number};
  stage_usage?:Record<string,{calls:number;total_latency_ms:number;last_latency_ms:number}>;
  last_event?:{kind:string;at:number;added?:number;completed?:number;total?:number};last_success_at_ms?:number|null;
- last_error_code?:string|null;failure_streak?:number;blocked_reason?:string|null};
+ last_error_code?:string|null;failure_streak?:number;executing?:boolean;blocked_reason?:string|null};
 type HistoryRow={task_id:string;state:string;phase:string;updated_at_ms:number;expires_at_ms:number};
 type ArchiveRow={task_id:string;report_count:number;archived_at_ms:number};
 type Status={enabled?:boolean;readiness?:{background_driver_ready?:boolean;provider?:boolean;database?:boolean;encrypted_private_storage?:boolean}};
@@ -285,10 +285,21 @@ export function V5TestPage({user}:{user:User|null}){
   },[loggedIn,taskId,task?.status]);
   useEffect(()=>{
    if(!loggedIn||!isActive||!taskId)return;
-  let closed=false,revision=-1,lastState='',lastPhase='';
+  let closed=false,revision=-1,lastState='',lastPhase='',lastRecoveryAt=0;
   const controller=new AbortController();
   const tick=()=>{
-   void refresh(taskId).catch(()=>{if(!closed&&currentTaskIdRef.current===taskId){setConnection('retrying');setError('网络连接不稳定，正在重新获取已保存的进度。');}});
+   void refresh(taskId).then(data=>{
+    if(closed||currentTaskIdRef.current!==taskId||data.status!=='RUNNING'||data.executing)return;
+    // Only a truly idle, stale task is eligible. Recovery uses the same
+    // paid task UUID and server-side D1 deduplication; never repay or restart
+    // research in this browser. Failed recovery leaves normal polling intact.
+    const lastDurableWork=Math.max(data.last_success_at_ms||0,data.timing?.started_at_ms||0);
+    const now=Date.now();
+    if(lastDurableWork>0&&now-lastDurableWork>=180000&&now-lastRecoveryAt>=180000){
+     lastRecoveryAt=now;
+     void api('/recover','POST',{task_id:taskId}).catch(()=>{});
+    }
+   }).catch(()=>{if(!closed&&currentTaskIdRef.current===taskId){setConnection('retrying');setError('网络连接不稳定，正在重新获取已保存的进度。');}});
   };
   const watch=async()=>{
    while(!closed){
