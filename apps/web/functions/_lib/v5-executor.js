@@ -4,6 +4,7 @@ import {v5ReportTarget,eligibleJob,addResearchBatch,addStreamedJob,normalizeJob,
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {sessionValid} from './real-auth.js';
 import {v5Acquire,v5Commit,v5ReadState,v5Release,v5RenewLease,v5RecordFailure,v5TaskRow,v5Checkpoint,v5Cancel} from './v5-store.js';
+import {v5AdmissionEnabled,v5AdmissionAcquire,v5AdmissionRenew,v5AdmissionRelease} from './v5-admission.js';
 import {v5ProbeJobSource} from './v5-source-check.js';
 import {v5PublicAssetHints,v5SaveDiscoveredPublicHints,v5RecordPublicSourceProbe,v5CountPublicHintReuse} from './v5-public-assets.js';
 import {v5ArchiveCreate} from './v5-archive.js';
@@ -138,15 +139,21 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
  }
  const claim=await v5Acquire(env,id,owner);
  if(!claim)return {status:'WAIT',reason:'LEASED',retry_after:15};
- let committed=false;
- // The model can spend minutes waiting on network I/O. Keep the SINGLE D1
- // owner alive rather than allowing a second Worker to repeat a paid request.
+ let committed=false,permit=null,heartbeat=null;
  let renewing=false;
- const heartbeat=setInterval(()=>{
-  if(renewing)return;renewing=true;
-  void v5RenewLease(env,claim).catch(()=>false).finally(()=>{renewing=false;});
- },45000);
  try{
+  // Across accounts, only claim an executor slot after acquiring the private
+  // task lease. A full pool yields without making any paid model request.
+  if(v5AdmissionEnabled(env)){
+   permit=await v5AdmissionAcquire(env,id,claim.lease);
+   if(!permit)return {status:'WAIT',reason:'CAPACITY',retry_after:20};
+  }
+  // Both leases need renewal during long network-bound provider calls.
+  heartbeat=setInterval(()=>{
+   if(renewing)return;renewing=true;
+   void Promise.all([v5RenewLease(env,claim),
+    ...(permit?[v5AdmissionRenew(env,permit)]:[])]).catch(()=>false).finally(()=>{renewing=false;});
+  },45000);
   const state=await v5ReadState(env,id),now=Date.now();
   // An interrupted final R2 checkpoint may already be COMPLETE while D1 is
   // still RUNNING. Commit the terminal D1 state before acknowledging completion.
@@ -371,7 +378,8 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
   console.warn('HHBA_V5_STEP',JSON.stringify({error:code}));
   return {status:'RETRY',error:code,retry_after:Math.min(600,45*Math.pow(2,Math.min(4,Number(task.failure_streak)||0)))};
  }finally{
-  clearInterval(heartbeat);
+  if(heartbeat!==null)clearInterval(heartbeat);
+  if(permit)await v5AdmissionRelease(env,permit).catch(()=>{});
   if(!committed)await v5Release(env,claim).catch(()=>{});
  }
 }
