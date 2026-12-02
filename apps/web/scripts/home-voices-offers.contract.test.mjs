@@ -52,7 +52,7 @@ test('original five user uploads are preserved byte-for-byte, not cropped excerp
   const exactPath='public/home-voices/offer-'+i+'-original-'+originalShas[i-1].slice(0,8)+'.webp';
   const unchanged=fs.readFileSync(exactPath);
   assert.deepEqual(unchanged,original,'Offer '+i+' must have exactly the original user-uploaded bytes');
-  const hash=createHash('sha1').update(Buffer.from('blob '+unchanged.length+'\\0')).update(unchanged).digest('hex');
+  const hash=createHash('sha1').update(Buffer.from('blob '+unchanged.length+'\0')).update(unchanged).digest('hex');
   assert.equal(hash,originalShas[i-1],'Offer '+i+' must match the uploaded original Git blob hash');
   assert(voices.includes('offer-'+i+'-original-'+originalShas[i-1].slice(0,8)+'.webp'));
  }
