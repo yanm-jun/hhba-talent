@@ -65,7 +65,7 @@ test('missing migration cannot masquerade as zero tasks, and configuration error
 });
 test('admin route requires existing authenticated admin and adds private aggregate only',()=>{
  const route=readFileSync(new URL('../functions/api/admin/metrics.js',import.meta.url),'utf8');
- const dashboard=readFileSync(new URL('../../../admin-preview/dashboard.js',import.meta.url),'utf8');
+ const dashboard=readFileSync(new URL('../../admin-preview/dashboard.js',import.meta.url),'utf8');
  assert.match(route,/verifyAdmin\(request,env\)/);
  assert.match(route,/v5WorkloadHealth:await readV5WorkloadHealth/);
  for(const key of ['runningTasks','unleasedTasks','atRiskWithin2h','providerCooldownMs','pendingStartReservations'])
