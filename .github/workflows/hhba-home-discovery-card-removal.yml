@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'apps/web/src/pages/HomePage.tsx'
+      - 'apps/web/src/components/HomeVoices.tsx'
+      - 'apps/web/src/styles/home-voices.css'
+      - 'apps/web/src/data/homeVoiceAvatars.ts'
+      - 'apps/web/public/home-voices/**'
+      - 'apps/web/scripts/home-voices-offers.contract.test.mjs'
       - 'apps/web/src/components/HomeWorkplacePromise.tsx'
       - 'apps/web/src/data/homepagePublicConfig.json'
       - 'apps/web/src/styles/home-workplace-promise.css'
@@ -37,7 +42,8 @@ jobs:
           node --test scripts/home-promo-alignment.contract.test.mjs \
             scripts/home-company-marquee.contract.test.mjs \
             scripts/home-hero-layout.contract.test.mjs \
-            scripts/home-workplace-promise.contract.test.mjs
+            scripts/home-workplace-promise.contract.test.mjs \
+            scripts/home-voices-offers.contract.test.mjs
       - name: Verify production frontend build
         working-directory: apps/web
         run: npm run build
