@@ -13,9 +13,9 @@ function fakeDb(){
     if(sql.startsWith('SELECT status FROM hhba_opcpay_matches')){
      const x=matches.get(a[0]);return x?.user_id===a[1]?{status:x.status}:null;
     }
-    if(sql.startsWith('SELECT id,status FROM hhba_opcpay_edits')){
+    if(sql.startsWith('SELECT id,status')){
      const x=Array.from(edits.values()).find(x=>x.user_id===a[0]&&x.job_key===a[1]);
-     return x?{id:x.id,status:x.status}:null;
+     return x?{id:x.id,status:x.status,updated_at:x.updated_at}:null;
     }
     throw Error('Unexpected D1 first: '+sql);
    },
