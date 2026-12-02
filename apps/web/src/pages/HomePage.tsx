@@ -48,7 +48,7 @@ export function HomePage({user}:{user:User|null}){
    <div className="home-match-promo-copy">
     <span className="home-match-promo-icon" aria-hidden="true"><Sparkles size={20}/></span>
     <div><span className="home-match-promo-kicker">HHBA AI MATCH</span><strong id="home-match-promo-title">全网深度探索 1000–2000 条岗位线索，为你精选 20 个更合适的机会</strong>
-     <p>AI 分析你的简历，目标检索 1000–2000 条岗位线索，精选最适合你的 20 个岗位，并根据每个岗位的职位详情（JD）定向优化你的简历。</p></div>
+     <p>AI 分析你的简历，目标检索 1000–2000 条岗位线索，精选最适合你的 20 个岗位，并根据对应岗位的岗位详情，定向优化你的简历。</p></div>
    </div>
    <button type="button" onClick={()=>navigate(matchTarget)}>
     <span>开始智能匹配</span><ArrowUpRight size={17}/>
