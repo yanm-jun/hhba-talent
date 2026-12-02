@@ -16,7 +16,7 @@
 .icon{display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex-shrink:0}
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
-.app-shell{background:#f5f5f7}
+.app-shell{background:transparent}
 .hhba-site-footer,.home-company-marquee,.home-voices{position:relative}
 .hhba-experience-header .hhba-brand-text{gap:4px}
 .hhba-brand-text .hhba-brand-zh{letter-spacing:.075em;font-size:9px;font-weight:630}
