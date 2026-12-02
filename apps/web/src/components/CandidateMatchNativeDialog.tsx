@@ -32,7 +32,7 @@ function visibleMatchScore(job:{match_score?:number|null;reference_score?:number
 }
 type ResumeStorageAction={available:boolean;saved:boolean;consent:boolean;saving:boolean;
  notice:string;onConsent:(yes:boolean)=>void;onSave:()=>void};
-export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,preferredCities=[],initialOptimizedJobId,initialOptimizationJob,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt}:{
+export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinue,onRetryFailedTask,pending=false,progressStage='preparing',progressActivity,execution,researchReport,researchJobs=[],notice='',resumeStorage,sourceText,sourceResume,accountScope,preferredCities=[],initialOptimizedJobId,initialOptimizationJob,hostRoute,taskFailed=false,initialMinimized=false,taskStartedAt,onOptimizationDirtyChange}:{
  result:Pick<MatchResponse,'matches'>&Partial<Pick<MatchResponse,
   'disclaimer'|'history_id'|'history_status'|'new_job_count'|'profile'|'native_search'|'research_task_id'>>;
  onClose:()=>void;onTerminate?:()=>void;onContinue?:()=>void;onRetryFailedTask?:()=>void;pending?:boolean;progressStage?:NativeMatchProgress;
@@ -43,6 +43,7 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  // Match-history handoff enters the same existing editor without rerunning a search.
  initialOptimizedJobId?:string;initialOptimizationJob?:MatchedJob;
  hostRoute?:string;taskFailed?:boolean;initialMinimized?:boolean;taskStartedAt?:number;
+ onOptimizationDirtyChange?:(dirty:boolean)=>void;
 }){
  const ref=useRef<HTMLDivElement|null>(null);
  const confirmRef=useRef<HTMLDialogElement|null>(null);
@@ -79,6 +80,10 @@ export function CandidateMatchNativeDialog({result,onClose,onTerminate,onContinu
  },[researchTaskId,completedReportCount,persistenceConfirmed]);
  const [optimizedJobUrl,setOptimizedJobUrl]=useState<string|null>(()=>initialArchivedJob?.official_url||null);
  const [optimizationDirty,setOptimizationDirty]=useState(false);
+ // V5 owns task switches; the shared Word editor reports draft state so
+ // history navigation cannot silently discard a candidate's unsaved edits.
+ useEffect(()=>{onOptimizationDirtyChange?.(optimizationDirty);},[optimizationDirty,onOptimizationDirtyChange]);
+ useEffect(()=>()=>onOptimizationDirtyChange?.(false),[onOptimizationDirtyChange]);
  // Retain the exact report clicked by this user. A newer polling snapshot
  // must not replace its JD/score or cause the editor to disappear.
  const [optimizationJob,setOptimizationJob]=useState<MatchedJob|null>(()=>initialArchivedJob);

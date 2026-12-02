@@ -1,0 +1,52 @@
+name: HHBA V5 engine V4 consumer UI
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/services/v5V4Presentation.*'
+      - 'apps/web/src/styles/v5-v4-unified.css'
+      - 'apps/web/scripts/v5-v4-*.mjs'
+      - 'apps/web/scripts/v5-v4-unified-browser.py'
+      - '.github/workflows/hhba-v5-v4-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  classic-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: V5 report mapping, route isolation and privacy assertions
+        working-directory: apps/web
+        run: node --test scripts/v5-v4-presentation.contract.test.mjs scripts/v5-v4-unified-ui.contract.test.mjs
+      - name: Build V5 behind original V4 layout
+        working-directory: apps/web
+        env:
+          VITE_HHBA_REAL_AUTH_ENABLED: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Install Chromium
+        run: |
+          python3 -m pip install 'playwright>=1.55,<2'
+          python3 -m playwright install --with-deps chromium
+      - name: Test V4 report card, minimize, paging and unchanged V5 diagnostics at desktop and mobile
+        working-directory: apps/web
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 >/tmp/hhba-v5-v4-ui.log 2>&1 &
+          python3 scripts/v5-v4-unified-browser.py
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hhba-v5-v4-unified-ui
+          path: apps/web/tmp/v5-v4-unified/*.png
+          if-no-files-found: warn
+          retention-days: 7
