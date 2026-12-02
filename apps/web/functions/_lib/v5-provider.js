@@ -75,18 +75,25 @@ export async function v5ReadResponseStream(response,{onDiscoveryJob=null}={}){
  const data=completed.output?.length?completed:{output:[{type:'message',content:[{type:'output_text',text}]}]};
  return {json:v5ParseJson(data),usage};
 }
-async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=null}={}){
+async function v5CallTransport(env,payload,stage,{fetcher=fetch,onDiscoveryJob=null,signal=null}={}){
  const started=Date.now();
  const p=v5Provider(env);if(!p)throw failure('AI_V5_PROVIDER_UNAVAILABLE');
  const streaming=env?.HHBA_V5_STREAM_ENABLED==='1';
+ if(signal?.aborted)throw failure('V5_LEASE_LOST',409);
+ const timeout=AbortSignal.timeout(V5_PROVIDER_REQUEST_TIMEOUT_MS);
+ // If an executor loses its D1 or admission lease, abort pending paid calls.
+ // The timeout and lost-lease signals are independent recovery boundaries.
+ const transportSignal=signal?AbortSignal.any([timeout,signal]):timeout;
  let response;
  try{
   response=await fetcher(p.base+'/responses',{method:'POST',redirect:'manual',headers:{
    'authorization':'Bearer '+p.key,'content-type':'application/json','accept':streaming?'text/event-stream':'application/json'},
    body:JSON.stringify({...payload,model:p.model,reasoning:{effort:p.effort},store:false,stream:streaming}),
-   signal:AbortSignal.timeout(V5_PROVIDER_REQUEST_TIMEOUT_MS)
+   signal:transportSignal
   });
- }catch(e){throw failure(e?.name==='TimeoutError'||e?.name==='AbortError'?
+ }catch(e){
+  if(signal?.aborted)throw failure('V5_LEASE_LOST',409);
+  throw failure(e?.name==='TimeoutError'||e?.name==='AbortError'?
   'AI_V5_PROVIDER_TIMEOUT':'AI_V5_UPSTREAM_NETWORK');}
  if(response.status>=300&&response.status<400)throw failure('AI_V5_UPSTREAM_REDIRECT',502);
  if(!response.ok){
