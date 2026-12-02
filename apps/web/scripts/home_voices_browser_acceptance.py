@@ -30,6 +30,10 @@ with sync_playwright() as playwright:
         section=page.locator('.home-voices')
         section.scroll_into_view_if_needed()
         assert section.locator('h2').inner_text().strip()=='每一份认可，都是我们前进的动力'
+        assert section.locator('.home-voices-personal-note').count()==0
+        assert section.locator('.home-voices-topic').count()==0
+        assert section.locator('.home-voices-message').count()==1
+        assert section.locator('.home-voices-stage .home-voices-arrow').count()==2
         assert section.locator('.home-voices-note').count()==0
         assert section.get_by_role('button',name='自动播放').count()==0
         assert section.locator('.home-voices-autoplay').count()==0
@@ -51,7 +55,9 @@ with sync_playwright() as playwright:
         assert abs(navigation['previousCenterY']-navigation['nextCenterY'])<=1,navigation
         assert navigation['cardY'] < navigation['previousCenterY'] < navigation['cardY']+navigation['cardHeight'],navigation
         for i in range(5):
-            assert section.locator('.home-voices-person-copy h3').inner_text().strip()==f'匿名体验者 {i+1:02d}'
+            assert section.locator('.home-voices-person-copy h3').inner_text().strip()=='匿名求职者'
+            assert section.locator('.home-voices-person-copy p').inner_text().strip()=='经授权整理的使用感受'
+            assert section.locator('.home-voices-story blockquote').inner_text().strip()!=''
             image=section.locator('.home-voices-offer-image img')
             image.wait_for(state='visible')
             assert image.get_attribute('src').endswith(original_filenames[i]),f'{device} Offer {i+1} must use uncached original-file URL'
@@ -59,9 +65,11 @@ with sync_playwright() as playwright:
             dimensions=image.evaluate('(el)=>[el.naturalWidth,el.naturalHeight,getComputedStyle(el).objectFit]')
             assert tuple(dimensions[:2])==original_dimensions[i],f'{device} Offer {i+1}: {dimensions}'
             assert dimensions[2]=='contain',f'{device} image must not be cropped: {dimensions}'
+            shadow=image.evaluate('(el)=>getComputedStyle(el).boxShadow')
+            assert shadow!='none',f'{device} Offer {i+1} should look like a paper document'
             if i<4:
                 section.get_by_role('button',name='下一位体验者').click()
-        section.get_by_role('button',name='查看完整 Offer').click()
+        section.get_by_role('button',name='查看这份 Offer').click()
         dialog=page.get_by_role('dialog')
         dialog.wait_for(state='visible')
         assert dialog.locator('img').get_attribute('src').endswith(original_filenames[4])
