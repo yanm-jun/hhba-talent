@@ -28,7 +28,10 @@ export async function callV5Step(fetcher,ticket,taskId){
 export async function driveV5Background(step,ticket,taskId,fetcher,{
  maxSteps=180,rollover=async()=>false}={}){
  if(!hex64(ticket)||!validId(taskId))return {status:'INVALID_CAPABILITY'};
- let errors=0;
+ let errors=0,capacityWaits=0;
+ // Deterministic per-task jitter spreads thousands of waiting workflows over
+ // different seconds without logging IDs or capping AI research work.
+ const jitter=Number.parseInt(taskId.slice(0,8),16)%17;
  for(let index=0;index<maxSteps;index++){
   const state=await step.do('v5-single-durable-job-'+index,
    {retries:{limit:4,delay:'15 seconds',backoff:'exponential'},timeout:'30 minutes'},
@@ -37,10 +40,13 @@ export async function driveV5Background(step,ticket,taskId,fetcher,{
   if(state.status==='CANCELLED'||state.status==='FAILED')return {status:state.status};
   if(state.status==='CONTINUE')errors=0;
   else if(state.status==='RETRY')errors=Math.min(8,errors+1);
+  capacityWaits=state.status==='WAIT'&&state.reason==='CAPACITY'?
+   Math.min(5,capacityWaits+1):0;
   const after=state.next_step_after>0?
    Math.max(0,Math.ceil((state.next_step_after-Date.now())/1000)):0;
   const delay=state.status==='CONTINUE'?Math.max(2,after):
-   state.status==='WAIT'?Math.max(15,state.retry_after||30,after):
+   state.status==='WAIT'?Math.max(15,state.retry_after||30,after,
+    capacityWaits?Math.min(180,20*Math.pow(2,capacityWaits-1))+jitter:0):
    Math.max(45,Math.min(600,(state.retry_after||30)*Math.pow(2,Math.max(0,errors-1))));
   await step.sleep('v5-durable-idle-'+index,delay+' seconds');
  }
