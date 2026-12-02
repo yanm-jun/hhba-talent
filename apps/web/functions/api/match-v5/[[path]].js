@@ -18,6 +18,7 @@ import {v5Ready,v5Owner,v5InputDigest,v5FindActive,v5Create,v5TaskRow,v5ReadStat
  v5Digest,v5Cancel,v5Delete,v5FindHistory,v5TaskHistoryPage,v5RebindSession} from '../../_lib/v5-store.js';
 import {v5Execute,v5Progress,v5ArchiveOnCompletion} from '../../_lib/v5-executor.js';
 import {v5EventStream} from '../../_lib/v5-events.js';
+import {v5RecoveryEnabled,v5ClaimRecovery,v5ReleaseRecoveryClaim} from '../../_lib/v5-recovery.js';
 import {v5ArchiveCreate,v5ArchiveGet,v5ArchivePage,v5ArchiveList,v5ArchiveDelete} from '../../_lib/v5-archive.js';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store',
@@ -93,12 +94,12 @@ export async function onRequest(context){
   target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
  if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
  if(route==='/background-step')return backgroundStep(env,request);
- if(!['/start','/task','/active','/history','/events','/archives','/archive','/archive/delete','/step','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
+ if(!['/start','/task','/active','/history','/events','/archives','/archive','/archive/delete','/step','/recover','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
  if(!ENABLED(env))return fail('V5_DISABLED',503);
  if(request.method==='POST'&&(!sameOrigin(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return fail('V5_ORIGIN_OR_CONTENT_TYPE_INVALID',403);
  if((route==='/task'||route==='/active'||route==='/history'||route==='/events'||route==='/archives')&&request.method!=='GET')return fail('V5_METHOD',405);
- if((route==='/start'||route==='/step'||route==='/cancel'||route==='/delete'||route==='/archive/delete')&&request.method!=='POST')return fail('V5_METHOD',405);
+ if((route==='/start'||route==='/step'||route==='/recover'||route==='/cancel'||route==='/delete'||route==='/archive/delete')&&request.method!=='POST')return fail('V5_METHOD',405);
  let session;try{
   session=await sessionOfBearer(env.HHBA_PNVS_AUTH_DB,request,Date.now());
   const person=session&&await getUserByPhone(env.HHBA_PNVS_AUTH_DB,session.phone);
@@ -192,6 +193,21 @@ export async function onRequest(context){
     ...(scheduled?{}:{warning:'V5_BACKGROUND_NOT_SCHEDULED'})},202);
   }
   if(!validId(body?.task_id))return fail('V5_BAD_ID',400);
+  if(route==='/recover'){
+   // Only the authenticated owner of an existing authorized paid V5 task
+   // may wake its deterministic Workflow. This never consumes another credit.
+   const row=await v5TaskRow(env,body.task_id,owner);
+   await assertV5PaidTask(env,row);
+   if(row.state!=='RUNNING')return reply({ok:true,recovery_requested:false,status:row.state});
+   if(row.lease_until_ms>Date.now())return reply({ok:true,recovery_requested:false,reason:'EXECUTING'});
+   if(!v5RecoveryEnabled(env))return fail('V5_RECOVERY_NOT_ENABLED',503);
+   if(!await v5ClaimRecovery(env,row.task_id))
+    return reply({ok:true,recovery_requested:false,reason:'RECOVERY_COOLDOWN',retry_after:120});
+   const scheduled=await schedule(env,row);
+   if(!scheduled){await v5ReleaseRecoveryClaim(env,row.task_id).catch(()=>{});
+    return fail('V5_RECOVERY_SCHEDULE_RETRY',503);}
+   return reply({ok:true,recovery_requested:true,background_scheduled:true});
+  }
   if(route==='/cancel'){
     const cancelled=await v5Cancel(env,body.task_id,owner);
     const saved=await v5ArchiveOnCompletion(env,body.task_id,owner);
