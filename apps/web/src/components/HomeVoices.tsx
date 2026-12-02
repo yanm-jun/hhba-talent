@@ -34,7 +34,16 @@ const offerTitles=[
  '客服专员 · 入职通知书',
  '初级数据分析师 · 员工录用通知书'
 ];
-const imageUrl=(index:number)=>import.meta.env.BASE_URL+'home-voices/offer-'+(index+1)+'.webp';
+// Immutable filenames reuse the *same* original uploaded bytes. A new path prevents
+// old, cropped Offer responses from surviving in browser or CDN caches.
+const originalOfferFiles=[
+ 'offer-1-original-e1747f93.webp',
+ 'offer-2-original-54e4ba73.webp',
+ 'offer-3-original-ec75c0ad.webp',
+ 'offer-4-original-7a8da1a0.webp',
+ 'offer-5-original-cee5ea82.webp'
+] as const;
+const imageUrl=(index:number)=>import.meta.env.BASE_URL+'home-voices/'+originalOfferFiles[index];
 
 export function HomeVoices(){
  const [active,setActive]=useState(0);
