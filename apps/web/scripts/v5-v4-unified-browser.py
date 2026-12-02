@@ -46,6 +46,9 @@ with sync_playwright() as p:
     for name,viewport in [("desktop",{"width":1440,"height":900}),("mobile",{"width":390,"height":844})]:
         context=browser.new_context(viewport=viewport,is_mobile=name=="mobile",has_touch=name=="mobile")
         page=context.new_page()
+        browser_errors=[]
+        page.on("pageerror",lambda e:browser_errors.append(str(e)))
+        page.on("console",lambda m:browser_errors.append("console: "+m.text) if m.type=="error" else None)
         page.add_init_script(f"""window.localStorage.setItem('hhba_real_auth_token','synthetic-test-only');
            window.sessionStorage.setItem('hhba:v5-test-task-id','{TASK}');""")
         def intercept(route):
@@ -56,7 +59,14 @@ with sync_playwright() as p:
         page.route("**/api/**",intercept)
         page.goto(BASE+"/candidate/match",wait_until="domcontentloaded")
         modal=page.locator(".hhba-match-modal")
-        expect(modal).to_be_visible(timeout=25000)
+        try:
+            expect(modal).to_be_visible(timeout=25000)
+        except Exception:
+            print("DEBUG MAIN BODY:",page.locator("body").inner_text()[:1800])
+            print("DEBUG LOCATION:",page.url)
+            print("DEBUG CONSOLE:",browser_errors[:15])
+            page.screenshot(path=str(OUT/(name+"-debug.png")),full_page=True)
+            raise
         expect(page.locator(".hhba-report-first")).to_be_visible()
         expect(page.get_by_role("tab",name="研究报告")).to_be_visible()
         page.get_by_role("tab",name="研究报告").click()
