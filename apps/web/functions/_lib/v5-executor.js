@@ -1,5 +1,7 @@
 // HHBA V5 deterministic single-step backend. A durable Workflow invokes this
 // endpoint repeatedly; no browser session or JD verifier owns a child queue.
+import {internationalContext,internationalCandidateAllowed} from './v5-international.js';
+import {internationalAssetDb,internationalAssetHints} from './v5-international-assets.js';
 import {v5ReportTarget,eligibleJob,addResearchBatch,addStreamedJob,normalizeJob,acceptsReport,putReport,publicSnapshot} from './v5-core.js';
 import {discoveryPrompt,reportPrompt,profilePrompt,v5Call} from './v5-provider.js';
 import {sessionValid} from './real-auth.js';
@@ -93,7 +95,7 @@ export async function researchOne(env,state,job,{fetcher,probeSource,signal=null
  // with its own short deadline; it receives URL only, never the applicant CV.
  // An unsupported/blocked source remains an explicitly AI-reference job.
  let officialJd=null;
- try{
+ if(!internationalContext(state))try{
   officialJd=await readFreshJobJdByUrl(env,job.source_url);
   if(!officialJd){
    const checked=await v5CollectVerifiedJobJd(env,{source_url:job.source_url},{fetcher});
@@ -116,7 +118,7 @@ function applyResearchResult(state,result){
  job.source_status=result.sourceStatus;job.source_checked_at=job.source_checked_at||Date.now();
  if(result.excluded){
   job.reference_status='DECLINED';job.excluded=true;
-  job.reject_reason='原始岗位来源不存在或已关闭，不计入参考报告。';
+  job.reject_reason=internationalContext(state)?'Original job source is closed or unavailable; excluded.':'原始岗位来源不存在或已关闭，不计入参考报告。';
   state.last_event={kind:'SOURCE_EXCLUDED',at:Date.now(),position:job.id};
  }else{
   if(result.assessment.kind==='ACCEPT')result.assessment.report.source_status=result.sourceStatus;
@@ -164,6 +166,8 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
     .catch(markLeaseLost).finally(()=>{renewing=false;});
   },45000);
   const state=await v5ReadState(env,id),now=Date.now();
+  const intl=internationalContext(state);
+  if(intl)internationalAssetDb(env,state);
   // An interrupted final R2 checkpoint may already be COMPLETE while D1 is
   // still RUNNING. Commit the terminal D1 state before acknowledging completion.
   if(state.status==='COMPLETE'){
@@ -237,7 +241,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
    // Reuse only public official-source *hints*, never raw job requirements.
    if(!state.public_assets_checked){
     state.public_assets_checked=true;
-    const hints=await v5PublicAssetHints(env,state.search_profile,state.role);
+    const hints=intl?await internationalAssetHints(env,state).catch(()=>[]):await v5PublicAssetHints(env,state.search_profile,state.role);
     if(hints.length){
      const previousRounds=state.search_rounds;
      const {added}=addResearchBatch(state,hints);
@@ -245,7 +249,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
      state.public_assets_reused=(state.public_assets_reused||0)+added;
      if(added)state.last_event={kind:'PUBLIC_HINTS_REUSED',at:Date.now(),added};
      // Public aggregate only; the candidate's task id and resume never enter shared D1.
-     if(added)await v5CountPublicHintReuse(env,hints).catch(()=>0);
+     if(added&&!intl)await v5CountPublicHintReuse(env,hints).catch(()=>0);
     }
    }
    const pending=state.candidates.filter(eligibleJob);
@@ -295,7 +299,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        const job=jobs[nextJob++];
        const result=await researchOne(env,state,job,{fetcher,probeSource,signal:executionAbort.signal});
        await enqueueWrite(()=>applyResearchResult(state,result));
-       if(!result.excluded&&result.assessment?.kind==='ACCEPT'){
+       if(!intl&&!result.excluded&&result.assessment?.kind==='ACCEPT'){
         sourceQueue.enqueue({source_url:job.source_url});
         if(!state.public_jd_history_backfill_started){
          // Public-only recovery after first encrypted private report; no
@@ -306,7 +310,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        }
        // A successful probe updates the public source status. A reference JD or
        // personal score is NEVER passed to the shared asset writer.
-       await v5RecordPublicSourceProbe(env,job,result.sourceStatus).catch(()=>false);
+       if(!intl)await v5RecordPublicSourceProbe(env,job,result.sourceStatus).catch(()=>false);
       }
      })());
     }
@@ -329,7 +333,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
        // are eligible for actual scoring. An interrupted/mismatched response
        // must never turn a provisional URL into a verified vacancy.
        const confirmed=new Set((Array.isArray(output.json.jobs)?output.json.jobs:[])
-        .map(normalizeJob).filter(Boolean).map(j=>j.id));
+        .filter(raw=>internationalCandidateAllowed(state,raw)).map(normalizeJob).filter(Boolean).map(j=>j.id));
        const fromStream=[];
        for(const candidate of state.candidates){
         if(candidate.reference_status!=='STREAM_PENDING')continue;
@@ -340,7 +344,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
          fromStream.push(candidate);
         }else if(provisionalIds.has(candidate.id)){
          candidate.reference_status='DECLINED';candidate.excluded=true;
-         candidate.reject_reason='流式线索未被最终模型结果确认';
+         candidate.reject_reason=intl?'The streamed lead was not confirmed by the final model result.':'流式线索未被最终模型结果确认';
         }
        }
        const before=state.candidates.length;
@@ -359,7 +363,7 @@ export async function v5Execute(env,id,{owner=null,fetcher=fetch,probeSource=v5P
       });
       // Commit applicant state first, then save only normalized public source
       // metadata. Public database failures cannot interrupt paid matching.
-      if(discovered.length)await v5SaveDiscoveredPublicHints(env,discovered).catch(()=>0);
+      if(!intl&&discovered.length)await v5SaveDiscoveredPublicHints(env,discovered).catch(()=>0);
      })());
     }
     const outcomes=await Promise.allSettled(tasks);
