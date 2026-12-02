@@ -51,7 +51,7 @@ export async function onRequest({request,env}){
     paymentProfile(env),paymentAccess(env,userId),
     db.prepare("SELECT action_id,sku_id,status,purchase_url FROM hhba_opcpay_purchases WHERE user_id=? AND status IN ('NEW','UNKNOWN','READY') ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
     db.prepare("SELECT task_id FROM hhba_opcpay_matches WHERE user_id=? AND status='CONFIRMED' ORDER BY created_at DESC LIMIT 1").bind(userId).first(),
-    db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edits WHERE user_id=? AND status IN ('IN_PROGRESS','COMPLETED')) AS edits").bind(userId,userId).first()
+    db.prepare("SELECT (SELECT COUNT(*) FROM hhba_opcpay_matches WHERE user_id=? AND status='STARTED') AS matches,(SELECT COUNT(*) FROM hhba_opcpay_edit_operations WHERE user_id=? AND status IN ('IN_PROGRESS','PARTIAL','COMPLETED')) AS edits").bind(userId,userId).first()
    ]);
    return jsonPay({ok:true,enabled:true,product:{name:product.product_name,billing_mode:product.billing_mode,
     sku_id:sku.sku_id,sku_name:sku.display_name,price:sku.price,currency:sku.currency},

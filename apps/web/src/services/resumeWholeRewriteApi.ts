@@ -15,6 +15,7 @@ export type ResumeWholeRewriteResult={
   tools_used:Array<{action:string;sections:string[];accepted:number}>;
   inspected_ids?:string[];previous_signature?:string;
  };
+ billing_operation_id?:string;
  continuation?:{enabled:boolean;checkpoint?:string};
  questions:{blockId:string;question:string;reason:string;status:'user_input_needed'}[];
  warnings:{blockId:string;code:string;note:string}[];
@@ -76,7 +77,7 @@ export async function requestWholeResumeRewrite(blocks:ResumeBlock[],
  try{
   response=await fetch(PATH,{method:'POST',credentials:'omit',cache:'no-store',signal,
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-   body:JSON.stringify({consent_ai:true,blocks,job})});
+   body:JSON.stringify({consent_ai:true,billing_operation_id:crypto.randomUUID(),blocks,job})});
  }catch(e){
   if((e as Error)?.name==='AbortError')throw e;
   throw new WholeRewriteError('NETWORK_ERROR',503);

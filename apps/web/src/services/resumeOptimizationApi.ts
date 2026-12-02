@@ -60,6 +60,7 @@ export async function getResumeOptimizationStatus(signal?:AbortSignal):Promise<R
 }
 type DocumentOptimization={
  text:string;wanted?:string[];feedback?:string;reviewFeedback?:Record<string,string>;onPending?:(ids:string[])=>void;onQueued?:()=>void;
+ billingOperationId?:string;
  onCheckpoint?:(checkpoint:OptimizationCheckpoint)=>void;onPaused?:(error:unknown)=>void;
 };
 function waitForOptimizationSlot(signal?:AbortSignal,delay=2500){
@@ -77,12 +78,14 @@ export async function requestResumeOptimization(blocks:ResumeBlock[],
  if(!realAuthReady)throw new ResumeOptimizationError('RESUME_OPTIMIZATION_NOT_ENABLED',503);
  const token=getRealAuthToken();
  if(!token)throw new ResumeOptimizationError('SESSION_INVALID',401);
- const submit=async(batch:ResumeBlock[],wanted?:string[],reviewFeedback?:Record<string,string>)=>{
+ const billingOperationId=document?.billingOperationId||crypto.randomUUID();
+ const submit=async(batch:ResumeBlock[],wanted?:string[],reviewFeedback?:Record<string,string>,final=false)=>{
   let response:Response;
   try{
    response=await fetch(PATH,{method:'POST',cache:'no-store',credentials:'omit',signal,
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-    body:JSON.stringify({consent_ai:true,blocks:batch,job:document&&job.jd_version_id&&job.jd_sha256?{...job,requirements:''}:job,
+    body:JSON.stringify({consent_ai:true,billing_operation_id:billingOperationId,
+     billing_operation_final:final,blocks:batch,job:document&&job.jd_version_id&&job.jd_sha256?{...job,requirements:''}:job,
      // job includes the selected prior match analysis; never reduce it to a JD summary.
      ...(document?{full_document:{text:document.text,wanted,feedback:document.feedback,review_feedback:reviewFeedback}}:{})})});
   }catch(error){
@@ -112,7 +115,7 @@ export async function requestResumeOptimization(blocks:ResumeBlock[],
  const suggestions=new Map<string,ResumeSuggestion>();
  for(let i=0;i<blocks.length;i+=12){
   if(signal?.aborted)throw signal.reason;
-  const result=await submit(blocks.slice(i,i+12));
+  const result=await submit(blocks.slice(i,i+12),undefined,undefined,i+12>=blocks.length);
   for(const item of result.suggestions||[])suggestions.set(item.blockId,item);
  }
  return [...suggestions.values()];

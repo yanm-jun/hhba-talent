@@ -125,7 +125,7 @@ export async function onRequestPost({request,env}){
  }catch{return fail('RESUME_OPTIMIZATION_DB_NOT_READY',503);}
  let paidEditId;
  if(paymentEnabled(env)){
-  try{paidEditId=await reserveResumeEdit(env,paymentUser,await paidResumeJobKey(trustedJob));}
+  try{paidEditId=await reserveResumeEdit(env,paymentUser,await paidResumeJobKey(trustedJob,input.billing_operation_id));}
   catch(e){
    if(renewTimer)clearInterval(renewTimer);
    if(lease)await lease.release().catch(()=>{});
@@ -161,13 +161,13 @@ export async function onRequestPost({request,env}){
    pending:whole.pendingIds.length,suggestions:suggestions.length,
    pause_reason:whole.pauseReason||null
   }));
-  if(paidEditId)await finishResumeEdit(env,paidEditId,true);
+  if(paidEditId)await finishResumeEdit(env,paidEditId,(whole?.pendingIds?.length||!whole&&input.billing_operation_final!==true)?'PARTIAL':'COMPLETED');
   return send({ok:true,kind:'HHBA_RESUME_OPTIMIZATION_V1',provider:result.provider,suggestions,
    ...(whole?{pending_block_ids:whole.pendingIds,...(Object.keys(whole.reviewFeedback||{}).length?{review_feedback:whole.reviewFeedback}:{}),...(whole.pauseReason?{pause_reason:whole.pauseReason}:{})}:{}),
    jd_version_id:trustedJob.jd_version_id||null,jd_source_status:trustedJob.source_status,
    disclaimer:'建议仅用于优化表达，用户须逐条核实；不会修改原始简历或自动提高岗位匹配分。'});
  }catch(error){
-  if(paidEditId)await finishResumeEdit(env,paidEditId,false).catch(()=>{});
+  if(paidEditId)await finishResumeEdit(env,paidEditId,'FAILED').catch(()=>{});
   const allowed=new Set(['AI_PROVIDER_NOT_CONFIGURED','AI_PROVIDER_UNSUPPORTED',
    'AI_PROVIDER_KEY_REJECTED','AI_PROVIDER_BALANCE_INSUFFICIENT',
    'AI_PROVIDER_RATE_LIMITED','AI_PROVIDER_REQUEST_REJECTED',
