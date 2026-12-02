@@ -1,0 +1,47 @@
+name: HHBA login registration and AI consent contract
+on:
+  pull_request:
+    paths:
+      - 'apps/web/src/pages/PhoneAuthPage.tsx'
+      - 'apps/web/src/pages/AuthPage.tsx'
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/pages/TermsPage.tsx'
+      - 'apps/web/src/components/AccountAgreementConsent.tsx'
+      - 'apps/web/src/styles/account-agreement-consent.css'
+      - 'apps/web/src/main.tsx'
+      - 'apps/web/scripts/account-ai-consent.contract.test.mjs'
+      - 'apps/web/scripts/v5-v4-unified-ui.contract.test.mjs'
+      - '.github/workflows/hhba-account-ai-consent-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/src/pages/PhoneAuthPage.tsx'
+      - 'apps/web/src/pages/AuthPage.tsx'
+      - 'apps/web/src/pages/V5TestPage.tsx'
+      - 'apps/web/src/pages/TermsPage.tsx'
+      - 'apps/web/src/components/AccountAgreementConsent.tsx'
+      - 'apps/web/src/styles/account-agreement-consent.css'
+      - 'apps/web/src/main.tsx'
+      - 'apps/web/scripts/account-ai-consent.contract.test.mjs'
+      - 'apps/web/scripts/v5-v4-unified-ui.contract.test.mjs'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Check account agreement and V5 privacy contracts
+        run: |
+          node --test apps/web/scripts/account-ai-consent.contract.test.mjs
+          node --test apps/web/scripts/v5-v4-unified-ui.contract.test.mjs
+          node --test apps/web/scripts/v5-test-entry.contract.test.mjs
+      - name: TypeScript check
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc -b --pretty false
