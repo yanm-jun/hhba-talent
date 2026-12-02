@@ -14,3 +14,6 @@
 
 ## 兼容正在运行的旧任务
 开启付费开关时，应同时设置服务端环境变量 `HHBA_OPCPAY_ACTIVATION_AT_MS` 为实际生效的 Unix 毫秒时间。仅允许已由服务端在切换前登记的原 V4 任务继续执行；新的任务仍需核销。不要设置未来时间或接受浏览器传入的切换时刻。
+
+## Cloudflare Workers 跳转安全兼容修复（2026-12-02）
+当前 Pages Functions `compatibility_date=2026-11-01`，根据 Cloudflare 官方文档，此日期下直接 `fetch({redirect:'error'})` 会在发请求前抛 `TypeError`；该模式默认在 `2026-12-22` 才开放。线上使用 `redirect:'manual'`，并显式拒绝 3xx。这样不会自动转发包含 API Key 的请求。Node 18+ 原版 SDK 的 `redirect:'error'` 仍可在独立 Node 环境使用。
