@@ -1,0 +1,69 @@
+"""Real-browser acceptance for HHBA's synchronized career stories and full Offer images."""
+import os
+import time
+import urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+BASE=os.environ.get('HHBA_BROWSER_URL','http://127.0.0.1:4173').rstrip('/')
+OUT=Path(os.environ.get('HHBA_STORY_SCREENSHOTS','tmp/home-voices-screens'))
+OUT.mkdir(parents=True,exist_ok=True)
+
+for _ in range(60):
+    try:
+        with urllib.request.urlopen(BASE+'/',timeout=2) as response:
+            if response.status==200: break
+    except Exception:
+        time.sleep(.5)
+else:
+    raise AssertionError('Production preview did not start')
+
+original_dimensions=[(942,2048),(1320,1739),(1223,2048),(1320,1844),(1320,1820)]
+with sync_playwright() as playwright:
+    browser=playwright.chromium.launch(headless=True)
+    for device,w,h in [('desktop',1440,900),('mobile',390,844)]:
+        context=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,reduced_motion='reduce')
+        page=context.new_page()
+        page.goto(BASE+'/',wait_until='domcontentloaded')
+        page.locator('[data-winter-close]').click(timeout=20000)
+        section=page.locator('.home-voices')
+        section.scroll_into_view_if_needed()
+        assert section.locator('h2').inner_text().strip()=='每一份认可，都是我们前进的动力'
+        for i in range(5):
+            assert section.locator('.home-voices-person-copy h3').inner_text().strip()==f'匿名体验者 {i+1:02d}'
+            image=section.locator('.home-voices-offer-image img')
+            image.wait_for(state='visible')
+            image.evaluate('(el)=>el.decode()')
+            dimensions=image.evaluate('(el)=>[el.naturalWidth,el.naturalHeight,getComputedStyle(el).objectFit]')
+            assert tuple(dimensions[:2])==original_dimensions[i],f'{device} Offer {i+1}: {dimensions}'
+            assert dimensions[2]=='contain',f'{device} image must not be cropped: {dimensions}'
+            if i<4:
+                section.get_by_role('button',name='下一位体验者').click()
+        section.get_by_role('button',name='查看完整 Offer').click()
+        dialog=page.get_by_role('dialog')
+        dialog.wait_for(state='visible')
+        assert dialog.locator('img').get_attribute('src').endswith('offer-5.webp')
+        dialog.get_by_role('button',name='放大查看').click()
+        assert 'is-zoomed' in dialog.locator('.home-voices-image-wrap').get_attribute('class')
+        page.keyboard.press('Escape')
+        assert dialog.count()==0,f'{device} Escape must dismiss modal'
+        section.get_by_role('button',name='下一位体验者').click()
+        assert section.locator('.home-voices-person-copy h3').inner_text().strip()=='Steve Stanton'
+        assert section.locator('.home-voices-offer-image').count()==0
+        assert '不关联 Offer' in section.locator('.home-voices-observation-note').inner_text()
+        bounds=section.evaluate("""el=>{
+            const media=el.querySelector('.home-voices-media').getBoundingClientRect();
+            const story=el.querySelector('.home-voices-story').getBoundingClientRect();
+            return {mediaX:media.x,mediaY:media.y,mediaW:media.width,mediaH:media.height,
+             storyX:story.x,storyY:story.y};
+        }""")
+        if device=='mobile':
+            assert bounds['storyY']>bounds['mediaY']+bounds['mediaH']-4,bounds
+        else:
+            assert bounds['storyX']>bounds['mediaX']+bounds['mediaW']-4,bounds
+        overflow=page.evaluate('document.documentElement.scrollWidth-document.documentElement.clientWidth')
+        assert overflow<=2,f'{device} unexpected horizontal overflow: {overflow}'
+        section.screenshot(path=str(OUT/f'{device}-stories.png'),animations='disabled')
+        context.close()
+        print(f'{device}: full offer images, linked stories, controls, modal and responsive layout OK',flush=True)
+    browser.close()
