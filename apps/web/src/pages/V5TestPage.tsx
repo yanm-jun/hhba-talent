@@ -119,7 +119,7 @@ export function V5TestPage({user}:{user:User|null}){
   task?.stage==='SEARCH'?'exploring':'writing';
  const stage=v5StageText(task),milestones=v5WorkMilestones(task);
  const visibleActiveStep=milestones.findIndex(item=>item.active); // historic stepper highlights one dominant phase; reporting can overlap
- const canLeaveWord=()=>openPanel!=='optimize'||!wordDirty||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
+ const canLeaveWord=()=>!(classicSkin?wordDirty:openPanel==='optimize'&&wordDirty)||window.confirm('当前 Word 优化中存在未保存的修改。继续切换将放弃本次未保存内容，确定继续吗？');
  const navigate=(delta:number)=>{
   const next=v5AdjacentJobUrl(reports,report?.source_url||null,delta);
   if(!next||next===report?.source_url||!canLeaveWord())return;
@@ -464,11 +464,15 @@ export function V5TestPage({user}:{user:User|null}){
        <BookmarkCheck size={16}/> 保存到我的报告
       </button>}
       {canNew&&<button type="button" disabled={busy} onClick={()=>{
+       if(!canLeaveWord())return;
        currentTaskIdRef.current=null;lastQualifiedRef.current=null;
        sessionStorage.removeItem('hhba:v5-test-task-id');setTaskId(null);
        setTask(null);setClassicDialogOpen(true);setResume('');setFileName('');
        setSelectedResumeId(null);
       }}>开始新匹配</button>}
+      {!active&&<button type="button" disabled={busy} onClick={()=>{void remove();}}>
+       永久删除本次研究
+      </button>}
      </div>
      {classicPresentation.omitted>0&&<p role="status" className="hhba-v5-classic-warning">
       {classicPresentation.omitted} 份保存的报告信息还不满足完整卡片展示条件，系统不会补造缺失的职位证据。
@@ -476,7 +480,9 @@ export function V5TestPage({user}:{user:User|null}){
      <div className="hhba-v5-classic-word-selector">
       <label htmlFor="hhba-v5-classic-word">优化简历使用的原 Word</label>
       {wordResumes.some(x=>/\.docx$/i.test(x.name))?
-       <select id="hhba-v5-classic-word" value={selectedWordId} onChange={e=>setSelectedWordId(e.target.value)}>
+       <select id="hhba-v5-classic-word" value={selectedWordId} onChange={e=>{
+        if(canLeaveWord())setSelectedWordId(e.target.value);
+       }}>
         <option value="">请选择已保存的 DOCX</option>
         {wordResumes.filter(x=>/\.docx$/i.test(x.name)).map(x=>
          <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -488,6 +494,7 @@ export function V5TestPage({user}:{user:User|null}){
      <summary>最近研究任务 · {history.length}</summary>
      {history.map(row=><button key={row.task_id} type="button" disabled={busy}
       onClick={()=>{
+       if(!canLeaveWord())return;
        activateTask(row.task_id);
        sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
        void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'读取历史失败'));
@@ -512,6 +519,7 @@ export function V5TestPage({user}:{user:User|null}){
      }:undefined}
      sourceText={resume||undefined}
      sourceResume={classicWord}
+     onOptimizationDirtyChange={setWordDirty}
      accountScope={String(user?.id||'')}
      initialMinimized={false}
      onClose={()=>setClassicDialogOpen(false)}
