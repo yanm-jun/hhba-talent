@@ -4,15 +4,16 @@
 import {sessionOfBearer,getUserByPhone,sha256Hex} from './real-auth.js';
 const API='https://ai6666.com/opcpay/api/pay/v1';
 export const paymentEnabled=env=>env?.HHBA_OPCPAY_ENABLED==='1';
-export const paymentConfigured=env=>paymentEnabled(env)&&
+export const paymentCredentialsConfigured=env=>
  typeof env?.opcpay_api_key==='string'&&env.opcpay_api_key.length>15&&
  typeof env?.HHBA_PNVS_AUTH_DB?.prepare==='function';
+export const paymentConfigured=env=>paymentEnabled(env)&&paymentCredentialsConfigured(env);
 export const failPay=(code,status=409)=>Object.assign(new Error(code),{code,status});
 export const jsonPay=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{
  'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 export async function payApi(env,path,body){
- if(!paymentConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);
+ if(!paymentCredentialsConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);
  const request=await fetch(API+path,{method:body===undefined?'GET':'POST',redirect:'error',
   headers:{Authorization:'Bearer '+env.opcpay_api_key,'Content-Type':'application/json'},
   ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
@@ -35,13 +36,15 @@ export async function paymentIdentity(env,request){
  if(user?.role!=='candidate')throw failPay('PAYMENT_LOGIN_REQUIRED',401);
  return {id:await paymentUserId(env,session.phone),session};
 }
+export const findMatchSku=product=>Array.isArray(product?.charging_options)?
+ product.charging_options.find(x=>x&&Number.isFinite(Number(x.price))&&
+  Math.round(Number(x.price)*100)===1990&&x.currency==='CNY'&&
+  x.quota_unit==='COUNT'&&Number(x.quota_amount)===1):null;
 export async function paymentProfile(env){
  const [capabilities,product]=await Promise.all([payApi(env,'/capabilities'),payApi(env,'/product')]);
  if(!capabilities.provider_configured||!capabilities.capabilities?.entitlement_query)
   throw failPay('PAYMENT_MERCHANT_NOT_READY',503);
- const sku=Array.isArray(product.charging_options)?
-  product.charging_options.find(x=>x&&String(x.price)==='19.90'&&x.currency==='CNY'&&
-   x.quota_unit==='COUNT'&&Number(x.quota_amount)===1):null;
+ const sku=findMatchSku(product);
  if(product.capability_status!=='ENABLED'||product.billing_mode!=='QUANTITY'||
   product.quota_unit!=='COUNT'||!sku)throw failPay('PAYMENT_SKU_NOT_READY',503);
  return {product,capabilities,sku};

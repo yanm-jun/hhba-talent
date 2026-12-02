@@ -1,6 +1,6 @@
 // Pages Functions route: merchant read-only discovery, purchase recovery, user access.
 // This API NEVER trusts a client user ID, amount, price, SKU or redirect address.
-import {paymentEnabled,paymentConfigured,paymentIdentity,paymentProfile,paymentAccess,payApi,jsonPay,failPay} from '../../_lib/opcpay-bridge.js';
+import {paymentEnabled,paymentConfigured,paymentCredentialsConfigured,paymentIdentity,paymentProfile,paymentAccess,payApi,jsonPay,failPay,findMatchSku} from '../../_lib/opcpay-bridge.js';
 const originOk=request=>{
  const u=new URL(request.url);
  return request.headers.get('Origin')===u.origin&&request.headers.get('Sec-Fetch-Site')!=='cross-site';
@@ -10,7 +10,27 @@ const healthyUrl=u=>{try{const x=new URL(u);return (x.protocol==='https:'||x.pro
 const now=()=>new Date().toISOString();
 export async function onRequest({request,env}){
  const route=new URL(request.url).pathname.slice('/api/opcpay'.length).replace(/\/$/,'')||'/';
- if(!['/state','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
+ if(!['/catalog','/state','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
+ // Public, read-only merchant readiness. No user IDs or payment operations.
+ // Exposes only product viability and capability booleans, never credentials.
+ if(route==='/catalog'){
+  if(request.method!=='GET')return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
+  if(!paymentCredentialsConfigured(env))return jsonPay({ok:true,configured:false,ready:false});
+  try{
+   const [caps,product]=await Promise.all([payApi(env,'/capabilities'),payApi(env,'/product')]);
+   const sku=findMatchSku(product),enabled=product?.capability_status==='ENABLED'&&
+    product?.billing_mode==='QUANTITY'&&product?.quota_unit==='COUNT'&&!!sku;
+   return jsonPay({ok:true,configured:caps.provider_configured===true,
+    ready:caps.provider_configured===true&&caps.capabilities?.entitlement_query===true&&
+      caps.capabilities?.purchase_entry===true&&caps.capabilities?.consumption===true&&enabled,
+    capabilities:{entitlement_query:caps.capabilities?.entitlement_query===true,
+      purchase_entry:caps.capabilities?.purchase_entry===true,
+      consumption:caps.capabilities?.consumption===true,
+      transaction_query:caps.capabilities?.transaction_query===true},
+    product:{enabled,billing_mode:product?.billing_mode||null,quota_unit:product?.quota_unit||null,
+      selected_sku:sku?{sku_id:sku.sku_id,price:sku.price,currency:sku.currency,quota_amount:sku.quota_amount}:null}});
+  }catch{return jsonPay({ok:false,error:'PAYMENT_READONLY_PREFLIGHT_UNAVAILABLE'},503);}
+ }
  if(!paymentEnabled(env))return jsonPay({ok:true,enabled:false});
  if(!paymentConfigured(env))return jsonPay({ok:false,enabled:true,error:'PAYMENT_NOT_CONFIGURED'},503);
  if(request.method!==(route==='/state'?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);

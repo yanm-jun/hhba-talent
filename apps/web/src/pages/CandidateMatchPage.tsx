@@ -345,7 +345,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
   try{
    const state=await getHHBAPaymentState();setPaymentState(state);
    if(!state.enabled){await run();return;}
-   if(state.access?.allowed&&state.access.remaining>=1){
+   if(state.recovery_task_id||(state.access?.allowed&&state.access.remaining>=1)){
     // Same paid operation is recovered if registration failed after confirmed consumption.
     if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
     setPaymentOpen(false);await run();return;
@@ -378,7 +378,7 @@ export function CandidateMatchPage({user,embedded=false,hosted=false,hostRoute}:
    // can authorize the AI; UNKNOWN and callback redirects never can.
    if(paymentAction)await queryHHBAPaymentTransaction(paymentAction).catch(()=>null);
    const state=await getHHBAPaymentState();setPaymentState(state);
-   if(state.access?.allowed&&state.access.remaining>=1){
+   if(state.recovery_task_id||(state.access?.allowed&&state.access.remaining>=1)){
     setPaymentOpen(false);if(state.recovery_task_id)pendingStart.current=state.recovery_task_id;
     await run();return;
    }

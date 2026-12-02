@@ -149,3 +149,15 @@ test('V4 backend enforces quota both at task creation and direct resume executio
  assert.match(v4,/await assertPaidMatchStarted\(/);
  assert.match(v4,/PAYMENT_MANAGED_TASK_REQUIRED/);
 });
+
+test('19.90 merchant SKU accepts numeric provider price as well as formatted text',async()=>{
+ const p=provider(),db=fakeDb();p.setPrice(19.9);
+ await withProvider(p,async()=>{
+  const catalog=await paymentProfile(env(db));
+  assert.equal(catalog.sku.sku_id,'real-plan');
+ });
+});
+test('paid matching preflight does not ignore a previously confirmed but not started task',()=>{
+ const page=fs.readFileSync(new URL('../src/pages/CandidateMatchPage.tsx',import.meta.url),'utf8');
+ assert.match(page,/state\.recovery_task_id\|\|\(state\.access\?\.allowed/);
+});
