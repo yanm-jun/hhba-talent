@@ -6,25 +6,22 @@ import '../styles/home-voices.css';
 
 type Voice={
  id:string;name:string;avatar:number;kind:'experience'|'observation';
- quote:string;encouragement?:string;offerIndex?:number;topic:string;
+ quote:string;offerIndex?:number;
 };
+// Five conversational marketing drafts are arranged by the supplied Offer order.
+// Keep these as authorized edited feedback, not verbatim claims or HHBA placement claims.
 const stories:Voice[]=[
- {id:'anonymous-1',name:'匿名体验者 01',avatar:1,kind:'experience',offerIndex:0,topic:'求职方向 · 个人经历梳理',
-  quote:'过去看过不少招聘信息，却总不确定自己适合什么方向。把经历和岗位要求放在一起分析后，思路清晰了许多，准备简历也更有重点。',
-  encouragement:'不要因为暂时没有回音，就低估自己的可能。'},
- {id:'anonymous-2',name:'匿名体验者 02',avatar:2,kind:'experience',offerIndex:1,topic:'岗位研究 · 投递准备',
-  quote:'我更喜欢先弄明白岗位究竟需要什么，再决定怎么准备。比起盲目海投，有依据地做选择，会让我觉得每一次投递都更踏实。',
-  encouragement:'好机会值得耐心寻找，你的努力也值得被看见。'},
- {id:'anonymous-3',name:'匿名体验者 03',avatar:3,kind:'experience',offerIndex:2,topic:'简历优化 · 能力表达',
-  quote:'一份简历其实可以有很多种表达方式。针对不同岗位梳理自己的经历和优势，让我重新发现了一些以前忽略的能力。',
-  encouragement:'别把一次没通过，当作对自己全部的评价。'},
- {id:'anonymous-4',name:'匿名体验者 04',avatar:4,kind:'experience',offerIndex:3,topic:'劳动权益 · 求职保障',
-  quote:'找工作不只是看岗位名称和工资，我也开始认真了解合同、试用期和劳动权益。做好准备、保护好自己，同样是职业成长的一部分。',
-  encouragement:'拿到机会很重要，保护自己的权益也很重要。'},
- {id:'anonymous-5',name:'匿名体验者 05',avatar:5,kind:'experience',offerIndex:4,topic:'职业探索 · 机会判断',
-  quote:'我喜欢把职业方向、岗位信息和简历准备放到一起思考。与其面对一堆链接不知从哪里开始，不如把适合自己的下一步想清楚。',
-  encouragement:'不必和别人比较速度，走稳自己的路就好。'},
- {id:'observation-1',name:'Steve Stanton',avatar:0,kind:'observation',topic:'职场观察 · 不代表 HHBA 推荐',
+ {id:'anonymous-1',name:'匿名求职者',avatar:1,kind:'experience',offerIndex:0,
+  quote:'我之前找工作基本就是海投，看到差不多的岗位就投。后来认真把自己的经历捋了一遍，才发现简历里有些重点一直没写清楚。至少现在投之前，我知道该先看什么了。'},
+ {id:'anonymous-2',name:'匿名求职者',avatar:2,kind:'experience',offerIndex:1,
+  quote:'看着都叫 Agent 岗，点进去才发现要求差得还挺多。我以前根本没仔细看这些区别，现在会先把岗位要求看明白，再决定要不要投，省得瞎忙活。'},
+ {id:'anonymous-3',name:'匿名求职者',avatar:3,kind:'experience',offerIndex:2,
+  quote:'以前给每家公司投的都是同一版简历。后来把项目经历的顺序调了一下，和岗位更相关的放前面。其实没有添什么新东西，就是把自己做过的事讲明白了。'},
+ {id:'anonymous-4',name:'匿名求职者',avatar:4,kind:'experience',offerIndex:3,
+  quote:'刚开始找工作，我眼里只有工资和岗位名。后来才意识到试用期、合同这些也得提前弄清楚。工作要认真找，自己的权益也不能马虎。'},
+ {id:'anonymous-5',name:'匿名求职者',avatar:5,kind:'experience',offerIndex:4,
+  quote:'我之前总觉得自己的项目太普通，简历上写不出什么。重新梳理之后才发现，做过什么、解决过什么问题，其实还是有东西能好好讲清楚的。'},
+ {id:'observation-1',name:'Steve Stanton',avatar:0,kind:'observation',
   quote:'身处奇点的开端，感觉真奇妙。我还是用老式方法刷牙，用普通卫生纸，仿佛还停留在20世纪80年代的聚集地。'}
 ];
 const offerTitles=[
@@ -129,20 +126,14 @@ export function HomeVoices(){
      <img src={homeVoiceAvatars[voice.avatar]} alt="" width={58} height={58} decoding="async"/>
      <div className="home-voices-person-copy">
       <h3>{voice.name}</h3>
-      <p>{voice.kind==='observation'?'职场观察 · 非平台评价':'匿名体验者 · 授权整理文案'}</p>
+      <p>{voice.kind==='observation'?'职场观察 · 非平台评价':'经授权整理的使用感受'}</p>
      </div>
     </div>
-    <p className="home-voices-topic">{voice.topic}</p>
     <blockquote>“{voice.quote}”</blockquote>
-    {voice.encouragement&&<div className="home-voices-personal-note">
-      <span>想对正在求职的你说</span>
-      <p>{voice.encouragement}</p>
-    </div>}
     {hasOffer?<div className="home-voices-story-result">
-      <span className="home-voices-result-label">对应展示的录用材料</span>
-      <strong>{offerTitles[voice.offerIndex!]}</strong>
+      <span className="home-voices-result-label">录用材料 · {offerTitles[voice.offerIndex!]}</span>
       <button type="button" onClick={()=>openOffer(voice.offerIndex!)}>
-       查看完整 Offer <Maximize2 size={15} aria-hidden="true"/>
+       查看这份 Offer <Maximize2 size={15} aria-hidden="true"/>
       </button>
      </div>:<p className="home-voices-observation-note">这段内容属于职场观察，不关联 Offer，也不代表对 HHBA 的评价或背书。</p>}
    </article>
