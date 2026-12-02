@@ -95,7 +95,11 @@ test('same V5 intent consumes only once and activates three Word credits',async(
 });
 test('paid V5 start cannot bypass merchant and accepts no arbitrary task ID',()=>{
  const source=readFileSync(new URL('../functions/api/match-v5/[[path]].js',import.meta.url),'utf8');
- assert.match(source,/await reserveV5PaidMatch\(env,session.phone,body.match_intent_id\)/);
+ assert.match(source,/const taskId=paymentEnabled\(env\)\?body.match_intent_id:crypto.randomUUID\(\)/);
+ assert.match(source,/await reserveV5PaidMatch\(env,session.phone,taskId\)/);
+ assert.ok(source.indexOf('await v5StartAdmissionAcquire(env,taskId,owner)')<
+  source.indexOf('await reserveV5PaidMatch(env,session.phone,taskId)'),
+  'queue reservation must happen before merchant credit consumption');
  assert.match(source,/await activateV5PaidMatch\(env,session.phone,row\)/);
  assert.match(source,/await assertV5PaidTask\(env,row\)/);
  assert.match(source,/if\(!validId\(body\?\.match_intent_id\)\)/);
