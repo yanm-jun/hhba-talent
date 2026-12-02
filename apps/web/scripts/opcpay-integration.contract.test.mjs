@@ -248,3 +248,9 @@ test('personal center reads only signed in entitlement and account-owned order h
  assert.match(source,/paymentIdentity\(env,request\)/);
  assert.match(source,/WHERE user_id=\? ORDER BY created_at DESC LIMIT 8/);
 });
+
+test('payment preflight releases its spinner before handing off a long-running match',()=>{
+ const code=fs.readFileSync(new URL('../src/pages/CandidateMatchPage.tsx',import.meta.url),'utf8');
+ assert.match(code,/setPaymentBusy\(false\);void run\(\);return;/);
+ assert.doesNotMatch(code,/setPaymentOpen\(false\);await run\(\)/);
+});
