@@ -5,12 +5,12 @@ import { onRequest } from '../functions/api/join-apply.js';
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
-function request(submissionId = '4c4c87d0-d5ba-4af8-99d1-c9f42b6edc57') {
+function request(submissionId = '4c4c87d0-d5ba-4af8-99d1-c9f42b6edc57', direction = 'ai-data') {
   const form = new FormData();
   for (const [k, v] of Object.entries({
     name: '测试申请',
     email: 'example@example.com',
-    direction: 'ai-data',
+    direction,
     experience: '多年实际研发与数据检索系统经验',
     weeklyTime: '每周 30 小时以上',
     mode: '远程协作',
@@ -107,4 +107,30 @@ test('email failure during D1 quota is reported as UNSAVED', async () => {
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error, 'EMAIL_DELIVERY_FAILED_UNSAVED');
   assert.equal(calls.length, 1);
+});
+
+test('new V5 directions are accepted and render correct owner receipts', async () => {
+  const names = {
+    'ai-agent': 'AI Agent 与智能工作流工程师',
+    'international-localization': '国际业务与本地化负责人',
+    'resume-doc': 'AI 简历解析与文档工程师',
+    payments: '支付与商业化工程师',
+  };
+  for (const [direction, label] of Object.entries(names)) {
+    const calls = sentEmails();
+    const res = await onRequest({ request: request(crypto.randomUUID(), direction), env: env(goodDb()) });
+    assert.equal(res.status, 200, direction);
+    assert.equal((await res.json()).ok, true, direction);
+    assert.match(calls[0].message.subject, new RegExp(label));
+    assert.match(calls[1].message.text, new RegExp(label));
+  }
+});
+
+test('legacy application directions remain valid', async () => {
+  for (const direction of ['ai-match', 'business']) {
+    const calls = sentEmails();
+    const res = await onRequest({ request: request(crypto.randomUUID(), direction), env: env(goodDb()) });
+    assert.equal(res.status, 200, direction);
+    assert.equal(calls.length, 2, direction);
+  }
 });
