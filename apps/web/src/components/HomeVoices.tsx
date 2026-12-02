@@ -63,8 +63,8 @@ export function HomeVoices(){
  return <section className="home-voices" aria-labelledby="home-voices-title">
   <div className="home-voices-heading">
    <p className="home-voices-kicker">HHBA · REAL STORIES</p>
-   <h2 id="home-voices-title">真实的人，真实的声音</h2>
-   <p>首批体验朋友反馈良好。我们珍视每一次真实的体验，也尊重每一位体验者的隐私。</p>
+   <h2 id="home-voices-title">每一份认可，都是我们前进的动力</h2>
+   <p>每一次真实的体验，都让我们变得更好。</p>
    <button type="button" className="home-voices-toggle" aria-pressed={paused} onClick={()=>setPaused(v=>!v)}>{paused?'播放轮播':'暂停轮播'}</button>
   </div>
   <div className="home-voices-viewport" ref={viewport} tabIndex={0} aria-label="横向浏览体验者与职场观察"
