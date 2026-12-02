@@ -37,3 +37,11 @@ test('only persistently completed V5 reports enter V4 cards, counts are not inve
  assert.equal(task.progressStage,'searching');
  assert.equal(task.profile.summary,'运营背景');
 });
+
+test('a valid V5 report without career profile still allows original Word optimization safely',()=>{
+ const result=v5PresentationFromTask({status:'COMPLETE',stage:'COMPLETE',reports:[sample],qualified_reports:1});
+ assert.ok(result.profile);
+ assert.deepEqual(result.profile.skills,[]);
+ assert.equal(result.profile.experience_years,null);
+ assert.deepEqual(result.profile.target_roles,['区域督导']);
+});
