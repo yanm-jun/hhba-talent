@@ -12,6 +12,12 @@ export type ResumeOptimizationStatus={
 const OPTIMIZATION_ERRORS:Record<string,string>={
   SESSION_INVALID:'当前登录已失效，请重新登录。',
   FORBIDDEN:'当前账户无权使用求职者简历优化。',
+  PAYMENT_RESUME_EDITS_EXHAUSTED:'本次求职权益中的3次AI简历优化已用完，购买新的服务后可以继续。',
+  PAYMENT_RESUME_EDIT_ALREADY_COMPLETED:'本次AI优化已完成，建议查看已生成的结果；重新优化会使用另一项权益。',
+  PAYMENT_RESUME_EDIT_IN_PROGRESS:'同一次AI优化仍在处理或恢复中，请继续使用原任务。',
+  PAYMENT_RESUME_EDIT_LEASE_LOST:'此操作已由新的恢复请求接管，请查看最新进度。',
+  PAYMENT_RESUME_OPERATION_INVALID:'简历优化任务编号已失效，请重新发起本次修改。',
+
   RESUME_OPTIMIZATION_NOT_ENABLED:'简历 AI 润色服务尚未启用。',
   RESUME_OPTIMIZATION_DB_NOT_READY:'平台简历优化额度服务尚未准备好。',
   RESUME_OPTIMIZATION_LIMIT:'今天成功生成简历建议的次数已达上限。',

@@ -38,6 +38,12 @@ const errorMessage:Record<string,string>={
  AI_CONSENT_REQUIRED:'请先同意将简历证据发送至所选 AI 服务。',
  SESSION_INVALID:'登录已失效，请重新登录。',
  FORBIDDEN:'当前账号无权使用简历重写。',
+ PAYMENT_RESUME_EDITS_EXHAUSTED:'3次AI简历优化权益已使用完，购买新套餐后可继续。',
+ PAYMENT_RESUME_EDIT_ALREADY_COMPLETED:'这一次优化已经完成，请查看保存的草稿；需要重新生成请发起新的操作。',
+ PAYMENT_RESUME_EDIT_IN_PROGRESS:'本次简历重写正在运行或恢复，请继续原任务。',
+ PAYMENT_RESUME_EDIT_LEASE_LOST:'旧请求已由恢复任务接管，请保留目前的草稿。',
+ PAYMENT_RESUME_OPERATION_INVALID:'当前优化操作编号不正确，请重新发起。',
+
  RESUME_REWRITE_NOT_ENABLED:'整份简历 AI 撰写服务还没有在当前环境开启。',
  AI_PROVIDER_NOT_CONFIGURED:'平台尚未配置完整简历撰写模型。',
  AI_PROVIDER_KEY_REJECTED:'AI 模型密钥验证失败，请检查平台配置。',
