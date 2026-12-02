@@ -55,6 +55,11 @@ export default {async scheduled(event,env){
     return Response.json({ok:false,error:'V5_WORKFLOW_CREATE_FAILED'},{status:503});
    const old=await env.MATCH_WORKFLOW.get(body.instance),status=await old.status();
    if(['queued','running','waiting'].includes(status?.status))return Response.json({ok:true,reused:true});
+   // This Workflow may have finished successfully by creating its next
+   // rollover cycle. Never restart that completed predecessor: the new cycle
+   // already holds the same D1-guarded business task.
+   if(status?.status==='complete'&&status?.output?.status==='ROLLED_OVER')
+    return Response.json({ok:true,rolled_over:true});
    if(['errored','complete'].includes(status?.status)&&status?.output?.status!=='COMPLETE'&&
     typeof old.restart==='function'){
     try{await old.restart();return Response.json({ok:true,recovered:true});}catch{}
