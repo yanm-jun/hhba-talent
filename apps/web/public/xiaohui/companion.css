@@ -22,3 +22,6 @@
 .hhba-pet[data-side=right] .hhba-pet-close{right:auto;left:1px}
 @media(max-width:700px){.hhba-pet{width:102px;height:102px}.hhba-pet-close{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.hhba-pet,.hhba-pet-pose{transition:none!important}}
+
+/* Keep the exposed portion easy to grab on touchscreens, without covering the page. */
+@media (pointer:coarse){.hhba-pet[data-hidden=true] .hhba-pet-hit{clip-path:polygon(5% 18%,24% 6%,76% 6%,95% 18%,100% 56%,92% 92%,8% 92%,0 56%)}.hhba-pet-close{width:34px;height:34px}}
