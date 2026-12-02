@@ -581,8 +581,8 @@ test('all 21 real V5 reports fit in a durable archive; legacy 20-row schema rema
  sqlite.close();
 });
 
-test('one streamed source is durably checkpointed and visible before final AI response',async()=>{
- const {env,sqlite}=fixture(),owner=await begin(env);
+test('streamed source is checkpointed instantly, but duplicate callbacks do not rewrite full R2 state',async()=>{
+ const {env,sqlite,blobs}=fixture(),owner=await begin(env);
  const claim=await v5Acquire(env,id,owner),state=await v5ReadState(env,id);
  state.search_profile={career_summary:'具有渠道团队管理及区域督导的真实工作背景',
   role_directions:['区域督导'],skills:['培训'],industry_experience:['零售']};
@@ -591,14 +591,14 @@ test('one streamed source is durably checkpointed and visible before final AI re
  env.HHBA_V5_STREAM_ENABLED='1';
  const candidate={company:'官网测试公司',title:'区域督导',location:'济南',
   source_url:'https://careers.example.cn/jobs/stream-123',source_snippet:'公开职位描述'};
- const modelResult={jobs:[candidate],research_summary:'独立企业官网岗位研究'};
+ const modelResult={jobs:[candidate,candidate],research_summary:'独立企业官网岗位研究'};
  const fullText=JSON.stringify(modelResult);
  const complete={status:'completed',output:[{type:'message',content:[{type:'output_text',text:fullText}]}],
   usage:{input_tokens:22,output_tokens:33}};
  let streamController;
  const stream=new ReadableStream({start(controller){
   streamController=controller;
-  const text='{"jobs":['+JSON.stringify(candidate)+',';
+  const text='{"jobs":['+JSON.stringify(candidate)+','+JSON.stringify(candidate)+',';
   controller.enqueue(new TextEncoder().encode('event: response.output_text.delta\n'+
    'data: '+JSON.stringify({type:'response.output_text.delta',delta:text})+'\n\n'));
  }});
@@ -626,5 +626,6 @@ test('one streamed source is durably checkpointed and visible before final AI re
  assert.equal(stored.candidates.length,1);
  assert.equal(stored.candidates[0].reference_status,'PENDING');
  assert.equal(stored.empty_searches,0);
+ assert.equal(blobs.size,5,'initial, setup, one provisional, final search and final commit only');
  sqlite.close();
 });
