@@ -41,8 +41,11 @@ export async function payApi(env,path,body){
  return payload;
 }
 export async function paymentUserId(env,phone){
- const secret=env?.HHBA_MATCH_LIMIT_PEPPER;
- if(typeof secret!=='string'||secret.length<24)throw failPay('PAYMENT_IDENTITY_SECRET_MISSING',503);
+ // Use a dedicated, server-only secret for payment identity. Do not
+ // repurpose or rotate the legacy V4 match pepper when enabling commerce.
+ // This change is only deployed before any real opcpay records exist.
+ const secret=env?.HHBA_OPCPAY_IDENTITY_SECRET;
+ if(typeof secret!=='string'||secret.length<32)throw failPay('PAYMENT_IDENTITY_SECRET_MISSING',503);
  // HHBA's auth_users uses phone as primary key; never forward phone numbers
  // to the payment merchant as user identifiers.
  return sha256Hex(secret+':hhba-opcpay-user-v1:'+phone);

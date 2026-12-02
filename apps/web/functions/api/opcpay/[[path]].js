@@ -38,7 +38,8 @@ export async function onRequest({request,env}){
       purchase_entry:caps.capabilities?.purchase_entry===true,
       consumption:caps.capabilities?.consumption===true,
       transaction_query:caps.capabilities?.transaction_query===true},
-    ...(accessProbe?{access_probe:accessProbe}:{}),
+    ...(accessProbe?{access_probe:{...accessProbe,
+      identity_secret_ready:typeof env?.HHBA_OPCPAY_IDENTITY_SECRET==='string'&&env.HHBA_OPCPAY_IDENTITY_SECRET.length>=32}}:{}),
     product:{enabled,billing_mode:product?.billing_mode||null,quota_unit:product?.quota_unit||null,
       selected_sku:sku?{sku_id:sku.sku_id,price:sku.price,currency:sku.currency,quota_amount:sku.quota_amount}:null}});
   }catch(e){
@@ -55,7 +56,13 @@ export async function onRequest({request,env}){
  if(request.method!==(['/state','/history'].includes(route)?'GET':'POST'))return jsonPay({ok:false,error:'METHOD_NOT_ALLOWED'},405);
  if(request.method==='POST'&&(!originOk(request)||!(request.headers.get('Content-Type')||'').startsWith('application/json')))
   return jsonPay({ok:false,error:'ORIGIN_REQUIRED'},403);
- let identity;try{identity=await paymentIdentity(env,request);}catch(e){return jsonPay({ok:false,error:'PAYMENT_LOGIN_REQUIRED'},401);}
+ let identity;try{identity=await paymentIdentity(env,request);}catch(e){
+  // Do not hide an operator configuration fault behind “please log in”.
+  // Neither the key nor the phone/token are returned to the client or log.
+  if(e?.code==='PAYMENT_IDENTITY_SECRET_MISSING')
+   return jsonPay({ok:false,error:'PAYMENT_IDENTITY_SECRET_MISSING'},503);
+  return jsonPay({ok:false,error:'PAYMENT_LOGIN_REQUIRED'},401);
+ }
  const userId=identity.id,db=env.HHBA_PNVS_AUTH_DB;
  try{
   if(route==='/history'){
