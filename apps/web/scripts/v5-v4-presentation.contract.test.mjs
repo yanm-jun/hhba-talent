@@ -45,3 +45,11 @@ test('a valid V5 report without career profile still allows original Word optimi
  assert.equal(result.profile.experience_years,null);
  assert.deepEqual(result.profile.target_roles,['区域督导']);
 });
+
+test('V5 opportunity panel receives actual reviewed-job and round counters without invented source totals',()=>{
+ const result=v5PresentationFromTask({status:'RUNNING',stage:'SEARCH',target:20,
+  candidates_found:17,jobs_reviewed:8,search_rounds:3,public_assets_reused:2,reports:[sample]});
+ assert.deepEqual(result.researchReport.v5_metrics,{jobs_reviewed:8,search_rounds:3,public_assets_reused:2});
+ assert.equal(result.researchReport.search_source_count,undefined);
+ assert.equal(result.researchReport.research_goal,undefined);
+});

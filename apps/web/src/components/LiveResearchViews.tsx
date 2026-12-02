@@ -111,6 +111,9 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
   (job.evidence_status==='RESEARCH_PENDING'||job.report_status==='RETRY_PENDING')).length;
  const awaitingVerification=Math.max(0,jobs.length-verified.length-aiReferences-verifying);
  const sourceCount=Number.isFinite(report?.search_source_count)&&Number(report?.search_source_count)>0?Number(report?.search_source_count):0;
+ const v5Metrics=report?.v5_metrics;
+ const v5Reviewed=Number.isSafeInteger(v5Metrics?.jobs_reviewed)?v5Metrics!.jobs_reviewed:'—';
+ const v5Rounds=Number.isSafeInteger(v5Metrics?.search_rounds)?v5Metrics!.search_rounds:'—';
  const discovered=Math.max(Number.isFinite(report?.discovered)?Number(report?.discovered):0,jobs.length);
  const employerGoal=report?.research_goal==='EMPLOYER_COVERAGE_V1'&&
   Number.isSafeInteger(report?.employer_target)&&Number(report?.employer_target)>0?
@@ -133,12 +136,14 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
    <p>点击每个研究阶段、企业和岗位，查看已经收到的真实资料。研究任务会在后台继续运行。</p>
   </div>
   <div className="hhba-rf-research-metrics" aria-label="真实研究成果统计">
-   <div><span>已接收检索来源</span><strong>{sourceCount}</strong></div>
-   <div><span>已建档岗位</span><strong>{jobs.length}</strong></div>
-   <div><span>已发现企业</span><strong>{employerCount}</strong></div>
+   <div><span>{v5Metrics?'已实际研究岗位':'已接收检索来源'}</span><strong>{v5Metrics?v5Reviewed:sourceCount}</strong></div>
+   <div><span>{v5Metrics?'已发现岗位线索':'已建档岗位'}</span><strong>{v5Metrics?discovered:jobs.length}</strong></div>
+   <div><span>{v5Metrics?'已有报告企业':'已发现企业'}</span><strong>{employerCount}</strong></div>
    <div><span>已交付报告</span><strong>{ready.length}</strong></div>
   </div>
-  <p className="hhba-rf-coverage-hint">已记录 {employerCount} 家有具体岗位线索的企业，其中 {companies.length} 家有当前可展开的档案。企业名称和招聘详情仍需独立核验；检索网页数不是企业数，新增报告按匹配分从高到低展示。</p>
+  <p className="hhba-rf-coverage-hint">{v5Metrics?
+   <>V5 已记录 {discovered} 条候选岗位线索、研究轮次 {v5Rounds}，其中有 {companies.length} 家企业的完整报告可展开。独立检索来源总数未提供，不将其显示为零。</>:
+   <>已记录 {employerCount} 家有具体岗位线索的企业，其中 {companies.length} 家有当前可展开的档案。企业名称和招聘详情仍需独立核验；检索网页数不是企业数，新增报告按匹配分从高到低展示。</>}</p>
   {employerGoal>0&&<section className="hhba-rf-employer-progress" aria-label="企业研究覆盖进度">
    <div className="hhba-rf-employer-progress-title"><strong>企业研究覆盖</strong><span>{employerCount} / {employerGoal} 家</span></div>
    <div className="hhba-rf-employer-progress-track" role="progressbar" aria-label="不同企业的具体岗位研究覆盖"
@@ -166,7 +171,9 @@ export function OpportunityResearchView({profile,report,jobs,ready,progressMessa
     {openedStage===stage.id&&<div className="hhba-rf-stage-details" id={'hhba-rf-stage-'+stage.id}>
      {stage.id==='profile'&&(directions.length?<div className="hhba-rf-role-cloud">{directions.map((direction,i)=><span key={i}>{direction}</span>)}</div>:<p className="hhba-rf-research-copy">目前还没有可展示的职业方向，请在「职业画像」中查看简历分析状态。</p>)}
      {stage.id==='sources'&&<>
-      <p className="hhba-rf-honest-note">后台累计记录 {sourceCount} 条公开检索来源、{discovered} 条候选岗位线索；当前有 {companies.length} 家企业具备可查看的岗位档案。来源累计量不代表已经核验的企业数量。</p>
+      <p className="hhba-rf-honest-note">{v5Metrics?
+       <>V5 已记录研究轮次 {v5Rounds}、已实际研究岗位 {v5Reviewed}、候选线索 {discovered}；当前 {companies.length} 家企业具备完整报告。没有来源总量时不会虚构检索条数。</>:
+       <>后台累计记录 {sourceCount} 条公开检索来源、{discovered} 条候选岗位线索；当前有 {companies.length} 家企业具备可查看的岗位档案。来源累计量不代表已经核验的企业数量。</>}</p>
       {companies.length?<div className="hhba-rf-company-list">{companies.map(company=><div key={company.key} className="hhba-rf-company-item">
        <button type="button" className="hhba-rf-company-trigger" aria-expanded={selectedCompany===company.key} onClick={()=>setSelectedCompany(current=>current===company.key?null:company.key)}>
         <span className="hhba-rf-company-icon"><BriefcaseBusiness size={17}/></span>

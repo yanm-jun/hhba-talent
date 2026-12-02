@@ -79,11 +79,14 @@ export function v5PresentationFromTask(task){
  const phase=task.stage||task.phase||'';
  const progressStage=phase==='PROFILE'?'parsing':phase==='SEARCH'?'searching':
   phase==='REPORT'?'writing':phase==='COMPLETE'?'scoring':'waiting';
+ const validCount=value=>Number.isSafeInteger(value)&&value>=0?value:undefined;
  const researchReport={profile:profile||v5ProfileToV4({}),
   rounds:[],excluded_count:0,
-  discovered:Math.max(0,Number(task.candidates_found)||0),
-  concrete_count:jobs.length,final_target:Math.max(1,Number(task.target)||20),
-  research_goal:'EMPLOYER_COVERAGE_V1'};
+  discovered:validCount(task.candidates_found)??jobs.length,
+  concrete_count:jobs.length,final_target:Math.max(1,validCount(task.target)||20),
+  v5_metrics:{jobs_reviewed:validCount(task.jobs_reviewed),
+   search_rounds:validCount(task.search_rounds),
+   public_assets_reused:validCount(task.public_assets_reused)}};
  return {jobs,profile,researchReport,progressStage,
   pending:task.status==='RUNNING',failed:!!task.last_error_code&&task.status==='RUNNING',
   omitted:(Array.isArray(task.reports)?task.reports.length:0)-jobs.length};
