@@ -2,6 +2,8 @@ import {Suspense,lazy,useEffect,useMemo,useRef,useState,type ChangeEvent,type CS
 import {ArrowLeft,ArrowRight,FileText,FileUp,BriefcaseBusiness,LockKeyhole,ChevronDown,RefreshCw,ShieldCheck,ExternalLink,XCircle,CheckCircle2,BookmarkCheck,Sparkles,LoaderCircle} from 'lucide-react';
 import {Shell} from '../components/Shell';
 import {HHBASiriReferenceOrb} from '../components/HHBASiriReferenceOrb';
+import {CandidateMatchNativeDialog} from '../components/CandidateMatchNativeDialog';
+import {v5PresentationFromTask} from '../services/v5V4Presentation.mjs';
 import type {User} from '../services/api';
 import {getRealAuthToken} from '../services/realAuth';
 import {extractResumeTextLocally,redactResumeTextLocally} from '../services/resumeMatch';
@@ -16,6 +18,9 @@ import '../styles/v5-candidate-workspace.css';
 import '../styles/v5-legacy-20261124.css';
 import '../styles/consumer-v5.css';
 import '../styles/v5-p1-experience.css';
+import '../styles/resume-match.css';
+import '../styles/consumer-match.css';
+import '../styles/v5-v4-unified.css';
 
 type V5Report={
  company:string;title:string;location:string;source_url:string;source_status:string;
@@ -63,6 +68,7 @@ async function api<T>(route:string,method:'GET'|'POST'='GET',payload?:unknown):P
  return data;
 }
 export function V5TestPage({user}:{user:User|null}){
+ const [classicDialogOpen,setClassicDialogOpen]=useState(true);
  const [dragging,setDragging]=useState(false),[ready,setReady]=useState<Status|null>(null),[readinessError,setReadinessError]=useState(''),[readinessChecking,setReadinessChecking]=useState(true),[taskId,setTaskId]=useState<string|null>(null),
   [task,setTask]=useState<V5Task|null>(null),[fileName,setFileName]=useState(''),
   [resume,setResume]=useState(''),[role,setRole]=useState(''),[city,setCity]=useState(''),
@@ -80,6 +86,9 @@ export function V5TestPage({user}:{user:User|null}){
  const lastQualifiedRef=useRef<{taskId:string;count:number}|null>(null);
  const manuallySelectedView=useRef(false);
  const loggedIn=!!user?.account_types?.includes('candidate')&&!!getRealAuthToken();
+ const classicSkin=typeof window!=='undefined'&&window.location.pathname!=='/candidate/v5-test';
+ const classicPresentation=useMemo(()=>v5PresentationFromTask(task),[task]);
+ const classicWord=wordResumes.find(item=>item.id===selectedWordId&&/\.docx$/i.test(item.name));
  const rawReports=task?.reports||[];
  const reports=useMemo(()=>{
   const query=reportFilter.trim().toLocaleLowerCase();
@@ -156,6 +165,7 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setReadinessChecking(false);}
  };
  const activateTask=(id:string)=>{
+  setClassicDialogOpen(true);
   currentTaskIdRef.current=id;lastQualifiedRef.current=null;
   setTaskId(id);setTask(null);setSelectedReportId(null);setOpenPanel(null);
   setReportFilter('');setSortMode('quality');setError('');
@@ -358,8 +368,8 @@ export function V5TestPage({user}:{user:User|null}){
   }catch(e){setError(e instanceof Error?e.message:'启动失败');}
   finally{setBusy(false);}
  };
- const cancel=async()=>{
-  if(!taskId||busy||!window.confirm('停止当前后台研究？已完成的匹配报告将加密保留，在保存期限内仍可查看。'))return;
+ const cancel=async(confirmFirst=true)=>{
+  if(!taskId||busy||(confirmFirst&&!window.confirm('停止当前后台研究？已完成的匹配报告将加密保留，在保存期限内仍可查看。')))return;
   setBusy(true);setError('');
   try{
    const stopped=await api<{warning?:string;auto_archive_saved?:boolean}>('/cancel','POST',{task_id:taskId});
@@ -408,8 +418,113 @@ export function V5TestPage({user}:{user:User|null}){
   finally{setBusy(false);}
  };
  const completion=useMemo(()=>Math.min(100,Math.round(count/20*100)),[count]);
+ // The public candidate route uses V4's existing design and report/Word
+ // components, while all task ownership, background SSE and archival still
+ // come from this V5 controller. Internal /candidate/v5-test keeps the
+ // original V5 diagnostic workspace until compatibility QA is complete.
+ if(classicSkin&&taskId){
+  const reportSnapshot={
+   matches:classicPresentation.jobs,
+   profile:classicPresentation.profile,
+   disclaimer:'岗位研究与匹配分仅供参考；投递条件以招聘来源为准。'
+  };
+  const active=task?.status==='RUNNING'||!task;
+  const saved=task?.status==='ARCHIVED'||archives.some(x=>x.task_id===taskId);
+  const availableToArchive=!!task?.reports?.length&&!active&&!saved;
+  const canNew=task&&task.status!=='RUNNING';
+  const label=task?.status==='ARCHIVED'?'已长期保存':task?.status==='COMPLETE'?'研究已完成':
+   task?.status==='CANCELLED'?'研究已停止':'后台研究正在进行';
+  return <Shell user={user}>
+   <main className="hhba-ai-page hhba-v5-v4-surface hhba-v5-resume-workspace">
+    <nav className="hhba-ai-breadcrumb"><a href="/candidate/account"><ArrowLeft size={15}/> 工作台</a>
+     <span>/</span><strong>简历智能匹配</strong></nav>
+    <div className="hhba-ai-hero">
+     <div className="hhba-ai-kicker"><BriefcaseBusiness size={16}/> 汇方职场 · HHBA · AI JOB MATCH</div>
+     <h1>你的未来，不止于此</h1>
+     <p>你的职业研究已经保留在个人账户中。可以随时打开研究窗口，查看 V5 已完成的报告。</p>
+    </div>
+    {error&&<p className="hhba-ai-error" role="alert"><XCircle size={17}/>{friendlyError(error)}</p>}
+    <section className="hhba-v5-classic-status" aria-label="岗位研究任务">
+     <div className="hhba-v5-classic-status-top">
+      <div><span className={'hhba-v5-classic-status-bullet'+(active?' is-running':'')}/>
+       <strong>{label}</strong></div>
+      <span>完整报告 <b>{task?.qualified_reports??'—'}</b> / 20</span>
+     </div>
+     <div className="hhba-v5-classic-meter" role="progressbar" aria-label="已完成报告"
+      aria-valuenow={Math.min(20,task?.qualified_reports||0)} aria-valuemin={0} aria-valuemax={20}>
+      <span style={{width:Math.min(100,(task?.qualified_reports||0)*5)+'%'}}/>
+     </div>
+     <p>{task?.last_event?.kind?v5EventText(task.last_event):
+      active?'后台持续执行。关闭研究窗口不会终止任务，重新进入后可恢复进度。':'研究记录已经保存。'}</p>
+     <div className="hhba-v5-classic-actions">
+      <button type="button" className="hhba-v5-classic-primary" onClick={()=>setClassicDialogOpen(true)}>
+       <FileText size={17}/> {classicDialogOpen?'正在查看研究窗口':'打开研究报告'} <ArrowRight size={16}/>
+      </button>
+      {availableToArchive&&<button type="button" disabled={busy} onClick={()=>{void saveArchive();}}>
+       <BookmarkCheck size={16}/> 保存到我的报告
+      </button>}
+      {canNew&&<button type="button" disabled={busy} onClick={()=>{
+       currentTaskIdRef.current=null;lastQualifiedRef.current=null;
+       sessionStorage.removeItem('hhba:v5-test-task-id');setTaskId(null);
+       setTask(null);setClassicDialogOpen(true);setResume('');setFileName('');
+       setSelectedResumeId(null);
+      }}>开始新匹配</button>}
+     </div>
+     {classicPresentation.omitted>0&&<p role="status" className="hhba-v5-classic-warning">
+      {classicPresentation.omitted} 份保存的报告信息还不满足完整卡片展示条件，系统不会补造缺失的职位证据。
+     </p>}
+     <div className="hhba-v5-classic-word-selector">
+      <label htmlFor="hhba-v5-classic-word">优化简历使用的原 Word</label>
+      {wordResumes.some(x=>/\.docx$/i.test(x.name))?
+       <select id="hhba-v5-classic-word" value={selectedWordId} onChange={e=>setSelectedWordId(e.target.value)}>
+        <option value="">请选择已保存的 DOCX</option>
+        {wordResumes.filter(x=>/\.docx$/i.test(x.name)).map(x=>
+         <option key={x.id} value={x.id}>{x.name}</option>)}
+       </select>:
+       <p>请先在<a href="/candidate/account/resume">我的简历</a>中保存原 DOCX，再针对岗位进行保留格式的优化。</p>}
+     </div>
+    </section>
+    {history.length>0&&<details className="hhba-v5-classic-history">
+     <summary>最近研究任务 · {history.length}</summary>
+     {history.map(row=><button key={row.task_id} type="button" disabled={busy}
+      onClick={()=>{
+       activateTask(row.task_id);
+       sessionStorage.setItem('hhba:v5-test-task-id',row.task_id);
+       void refresh(row.task_id).catch(e=>setError(e instanceof Error?e.message:'读取历史失败'));
+      }}>{new Date(row.updated_at_ms).toLocaleDateString('zh-CN')} · {row.state==='RUNNING'?'研究中':row.state==='COMPLETE'?'已完成':'已停止'}</button>)}
+    </details>}
+    {archives.length>0&&<details className="hhba-v5-classic-history">
+     <summary>长期保存的报告 · {archives.length}</summary>
+     {archives.map(row=><button key={row.task_id} type="button" disabled={busy}
+      onClick={()=>{void viewArchive(row.task_id);}}>查看 {row.report_count} 份已存报告</button>)}
+    </details>}
+    {classicDialogOpen&&<CandidateMatchNativeDialog
+     result={reportSnapshot}
+     researchReport={classicPresentation.researchReport}
+     researchJobs={classicPresentation.jobs}
+     pending={active}
+     taskFailed={!!task?.last_error_code&&active}
+     progressStage={classicPresentation.progressStage}
+     progressActivity={task?.last_event?.kind?{
+      stage:classicPresentation.progressStage,
+      message:v5EventText(task.last_event),
+      candidate_links:task?.candidates_found||0
+     }:undefined}
+     sourceText={resume||undefined}
+     sourceResume={classicWord}
+     accountScope={String(user?.id||'')}
+     initialMinimized={false}
+     onClose={()=>setClassicDialogOpen(false)}
+     onTerminate={()=>{void cancel(false);}}
+     onRetryFailedTask={task?.status==='RUNNING'&&task.last_error_code?()=>{
+      void api('/step','POST',{task_id:taskId}).then(()=>refresh(taskId))
+       .catch(e=>setError(e instanceof Error?e.message:'任务恢复失败'));
+     }:undefined}/>}
+   </main>
+  </Shell>;
+ }
  return <Shell user={user}>
-  <main className="v5-page">
+  <main className={'v5-page'+(classicSkin?' hhba-ai-page hhba-v5-v4-surface':'')}>
    <nav className="v5-topline" aria-label="页面导航">
     <a className="v5-back" href="/candidate/account"><ArrowLeft size={15}/> 工作台</a>
     <span className="v5-crumb-separator">/</span>
@@ -475,8 +590,8 @@ export function V5TestPage({user}:{user:User|null}){
       <p>{(task.career_profile.industry_experience||[]).join(' · ')||'未形成可核实的行业总结'}</p>
      </div>:<p role="status">正在依据完整简历提取职业画像；仅展示已保存的分析结果。</p>}
     </section>:null}
-    {!taskId?<div className="v5-onboarding">
-     <section className="v5-panel v5-upload-panel" aria-label="开始匹配">
+    {!taskId?<div className="v5-onboarding hhba-ai-layout">
+     <section className="v5-panel v5-upload-panel hhba-ai-upload" aria-label="开始匹配">
       <header className="v5-upload-heading">
        <h2 className="v5-field-heading"><FileUp size={20}/> 1. 上传简历</h2>
        <p className="v5-field-help">支持 Word（DOCX）和 PDF 文件。</p>
@@ -498,7 +613,7 @@ export function V5TestPage({user}:{user:User|null}){
         </button>)}
        </div>
       </details>:null}
-      <label className={'v5-dropzone'+(dragging?' is-dragging':'')}
+      <label className={'v5-dropzone hhba-ai-drop'+(dragging?' is-dragging':'')}
        onDragOver={event=>{event.preventDefault();if(!busy)setDragging(true);}}
        onDragLeave={event=>{event.preventDefault();setDragging(false);}}
        onDrop={event=>{
@@ -541,13 +656,13 @@ export function V5TestPage({user}:{user:User|null}){
         <input type="checkbox" checked={archiveConsent} onChange={e=>setArchiveConsent(e.target.checked)}/>
         <span>可选：我单独授权本次匹配结束或主动停止后，将已完成报告、职业画像、真实研究记录及简历经历引文加密长期保存至个人账户，直到主动删除；不包含原简历全文。不勾选仅临时保存约 23 小时。</span>
        </label>
-      <button className="v5-primary v5-primary-wide" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
+      <button className="v5-primary v5-primary-wide hhba-ai-submit" type="button" disabled={busy||!testsReady||!consent||resume.replace(/\s/g,'').length<40||resume.length>MAX_V5_RESUME_LENGTH}
        onClick={()=>{void start();}}>
        {busy?'正在读取或启动任务…':!testsReady?'匹配服务暂未就绪':'开始智能匹配'} <ArrowRight size={17}/>
       </button>
      </section>
-     <aside className="v5-aside" aria-label="服务说明">
-      <div className="v5-panel v5-aside-card">
+     <aside className="v5-aside hhba-ai-aside" aria-label="服务说明">
+      <div className="v5-panel v5-aside-card hhba-ai-aside-card">
        <h2>只需三步</h2>
        <ol className="v5-legacy-steps">
         <li>上传简历</li>
