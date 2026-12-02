@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {paymentEnabled,paymentProfile,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../functions/_lib/opcpay-bridge.js';
+import {payApi,paymentEnabled,paymentProfile,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../functions/_lib/opcpay-bridge.js';
 
 const uuid=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
 function fakeDb(){
@@ -221,4 +221,30 @@ test('client issues one operation ID per initiated rewrite and reuses it across 
  assert.match(whole,/billing_operation_id:crypto\.randomUUID/);
  const step=fs.readFileSync(new URL('../functions/api/resume-rewrite-step.js',import.meta.url),'utf8');
  assert.match(step,/body\.draft\?\.billing_operation_id/);
+});
+
+test('without any paid match no edit operation can start',async()=>{
+ const db=fakeDb();
+ await assert.rejects(reserveResumeEdit(env(db),'usr-free','one-op'),{code:'PAYMENT_RESUME_EDITS_EXHAUSTED'});
+});
+test('vendor redirects are not followed and expose no paid service readiness',async()=>{
+ const db=fakeDb(),previous=globalThis.fetch;
+ let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('',{status:302,headers:{Location:'https://untrusted.example/pay'}});};
+ try{
+  await assert.rejects(payApi(env(db),'/product'),{code:'PAYMENT_PROVIDER_UNEXPECTED_REDIRECT'});
+  assert.equal(calls,1);
+ }finally{globalThis.fetch=previous;}
+});
+test('the provider rejects wrong credentials without revealing raw response details',async()=>{
+ const db=fakeDb(),previous=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({error:'secret data',error_code:'INVALID_API_KEY'}),{status:401});
+ try{
+  await assert.rejects(payApi(env(db),'/product'),{code:'PAYMENT_PROVIDER_KEY_REJECTED'});
+ }finally{globalThis.fetch=previous;}
+});
+test('personal center reads only signed in entitlement and account-owned order history',()=>{
+ const source=fs.readFileSync(new URL('../functions/api/opcpay/[[path]].js',import.meta.url),'utf8');
+ assert.match(source,/paymentIdentity\(env,request\)/);
+ assert.match(source,/WHERE user_id=\? ORDER BY created_at DESC LIMIT 8/);
 });
