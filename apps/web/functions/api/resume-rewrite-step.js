@@ -14,6 +14,7 @@ import {selectProvider} from '../_lib/resume-ai-provider.js';
 import {hydrateVerifiedJobRequirements} from '../_lib/job-jd-archive.js';
 import {runResumeEditorialAgent} from '../_lib/resume-rewrite-agent.js';
 import {claimAiCheckpoint} from '../_lib/ai-checkpoint-claim.js';
+import {paymentEnabled,paymentUserId,paidResumeJobKey,assertResumeEditStarted} from '../_lib/opcpay-bridge.js';
 import {issueCheckpoint,verifyCheckpoint,publicDraft}
  from '../_lib/resume-rewrite-checkpoint.js';
 
@@ -69,6 +70,10 @@ export async function onRequestPost({request,env}){
  let trustedJob;
  try{trustedJob=await hydrateVerifiedJobRequirements(env,body.job);}
  catch(e){return reject(String(e?.message||'JD_VERSION_NOT_AVAILABLE'),409)}
+ if(paymentEnabled(env)){
+  try{await assertResumeEditStarted(env,await paymentUserId(env,account),await paidResumeJobKey(trustedJob));}
+  catch(e){return reject(e?.code||'PAYMENT_RESUME_EDITS_EXHAUSTED',e?.status||402);}
+ }
  try{
   await verifyCheckpoint({env,account,blocks:body.blocks,
    job:trustedJob,draft:body.draft,token:body.checkpoint});

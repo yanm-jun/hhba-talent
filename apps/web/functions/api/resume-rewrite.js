@@ -7,6 +7,7 @@ import {selectProvider} from '../_lib/resume-ai-provider.js';
 import {hydrateVerifiedJobRequirements} from '../_lib/job-jd-archive.js';
 import {runResumeEditorialAgent} from '../_lib/resume-rewrite-agent.js';
 import {issueCheckpoint} from '../_lib/resume-rewrite-checkpoint.js';
+import {paymentEnabled,paymentUserId,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../_lib/opcpay-bridge.js';
 import {responseJson as json,rejectJson as reject,rewriteActive as active,
  rewriteOriginOK as originOK,rewriteRequestJson as boundedJson,
  candidateIdentity,rewriteContinuationActive} from '../_lib/resume-rewrite-http.js';
@@ -36,6 +37,12 @@ export async function onRequestPost({request,env}){
  let trustedJob;
  try{trustedJob=await hydrateVerifiedJobRequirements(env,body.job);}
  catch(e){return reject(String(e?.message||'JD_VERSION_NOT_AVAILABLE'),409)}
+ let paidEditId;
+ if(paymentEnabled(env)){
+  try{paidEditId=await reserveResumeEdit(env,await paymentUserId(env,account),await paidResumeJobKey(trustedJob));}
+  catch(e){return reject(e?.code||'PAYMENT_RESUME_EDITS_EXHAUSTED',e?.status||402);}
+ }
+ const deliver=async result=>{if(paidEditId)await finishResumeEdit(env,paidEditId,true);return json(result);};
  try{
   // All requests remain explicit-consent, candidate-only and local to this
   // draft. The model may choose further editorial tools, not privileged I/O.
@@ -43,7 +50,7 @@ export async function onRequestPost({request,env}){
   const base=await generateTailoredResume({
    env,blocks:body.blocks,job:trustedJob,signal
   });
-  if(env?.HHBA_RESUME_AGENT_ENABLED==='0')return json(base);
+  if(env?.HHBA_RESUME_AGENT_ENABLED==='0')return deliver(base);
   const author=selectProvider(env,'resume_rewrite');
   let reviewer;
   try{reviewer=selectProvider(env,'resume_reviewer');}
@@ -61,9 +68,9 @@ export async function onRequestPost({request,env}){
    if(resumable&&autonomous.autonomy?.needs_more_work){
     const token=await issueCheckpoint({env,account,blocks:body.blocks,
      job:trustedJob,draft:autonomous});
-    return json({...autonomous,continuation:{enabled:true,checkpoint:token}});
+    return deliver({...autonomous,continuation:{enabled:true,checkpoint:token}});
    }
-   return json(autonomous);
+   return deliver(autonomous);
   }catch(e){
    // The independent initial writer+reviewer may already have produced a
    // trustworthy draft. Keep it, but never claim the autonomous passes ran.
@@ -71,10 +78,11 @@ export async function onRequestPost({request,env}){
    const code=typeof e?.message==='string'&&e.message.startsWith('AI_PROVIDER_')?
     e.message:'AI_AGENT_REVIEW_UNAVAILABLE';
    console.warn('HHBA_AI_AGENT_REVIEW_INCOMPLETE',code);
-   return json({...base,autonomy:{enabled:true,rounds:0,stop_reason:'tool_unavailable',
+   return deliver({...base,autonomy:{enabled:true,rounds:0,stop_reason:'tool_unavailable',
     needs_more_work:true,tools_used:[]}});
   }
  }catch(e){
+  if(paidEditId)await finishResumeEdit(env,paidEditId,false).catch(()=>{});
   const allowed=new Set(['INVALID_REWRITE_INPUT','AI_PROVIDER_NOT_CONFIGURED',
    'AI_PROVIDER_UNSUPPORTED','AI_PROVIDER_RATE_LIMITED',
    'AI_PROVIDER_KEY_REJECTED','AI_PROVIDER_BALANCE_INSUFFICIENT',

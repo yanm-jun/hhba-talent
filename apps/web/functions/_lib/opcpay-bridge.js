@@ -112,6 +112,17 @@ export async function assertPaidMatchStarted(env,userId,taskId){
   .bind(taskId,userId).first();
  if(!row||row.status!=='STARTED')throw failPay('PAYMENT_MATCH_NOT_AUTHORIZED',402);
 }
+export async function paidResumeJobKey(job){
+ const url=String(job?.official_url||'');
+ if(!url.startsWith('https://'))throw failPay('PAYMENT_RESUME_JOB_INVALID',400);
+ return sha256Hex('hhba-opcpay-resume-job-v1:'+url);
+}
+export async function assertResumeEditStarted(env,userId,jobKey){
+ if(!paymentEnabled(env))return;
+ const row=await env.HHBA_PNVS_AUTH_DB.prepare("SELECT status FROM hhba_opcpay_edits WHERE user_id=? AND job_key=?")
+  .bind(userId,jobKey).first();
+ if(!row||row.status!=='COMPLETED')throw failPay('PAYMENT_RESUME_EDITS_EXHAUSTED',402);
+}
 export async function reserveResumeEdit(env,userId,jobKey){
  if(!paymentEnabled(env))return false;
  if(!paymentConfigured(env))throw failPay('PAYMENT_NOT_CONFIGURED',503);

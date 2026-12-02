@@ -1,6 +1,7 @@
 // Candidate-only, opt-in, server-side AI resume suggestion route.
 // No API key, resume content or session token is stored in D1 or response logs.
 import {sessionOfBearer,getUserByPhone,sha256Hex} from '../_lib/real-auth.js';
+import {paymentEnabled,paymentUserId,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../_lib/opcpay-bridge.js';
 import {generateSuggestions,selectProvider} from '../_lib/resume-ai-provider.js';
 import {hydrateVerifiedJobRequirements} from '../_lib/job-jd-archive.js';
 import {preparePriorMatchAnalysis} from '../_lib/resume-match-analysis-handoff.js';
@@ -87,11 +88,12 @@ export async function onRequestPost({request,env}){
  if(!active(env))return fail('RESUME_OPTIMIZATION_NOT_ENABLED',503);
  const db=env.HHBA_PNVS_AUTH_DB;
  try{selectProvider(env);}catch{return fail('AI_PROVIDER_NOT_CONFIGURED',503);}
- let session;
+ let session,paymentUser;
  try{session=await sessionOfBearer(db,request,Date.now());
   if(!session)return fail('SESSION_INVALID',401);
   const user=await getUserByPhone(db,session.phone);
   if(user?.role!=='candidate')return fail('FORBIDDEN',403);
+  if(paymentEnabled(env))paymentUser=await paymentUserId(env,session.phone);
  }catch{return fail('SESSION_INVALID',401);}
  let input;
  try{input=await readSmallJson(request);}catch(error){return error?.message==='OPTIMIZATION_PAYLOAD_TOO_LARGE'?fail('OPTIMIZATION_PAYLOAD_TOO_LARGE',413):fail('INVALID_REQUEST',400);}
@@ -121,6 +123,15 @@ export async function onRequestPost({request,env}){
    if(lease.renew)renewTimer=setInterval(()=>{void lease.renew().catch(()=>{});},60000);
   }
  }catch{return fail('RESUME_OPTIMIZATION_DB_NOT_READY',503);}
+ let paidEditId;
+ if(paymentEnabled(env)){
+  try{paidEditId=await reserveResumeEdit(env,paymentUser,await paidResumeJobKey(trustedJob));}
+  catch(e){
+   if(renewTimer)clearInterval(renewTimer);
+   if(lease)await lease.release().catch(()=>{});
+   return fail(e?.code||'PAYMENT_RESUME_EDITS_EXHAUSTED',e?.status||402);
+  }
+ }
  // Mask common contact identifiers before third-party processing.
  const blocks=input.blocks.map(b=>({id:b.id,section:b.section,text:redact(b.text),...(b.paragraphEditable===true?{paragraphEditable:true}:{}),...(Number.isSafeInteger(b.occurrence)&&Number.isSafeInteger(b.occurrenceCount)&&b.wordContext?{occurrence:b.occurrence,occurrenceCount:b.occurrenceCount,wordContext:{paragraph:b.wordContext.paragraph,previous:redact(String(b.wordContext.previous||'')),next:redact(String(b.wordContext.next||''))}}:{})}));
  const priorAnalysis=preparePriorMatchAnalysis(input.job.prior_match_analysis,trustedJob,redact);
@@ -150,11 +161,13 @@ export async function onRequestPost({request,env}){
    pending:whole.pendingIds.length,suggestions:suggestions.length,
    pause_reason:whole.pauseReason||null
   }));
+  if(paidEditId)await finishResumeEdit(env,paidEditId,true);
   return send({ok:true,kind:'HHBA_RESUME_OPTIMIZATION_V1',provider:result.provider,suggestions,
    ...(whole?{pending_block_ids:whole.pendingIds,...(Object.keys(whole.reviewFeedback||{}).length?{review_feedback:whole.reviewFeedback}:{}),...(whole.pauseReason?{pause_reason:whole.pauseReason}:{})}:{}),
    jd_version_id:trustedJob.jd_version_id||null,jd_source_status:trustedJob.source_status,
    disclaimer:'建议仅用于优化表达，用户须逐条核实；不会修改原始简历或自动提高岗位匹配分。'});
  }catch(error){
+  if(paidEditId)await finishResumeEdit(env,paidEditId,false).catch(()=>{});
   const allowed=new Set(['AI_PROVIDER_NOT_CONFIGURED','AI_PROVIDER_UNSUPPORTED',
    'AI_PROVIDER_KEY_REJECTED','AI_PROVIDER_BALANCE_INSUFFICIENT',
    'AI_PROVIDER_RATE_LIMITED','AI_PROVIDER_REQUEST_REJECTED',
