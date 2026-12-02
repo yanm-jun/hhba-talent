@@ -18,6 +18,17 @@ export async function onRequest({request,env}){
   if(!paymentCredentialsConfigured(env))return jsonPay({ok:true,configured:false,ready:false});
   try{
    const [caps,product]=await Promise.all([payApi(env,'/capabilities'),payApi(env,'/product')]);
+   // Read-only upstream entitlement health probe for a synthetic, never
+   // billable account. Does not purchase, consume, disclose a real user, or
+   // reveal provider response bodies. Only executes on an explicit request.
+   let accessProbe;
+   if(new URL(request.url).searchParams.get('probe_access')==='1'){
+    try{
+     const access=await paymentAccess(env,'0000000000000000000000000000000000000000000000000000000000000000');
+     accessProbe={ok:true,received_decision:typeof access?.decision==='string',
+      returned_quota_unit:typeof access?.quota_unit==='string'};
+    }catch(e){accessProbe={ok:false,code:/^PAYMENT_[A-Z_]+$/.test(e?.code||'')?e.code:'PAYMENT_PROVIDER_ERROR'};}
+   }
    const sku=findMatchSku(product),enabled=product?.capability_status==='ENABLED'&&
     product?.billing_mode==='QUANTITY'&&product?.quota_unit==='COUNT'&&!!sku;
    return jsonPay({ok:true,configured:caps.provider_configured===true,
@@ -27,6 +38,7 @@ export async function onRequest({request,env}){
       purchase_entry:caps.capabilities?.purchase_entry===true,
       consumption:caps.capabilities?.consumption===true,
       transaction_query:caps.capabilities?.transaction_query===true},
+    ...(accessProbe?{access_probe:accessProbe}:{}),
     product:{enabled,billing_mode:product?.billing_mode||null,quota_unit:product?.quota_unit||null,
       selected_sku:sku?{sku_id:sku.sku_id,price:sku.price,currency:sku.currency,quota_amount:sku.quota_amount}:null}});
   }catch(e){
@@ -175,6 +187,8 @@ export async function onRequest({request,env}){
     checked_at:result.checked_at||null,action_id:row.action_id});
  }catch(e){
   const code=/^PAYMENT_[A-Z_]+$/.test(e?.code||'')?e.code:'PAYMENT_SERVICE_UNAVAILABLE';
+  // Stable category only; never print phone, user ID, tokens, upstream response or key.
+  if(route==='/state')console.warn('HHBA_OPCPAY_STATE_CHECK_FAILED',JSON.stringify({code}));
   return jsonPay({ok:false,error:code},e?.status||503);
  }
 }

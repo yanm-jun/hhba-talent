@@ -262,3 +262,15 @@ test('a verified PAID or REFUNDED checkout cannot stay in pending purchase when 
  assert.match(route,/observed\.status==='PAID'\|\|observed\.status==='REFUNDED'/);
  assert.match(route,/PAYMENT_ORDER_COMPLETED/);
 });
+
+test('provider access diagnostic is read only and never uses a real user identifier',()=>{
+ const route=fs.readFileSync(new URL('../functions/api/opcpay/[[path]].js',import.meta.url),'utf8');
+ const client=fs.readFileSync(new URL('../src/services/opcpay.ts',import.meta.url),'utf8');
+ assert.match(route,/probe_access/);
+ assert.match(route,/paymentAccess\(env,'0{64}'\)/);
+ assert.match(route,/HHBA_OPCPAY_STATE_CHECK_FAILED/);
+ assert.match(client,/PAYMENT_PROVIDER_REJECTED/);
+ assert.match(client,/PAYMENT_LOGIN_REQUIRED/);
+ assert.match(client,/PAYMENT_IDENTITY_SECRET_MISSING/);
+ assert.doesNotMatch(route,/console\.(?:warn|log)\([^\n]*(?:session\.phone|userId|opcpay_api_key)/);
+});
