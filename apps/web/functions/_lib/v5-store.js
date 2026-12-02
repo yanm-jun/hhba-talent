@@ -2,6 +2,7 @@
 // a single atomic task lease. All CVs, evidence and reports remain AES-GCM
 // encrypted in a completely separate private R2 namespace.
 import {validId,v5RememberJournal} from './v5-core.js';
+import {v5CheckpointEncode,v5CheckpointDecode} from './v5-checkpoint-codec.js';
 const enc=new TextEncoder(),dec=new TextDecoder(),PREFIX='v5-secure-tasks/';
 export const V5_TTL=23*3600*1000;
 export const v5Error=(code,status=503)=>Object.assign(new Error(code),{code,status});
@@ -41,7 +42,7 @@ export async function v5ReadState(env,id){
   const bytes=new Uint8Array(await object.arrayBuffer());
   const decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),
    additionalData:enc.encode('v5:'+id)},await aesKey(env),bytes.subarray(12));
-  state=JSON.parse(dec.decode(decrypted));
+  state=JSON.parse(await v5CheckpointDecode(new Uint8Array(decrypted)));
  }catch{throw v5Error('V5_STATE_DECRYPT_FAILED');}
  if(!state||state.id!==id||state.version!==5)throw v5Error('V5_STATE_INVALID');
  return state;
@@ -50,8 +51,9 @@ export async function v5WriteState(env,state){
  if(!validId(state?.id)||state.version!==5)throw v5Error('V5_STATE_INVALID');
  const key=newSnapshotKey(state.id);
  const iv=crypto.getRandomValues(new Uint8Array(12));
+ const cleartext=await v5CheckpointEncode(JSON.stringify(state));
  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,
-  additionalData:enc.encode('v5:'+state.id)},await aesKey(env),enc.encode(JSON.stringify(state)));
+  additionalData:enc.encode('v5:'+state.id)},await aesKey(env),cleartext);
  const packed=new Uint8Array(iv.length+encrypted.byteLength);
  packed.set(iv);packed.set(new Uint8Array(encrypted),iv.length);
  await env.HHBA_PRIVATE_RESUMES.put(key,packed,{httpMetadata:{contentType:'application/octet-stream'}});
