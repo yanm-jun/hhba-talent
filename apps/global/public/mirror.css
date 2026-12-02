@@ -128,3 +128,10 @@ html{scroll-behavior:smooth}
  .app-shell .hhba-nav-account{padding:7px 12px;font-size:11px}
  .app-shell .hhba-experience-header .hhba-brand-zh{font-size:7px;letter-spacing:.04em}
 }
+
+/* The official English expansion is longer than 汇方职场; avoid collision
+   with links in the same compact header. Full wording remains in the hero. */
+@media(max-width:680px){
+ .app-shell .hhba-experience-header .hhba-brand-zh{display:none}
+ .app-shell .hhba-experience-header .hhba-brand-mark{gap:7px}
+}
