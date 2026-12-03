@@ -4,6 +4,9 @@ on:
     paths:
       - 'apps/web/public/xiaohui/**'
       - 'apps/web/src/components/XiaoHuiGlobal.tsx'
+      - 'apps/web/src/components/XiaoHuiAuthGuide.tsx'
+      - 'apps/web/src/styles/xiaohui-auth-guide.css'
+      - 'apps/web/scripts/xiaohui-auth-guide.contract.test.mjs'
       - 'apps/web/scripts/xiaohui-touch.contract.test.mjs'
       - '.github/workflows/hhba-xiaohui-touch.yml'
   push:
@@ -11,6 +14,9 @@ on:
     paths:
       - 'apps/web/public/xiaohui/**'
       - 'apps/web/src/components/XiaoHuiGlobal.tsx'
+      - 'apps/web/src/components/XiaoHuiAuthGuide.tsx'
+      - 'apps/web/src/styles/xiaohui-auth-guide.css'
+      - 'apps/web/scripts/xiaohui-auth-guide.contract.test.mjs'
       - 'apps/web/scripts/xiaohui-touch.contract.test.mjs'
       - '.github/workflows/hhba-xiaohui-touch.yml'
 permissions:
@@ -24,4 +30,9 @@ jobs:
         with:
           node-version: '22'
       - run: node --check apps/web/public/xiaohui/companion.js
-      - run: node --test apps/web/scripts/xiaohui-touch.contract.test.mjs
+      - run: node --test apps/web/scripts/xiaohui-touch.contract.test.mjs apps/web/scripts/xiaohui-auth-guide.contract.test.mjs
+      - name: Typecheck the existing HHBA web app
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc -b --pretty false
