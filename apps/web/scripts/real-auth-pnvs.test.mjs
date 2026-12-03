@@ -17,6 +17,7 @@ import {
   SEND_COOLDOWN_MS,
 } from '../functions/_lib/real-auth.js';
 import { PNVS_SIGN_NAME, PNVS_TEMPLATE_CODE, createSmsProvider } from '../functions/_lib/sms-provider.js';
+import { AUTH_MAX_JSON_BYTES, candidateMutationAllowed, readBody, onRequest } from '../functions/api/real-auth/[[path]].js';
 
 test('手机号格式：仅中国大陆 11 位、1[3-9] 开头', () => {
   assert.equal(okPhone('13800138000'), true);
@@ -122,4 +123,38 @@ test('密码重置若未更新账户或会话撤销失败必须拒绝返回成�
       e=>e.code==='PASSWORD_RESET_FAILED',
     );
   }
+});
+
+test('真实登录接口拒绝跨站、缺失 Origin 与非 JSON 的敏感 POST 请求', async () => {
+  const url='https://hhba.work/api/real-auth/login/send-code';
+  const make=(headers={})=>new Request(url,{method:'POST',headers:{
+    'Content-Type':'application/json','Origin':'https://hhba.work',...headers
+  },body:'{"phone":"13800138000"}'});
+  assert.equal(candidateMutationAllowed(make()),true);
+  assert.equal(candidateMutationAllowed(make({'Sec-Fetch-Site':'same-origin'})),true);
+  for(const headers of [
+    {'Origin':'https://evil.example'},
+    {'Origin':''},
+    {'Sec-Fetch-Site':'cross-site'},
+    {'Content-Type':'text/plain'}
+  ]){
+    const request=make(headers);
+    assert.equal(candidateMutationAllowed(request),false);
+    const response=await onRequest({request,env:{}});
+    assert.equal(response.status,403); // must fail before reading D1 or contacting SMS provider
+  }
+});
+
+test('真实登录接口限制 JSON 字节数，拒绝虚报长度和分块超限', async () => {
+  const origin='https://hhba.work';
+  const make=(body,extra={})=>new Request(origin+'/api/real-auth/register',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...extra},body
+  });
+  assert.deepEqual(await readBody(make('{"phone":"13800138000"}')),{phone:'13800138000'});
+  assert.deepEqual(await readBody(make('not json')),{});
+  const large=' '.repeat(AUTH_MAX_JSON_BYTES+1);
+  await assert.rejects(readBody(make(large)),err=>err.code==='REQUEST_TOO_LARGE'&&err.status===413);
+  await assert.rejects(readBody(make('{"ok":true}',{'Content-Length':String(AUTH_MAX_JSON_BYTES+1)})),
+    err=>err.code==='REQUEST_TOO_LARGE'&&err.status===413);
+  assert.deepEqual(await readBody(make('[]')),{});
 });

@@ -40,11 +40,42 @@ const json = (data, status = 200) =>
   });
 const bad = (code, status = 400) => json({ ok: false, error: code }, status);
 
-async function readBody(request) {
-  try {
-    const body = await request.json();
-    return body && typeof body === 'object' ? body : {};
-  } catch {
+// Candidate authentication accepts only browser same-origin JSON mutations.
+// This also prevents cross-site form/text POSTs from triggering paid SMS sends.
+export const AUTH_MAX_JSON_BYTES = 4096;
+export function candidateMutationAllowed(request) {
+  const url=new URL(request.url);
+  const origin=request.headers.get('Origin');
+  const fetchSite=request.headers.get('Sec-Fetch-Site');
+  const type=request.headers.get('Content-Type')||'';
+  return url.protocol==='https:'&&origin===url.origin&&
+    fetchSite!=='cross-site'&&/^application\/json(?:\s*;|$)/i.test(type);
+}
+
+export async function readBody(request) {
+  const length=request.headers.get('Content-Length');
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>AUTH_MAX_JSON_BYTES))
+    throw new AuthError('REQUEST_TOO_LARGE',413);
+  if(!request.body)return {};
+  const reader=request.body.getReader(),chunks=[];
+  let size=0;
+  for(;;){
+    const next=await reader.read();
+    if(next.done)break;
+    size+=next.value.byteLength;
+    if(size>AUTH_MAX_JSON_BYTES){
+      await reader.cancel();
+      throw new AuthError('REQUEST_TOO_LARGE',413);
+    }
+    chunks.push(next.value);
+  }
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  try{
+    const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    return body&&typeof body==='object'&&!Array.isArray(body)?body:{};
+  }catch{
     return {};
   }
 }
@@ -81,6 +112,9 @@ export async function onRequest({ request, env }) {
       demo_login: 'disabled',
     });
   }
+
+  if(request.method==='POST'&&!candidateMutationAllowed(request))
+    return bad('ORIGIN_OR_CONTENT_TYPE_INVALID',403);
 
   // PNVS 专用库优先，避免覆盖预览共享的 HHBA_AUTH_DB（email-auth-phase1 库）。
   const db = env.HHBA_PNVS_AUTH_DB ?? env.HHBA_AUTH_DB;
