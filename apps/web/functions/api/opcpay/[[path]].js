@@ -13,7 +13,7 @@ const now=()=>new Date().toISOString();
 export const PAYMENT_JSON_MAX_BYTES=4096;
 export async function readPaymentJson(request){
   const declared=request.headers.get('Content-Length');
-  if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>PAYMENT_JSON_MAX_BYTES))
+  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>PAYMENT_JSON_MAX_BYTES))
     throw Error('PAYMENT_BODY_TOO_LARGE');
   if(!request.body)throw Error('PAYMENT_BODY_MISSING');
   const reader=request.body.getReader(),parts=[];
