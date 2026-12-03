@@ -64,3 +64,11 @@ test('guide subscriber is notified when user disables the mascot and existing pr
  assert.equal(h.storage().disabled,true);
  assert.equal(disposed,true);
 });
+
+test('touch interactions inside guide bubble do not hide XiaoHui or block Next',()=>{
+ const h=harness();
+ h.handle.setGuideActive(true);
+ const bubbleButton={closest(selector){return selector==='.hhba-xiaohui-guide'?{}:null;}};
+ h.document.fire('pointerdown',{...h.ev('touch'),target:bubbleButton});
+ assert.equal(h.pet.dataset.hidden,'false','guide touch must not trigger outside-tap dismissal');
+});
