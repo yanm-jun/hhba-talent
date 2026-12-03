@@ -8,6 +8,34 @@ const originOk=request=>{
 const goodAction=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(x);
 const healthyUrl=u=>{try{const x=new URL(u);return (x.protocol==='https:'||x.protocol==='alipays:')&&!x.username&&!x.password;}catch{return false;}};
 const now=()=>new Date().toISOString();
+// Bounded *streaming* JSON read. Do not buffer arbitrary authenticated request bodies
+// before enforcing the limit: oversized requests must be rejected before allocation.
+export const PAYMENT_JSON_MAX_BYTES=4096;
+export async function readPaymentJson(request){
+  const declared=request.headers.get('Content-Length');
+  if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>PAYMENT_JSON_MAX_BYTES))
+    throw Error('PAYMENT_BODY_TOO_LARGE');
+  if(!request.body)throw Error('PAYMENT_BODY_MISSING');
+  const reader=request.body.getReader(),parts=[];
+  let size=0;
+  for(;;){
+    const step=await reader.read();
+    if(step.done)break;
+    size+=step.value.byteLength;
+    if(size>PAYMENT_JSON_MAX_BYTES){
+      await reader.cancel();
+      throw Error('PAYMENT_BODY_TOO_LARGE');
+    }
+    parts.push(step.value);
+  }
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('PAYMENT_BODY_INVALID');
+  return data;
+}
+
 export async function onRequest({request,env}){
  const route=new URL(request.url).pathname.slice('/api/opcpay'.length).replace(/\/$/,'')||'/';
  if(!['/catalog','/state','/history','/purchase','/transaction'].includes(route))return jsonPay({ok:false,error:'NOT_FOUND'},404);
@@ -105,8 +133,7 @@ export async function onRequest({request,env}){
     recovery_task_id:matches?.task_id||null,
     resume_edits_remaining:Math.max(0,3*Number(edits?.matches||0)-Number(edits?.edits||0))});
   }
-  let text;try{text=await request.text();if(text.length>4096)throw Error();}catch{return jsonPay({ok:false,error:'INVALID_REQUEST'},400);}
-  let body;try{body=JSON.parse(text);}catch{return jsonPay({ok:false,error:'INVALID_REQUEST'},400);}
+  let body;try{body=await readPaymentJson(request);}catch{return jsonPay({ok:false,error:'INVALID_REQUEST'},400);}
   if(!goodAction(body?.action_id))return jsonPay({ok:false,error:'INVALID_ACTION_ID'},400);
   if(route==='/purchase'){
    const {capabilities,sku}=await paymentProfile(env);
