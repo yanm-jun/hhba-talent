@@ -27,6 +27,7 @@ import {
   revokeBearer,
   hashPassword,
   verifyPassword,
+  resetPasswordAndRevokeSessions,
 } from '../../_lib/real-auth.js';
 import { PNVS_SIGN_NAME, PNVS_TEMPLATE_CODE, createSmsProvider } from '../../_lib/sms-provider.js';
 import {getSessionTask,updateSessionTask} from '../../_lib/v4-session-match-task.js';
@@ -219,7 +220,8 @@ export async function onRequest({ request, env }) {
       const user = await getUserByPhone(db, body.phone);
       if (!user) return bad('USER_NOT_REGISTERED', 403);
       if (!user.username) return bad('CREDENTIALS_NOT_SET', 409);
-      await db.prepare('UPDATE hhba_auth_users SET password_hash=?, failed_pw_attempts=0, pw_locked_until=NULL WHERE phone=?').bind(await hashPassword(body.new_password), body.phone).run();
+      // Revoke every existing browser/session token together with the password change.
+      await resetPasswordAndRevokeSessions(db, body.phone, await hashPassword(body.new_password));
       return json({ ok: true });
     }
 
