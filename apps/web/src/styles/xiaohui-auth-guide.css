@@ -1,0 +1,51 @@
+/* Existing original XiaoHui sprite remains untouched. Speech is attached to its actual dock position. */
+.hhba-xiaohui-guide{
+ position:fixed;z-index:71;box-sizing:border-box;pointer-events:auto;
+ padding:18px 19px 15px;border-radius:20px;background:rgba(255,255,255,.97);
+ border:1px solid rgba(197,210,227,.76);color:#213b58;
+ box-shadow:0 14px 42px rgba(32,70,118,.13),0 3px 12px rgba(32,70,118,.055);
+ backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);
+ animation:hhba-guide-enter .34s cubic-bezier(.2,.8,.24,1) both;
+ font-family:Inter,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+.hhba-xiaohui-guide::after{
+ content:"";position:absolute;top:70px;width:13px;height:13px;
+ background:#fff;border:1px solid #dae4f0;transform:rotate(45deg);
+}
+.hhba-xiaohui-guide[data-side=left]::after{left:-7px;border-top:0;border-right:0}
+.hhba-xiaohui-guide[data-side=right]::after{right:-7px;border-bottom:0;border-left:0}
+.hhba-xiaohui-guide-eyebrow{display:flex;align-items:center;gap:6px;color:#64809f;letter-spacing:.035em;font-size:10.5px;font-weight:720;padding-right:24px}
+.hhba-xiaohui-guide-live{width:7px;height:7px;flex:none;background:#3b84cc;border-radius:50%;box-shadow:0 0 0 4px rgba(59,132,204,.09)}
+.hhba-xiaohui-guide-count{margin-left:auto;letter-spacing:0;font-variant-numeric:tabular-nums;color:#8294a8}
+.hhba-xiaohui-guide h3{font-size:16px;line-height:1.5;font-weight:780;color:#1e426b;letter-spacing:-.25px;margin:13px 0 8px}
+.hhba-xiaohui-guide-body{font-size:12px;line-height:1.9;color:#51667c;margin:0;overflow-wrap:anywhere}
+.hhba-xiaohui-guide-close{position:absolute;top:10px;right:11px;width:27px;height:27px;
+ background:transparent;border:0;border-radius:50%;font-size:22px;line-height:1;color:#8b9caf;cursor:pointer}
+.hhba-xiaohui-guide-close:hover{color:#26496f;background:#f1f5fa}
+.hhba-xiaohui-guide-close:focus-visible,.hhba-xiaohui-guide-link:focus-visible{outline:2px solid #2674c5;outline-offset:3px}
+.hhba-xiaohui-guide-footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #edf1f5;gap:10px}
+.hhba-xiaohui-guide-progress{display:flex;gap:5px}
+.hhba-xiaohui-guide-progress span{width:17px;height:4px;background:#e2e9f0;border-radius:99px;transition:background .2s}
+.hhba-xiaohui-guide-progress span.is-active{background:#3c83c7}
+.hhba-xiaohui-guide-link{background:none;border:0;cursor:pointer;color:#2268b5;padding:3px 1px;font-size:11.5px;font-weight:760;display:inline-flex;gap:7px;align-items:center}
+.hhba-xiaohui-guide-link:hover{color:#174777}
+.hhba-xiaohui-guide-brief{font-size:12px;line-height:1.65;margin:10px 0 9px;color:#52687e}
+@keyframes hhba-guide-enter{from{opacity:0;transform:translateY(9px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Movement is tiny; the established WebGL puppet's real hand, ear and nod animations remain primary. */
+.hhba-pet[data-speaking=true]:not([data-hidden=true]):not([data-dragging=true]) .hhba-pet-stage{
+ animation:hhba-xiaohui-talking 2.4s ease-in-out infinite;transform-origin:50% 85%;
+}
+@keyframes hhba-xiaohui-talking{0%,100%{transform:translateY(0) rotate(0)}40%{transform:translateY(-2px) rotate(-1.1deg)}70%{transform:translateY(-1px) rotate(.8deg)}}
+@media(max-width:700px){
+ .hhba-xiaohui-guide{padding:14px 15px 12px;border-radius:16px;box-shadow:0 9px 26px rgba(32,70,118,.1)}
+ .hhba-xiaohui-guide::after{top:auto;bottom:-7px;left:27px;right:auto;border:1px solid #dae4f0;border-top:0;border-left:0}
+ .hhba-xiaohui-guide[data-side=right]::after{left:auto;right:28px;border:1px solid #dae4f0;border-top:0;border-left:0}
+ .hhba-xiaohui-guide h3{font-size:14px;margin-top:10px}
+ .hhba-xiaohui-guide-body{font-size:11.5px;line-height:1.72}
+ .hhba-xiaohui-guide-footer{margin-top:10px;padding-top:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-xiaohui-guide{animation:none;backdrop-filter:none}
+ .hhba-pet[data-speaking=true] .hhba-pet-stage{animation:none!important}
+ .hhba-xiaohui-guide-progress span{transition:none}
+}
