@@ -29,3 +29,38 @@ test('touch outside hides; tap exposed pet reveals and shows close; close persis
 test('desktop real mouse hover pauses idle until pointer leaves',()=>{const h=harness({mobile:false});h.hit.fire('pointerenter',h.ev('mouse'));h.advance(31000);assert.equal(h.pet.dataset.hidden,'false');h.hit.fire('pointerleave',h.ev('mouse'));h.advance(30001);assert.equal(h.pet.dataset.hidden,'true');});
 test('touchscreen synthetic mouse hover does not block idle',()=>{const h=harness();h.close.fire('pointerenter',h.ev('mouse'));h.advance(30001);assert.equal(h.pet.dataset.hidden,'true');});
 test('window pointerup clears drag even when capture is lost',()=>{const h=harness();h.hit.fire('pointerdown',h.ev('touch'));h.hit.fire('pointermove',h.ev('touch',12));h.window.fire('pointerup',h.ev('touch',12));assert.equal(h.pet.dataset.dragging,'false');assert.equal(h.pet.dataset.hidden,'true');});
+
+test('guide temporarily keeps XiaoHui visible and restores ordinary 30-second idle',()=>{
+ const h=harness({mobile:false});
+ const observed=[];
+ const unwatch=h.handle.subscribe(state=>observed.push({...state}));
+ h.handle.setGuideActive(true);
+ assert.equal(h.pet.dataset.speaking,'true');
+ h.advance(31000);
+ assert.equal(h.pet.dataset.hidden,'false','narration must not hide before the visitor can read');
+ h.handle.setGuideActive(false);
+ h.advance(30001);
+ assert.equal(h.pet.dataset.hidden,'true');
+ assert.ok(observed.some(state=>state.hidden===true));
+ unwatch();
+});
+test('click can replay the explanation but edge drag never counts as a spoken tap',()=>{
+ const h=harness({mobile:false});
+ let replay=0;
+ const unbind=h.handle.onActivate(()=>{replay++;});
+ h.hit.fire('pointerdown',h.ev('mouse',1100));
+ h.hit.fire('pointerup',h.ev('mouse',1100));
+ assert.equal(replay,1);
+ h.dragTo('mouse',10);
+ assert.equal(replay,1,'dragging must not retrigger the guide');
+ unbind();
+});
+test('guide subscriber is notified when user disables the mascot and existing preference is preserved',()=>{
+ const h=harness({mobile:true});
+ let disposed=false;
+ h.handle.subscribe(state=>{if(state.dead)disposed=true;});
+ h.handle.setGuideActive(true);
+ h.close.fire('click');
+ assert.equal(h.storage().disabled,true);
+ assert.equal(disposed,true);
+});
