@@ -237,6 +237,20 @@ export async function sessionOfBearer(db, request, nowMs) {
     .run();
   return row;
 }
+// Reset credentials and revoke every existing session in ONE D1 transaction.
+// A failed revocation must never leave a newly reset password with old sessions alive.
+export async function resetPasswordAndRevokeSessions(db, phone, passwordHash) {
+  const results = await db.batch([
+    db.prepare('UPDATE hhba_auth_users SET password_hash=?, failed_pw_attempts=0, pw_locked_until=NULL WHERE phone=?')
+      .bind(passwordHash, phone),
+    db.prepare('UPDATE hhba_auth_sessions SET revoked=1 WHERE phone=? AND revoked=0')
+      .bind(phone),
+  ]);
+  if (!Array.isArray(results) || results[0]?.success !== true ||
+      results[0]?.meta?.changes !== 1 || results[1]?.success !== true)
+    throw new AuthError('PASSWORD_RESET_FAILED', 503);
+}
+
 export async function revokeBearer(db, request, bodyToken, nowMs) {
   const auth = request.headers.get('authorization') || '';
   const token = bodyToken || (auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');

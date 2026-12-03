@@ -1,3 +1,10 @@
+# Safe defaults for public assets; functions should set private/no-store on sensitive API responses.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
 # The public market and policy catalogue must remain indexable.
 # Restrict indexing of private application surfaces, not access control.
 /admin-preview/*
