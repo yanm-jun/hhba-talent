@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {PAYMENT_JSON_MAX_BYTES,readPaymentJson} from '../functions/api/opcpay/[[path]].js';
 import {payApi,paymentEnabled,paymentProfile,requirePaidMatch,markPaidMatchStarted,assertPaidMatchStarted,paidResumeJobKey,reserveResumeEdit,finishResumeEdit} from '../functions/_lib/opcpay-bridge.js';
 
 const uuid=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
@@ -281,4 +282,20 @@ test('payment state distinguishes server identity secret misconfiguration from u
  assert.match(route,/if\(e\?\.code==='PAYMENT_IDENTITY_SECRET_MISSING'\)/);
  assert.match(route,/return jsonPay\(\{ok:false,error:'PAYMENT_IDENTITY_SECRET_MISSING'\},503\)/);
  assert.match(route,/return jsonPay\(\{ok:false,error:'PAYMENT_LOGIN_REQUIRED'\},401\)/);
+});
+
+test('payment purchase/transaction parse only bounded streaming JSON, never a full unbounded read',async()=>{
+ const base='https://hhba.work/api/opcpay/purchase';
+ const req=(body,headers={})=>new Request(base,{method:'POST',headers:{'Content-Type':'application/json',...headers},body});
+ const action_id='1234567890abcdef';
+ assert.deepEqual(await readPaymentJson(req(JSON.stringify({action_id}))),{action_id});
+ assert.deepEqual(await readPaymentJson(req(JSON.stringify({action_id}),{'Content-Length':'32'})),{action_id});
+ for(const value of [
+   ' '.repeat(PAYMENT_JSON_MAX_BYTES+1),
+   JSON.stringify({padding:'a'.repeat(PAYMENT_JSON_MAX_BYTES)}),
+ ])await assert.rejects(readPaymentJson(req(value)),/PAYMENT_BODY_TOO_LARGE/);
+ await assert.rejects(readPaymentJson(req('{}',{'Content-Length':String(PAYMENT_JSON_MAX_BYTES+1)})),/PAYMENT_BODY_TOO_LARGE/);
+ await assert.rejects(readPaymentJson(req('{}',{'Content-Length':'abc'})),/PAYMENT_BODY_TOO_LARGE/);
+ await assert.rejects(readPaymentJson(req('not-json')),SyntaxError);
+ await assert.rejects(readPaymentJson(req('[]')),/PAYMENT_BODY_INVALID/);
 });
