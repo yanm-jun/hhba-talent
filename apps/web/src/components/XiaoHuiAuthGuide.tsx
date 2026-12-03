@@ -45,10 +45,12 @@ export function XiaoHuiAuthGuide({pet,route}:{pet:XiaoHuiPet|null;route:string})
  const [paused,setPaused]=useState(false);
  const [backgrounded,setBackgrounded]=useState(false);
  const stepRef=useRef(step);
+ const hasBeenVisible=useRef(false);
  stepRef.current=step;
  const open=useCallback(()=>{
   if(!pet||!eligible)return;
   try{sessionStorage.setItem(SEEN,'1');}catch{/* Private browsing can block storage. */}
+  hasBeenVisible.current=false;
   pet.setGuideActive(true);
   setExpanded(!compact);setPaused(false);setStep(0);
  },[pet,eligible,compact]);
@@ -60,7 +62,8 @@ export function XiaoHuiAuthGuide({pet,route}:{pet:XiaoHuiPet|null;route:string})
   const stop=pet.subscribe(next=>{
    setPose(previous=>previous&&Object.keys(next).every(key=>
     previous[key as keyof XiaoHuiPose]===next[key as keyof XiaoHuiPose])?previous:next);
-   if((next.dead||(next.ready&&next.hidden))&&stepRef.current!==null){
+   if(next.ready&&!next.hidden)hasBeenVisible.current=true;
+   if((next.dead||(next.ready&&next.hidden&&hasBeenVisible.current))&&stepRef.current!==null){
     setStep(null);pet.setGuideActive(false);
    }
   });
