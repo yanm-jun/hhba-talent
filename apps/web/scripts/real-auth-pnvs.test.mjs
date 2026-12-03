@@ -13,6 +13,7 @@ import {
   sha256Hex,
   hashPassword,
   verifyPassword,
+  resetPasswordAndRevokeSessions,
   SEND_COOLDOWN_MS,
 } from '../functions/_lib/real-auth.js';
 import { PNVS_SIGN_NAME, PNVS_TEMPLATE_CODE, createSmsProvider } from '../functions/_lib/sms-provider.js';
@@ -85,4 +86,40 @@ test('短信商适配器：无 Secret 时明确未配置，绝不假装可发码
   assert.equal(provider.name, 'pnvs');
   const unknown = createSmsProvider({ HHBA_SMS_PROVIDER: 'some-other-vendor' });
   assert.equal(unknown.configured, false);
+});
+
+test('重置密码与撤销全部旧会话必须在同一个 D1 batch 中完成', async () => {
+  const phone='13800138000', passwordHash='pbkdf2$100000$test-salt$test-hash';
+  let batches=0;
+  const db={
+    prepare(sql){return {bind(...args){return {sql,args}}};},
+    async batch(stmts){
+      batches++;
+      assert.equal(stmts.length,2);
+      assert.match(stmts[0].sql,/UPDATE hhba_auth_users SET password_hash=\?/);
+      assert.deepEqual(stmts[0].args,[passwordHash,phone]);
+      assert.match(stmts[1].sql,/UPDATE hhba_auth_sessions SET revoked=1 WHERE phone=\? AND revoked=0/);
+      assert.deepEqual(stmts[1].args,[phone]);
+      return [{success:true,meta:{changes:1}},{success:true,meta:{changes:2}}];
+    },
+  };
+  await resetPasswordAndRevokeSessions(db,phone,passwordHash);
+  assert.equal(batches,1);
+});
+
+test('密码重置若未更新账户或会话撤销失败必须拒绝返回成功', async () => {
+  const sqlDb=results=>({
+    prepare(sql){return {bind(...args){return {sql,args}}};},
+    async batch(){return results;},
+  });
+  for(const outcomes of [
+    [{success:true,meta:{changes:0}},{success:true}],
+    [{success:true,meta:{changes:1}},{success:false}],
+    null,
+  ]){
+    await assert.rejects(
+      resetPasswordAndRevokeSessions(sqlDb(outcomes),'13800138000','new-hash'),
+      e=>e.code==='PASSWORD_RESET_FAILED',
+    );
+  }
 });
