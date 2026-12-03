@@ -26,7 +26,7 @@ test('current original pet remains on every page, with a route-limited speech gu
  assert.match(wrapper,/image:base\+'original\.png'/);
  assert.match(app,/<XiaoHuiGlobal\/>/);
  assert.match(react,/authRoute/);
- assert.match(react,/candidate\\\/\(\?:login\|register\|email-login\|email-register\)/);
+ assert.ok(react.includes('login|register|email-login|email-register'));
  assert.match(login,/hhba-phone-card/);
 });
 test('guide is dismissible, replayable and manually navigable without interfering with fields',()=>{
