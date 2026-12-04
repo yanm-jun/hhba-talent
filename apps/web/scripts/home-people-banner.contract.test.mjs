@@ -16,10 +16,10 @@ test('removal does not affect the HHBA interactive homepage and letter',()=>{
   '<HomeCompanyMarquee/>',
   '<UnifiedJobMarket compact/>',
   '<HomeOpenLetter autoOpen={false}/>',
-  '<WinterInternshipPopup/>',
   '求职与机会',
   '劳动权益'
  ]) assert.ok(home.includes(expected),expected);
+ assert.doesNotMatch(home,/WinterInternshipPopup|data-hhba-winter-modal/);
 });
 
 test('no associated fixed-position overlay or close action can mount',()=>{

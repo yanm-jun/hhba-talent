@@ -4,7 +4,6 @@ import { Shell } from '../components/Shell';
 import { UnifiedJobMarket } from '../components/UnifiedJobMarket';
 import { HomeVoices } from '../components/HomeVoices';
 import { HomeCompanyMarquee } from '../components/HomeCompanyMarquee';
-import { WinterInternshipPopup } from '../components/WinterInternshipPopup';
 import { HomeOpenLetter } from '../components/HomeOpenLetter';
 import { HomeWorkplacePromise } from '../components/HomeWorkplacePromise';
 import { BrandMark } from '../components/BrandMark';
@@ -63,6 +62,5 @@ export function HomePage({user}:{user:User|null}){
   <HomeVoices/>
   <HomeCompanyMarquee/>
   <HomeOpenLetter autoOpen={false}/>
-  <WinterInternshipPopup/>
  </Shell>;
 }
