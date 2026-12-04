@@ -1,4 +1,4 @@
-"""Acceptance for the centered modal and real winter opportunities page."""
+"""Acceptance for a popup-free homepage and real winter opportunities page."""
 from urllib.request import urlopen
 import os, time
 from playwright.sync_api import sync_playwright
@@ -17,25 +17,13 @@ with sync_playwright() as p:
     errors=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.goto(BASE,wait_until='domcontentloaded',timeout=60000)
-    dialog=page.locator('[data-hhba-winter-modal] [role=dialog]')
-    dialog.wait_for(timeout=60000)
-    box=dialog.bounding_box()
-    assert box is not None
-    assert 770 <= box['width'] <= 790, f"desktop popup too large: {box}"
-    assert 440 <= box['height'] <= 460, f"desktop popup too tall: {box}"
-    assert abs(box['x']-(1440-box['width'])/2)<3
-    assert abs(box['y']-(900-box['height'])/2)<3
-    assert dialog.get_by_role('link',name='立即参加').is_visible()
-    assert dialog.get_by_role('checkbox').count()==0, 'obsolete opt-out must not be shown'
-    # The old public letter is retained in the middle of the homepage, but
-    # must not open automatically while the winter advert is visible.
-    assert page.locator('.hhba-letter-overlay').count()==0
+    assert page.locator('[data-hhba-winter-modal]').count()==0, 'cancelled popup must never render'
+    assert page.locator('.hhba-letter-overlay').count()==0, 'founder letter must not auto-open'
     assert page.get_by_role('button',name='读一封来自 HHBA 的信').is_visible()
-    page.screenshot(path='/tmp/hhba-winter-modal-desktop.png',full_page=False)
-    dialog.get_by_role('link',name='立即参加').click()
+    page.screenshot(path='/tmp/hhba-winter-home-desktop.png',full_page=False)
+    page.goto(BASE+'winter-internship',wait_until='domcontentloaded',timeout=60000)
     page.get_by_role('heading',name='探索寒假实习机会').wait_for(timeout=60000)
     assert '/winter-internship' in page.url
-    assert page.evaluate("localStorage.getItem('hhba:winter-internship-2027:hide:v1')") is None
     assert page.locator('[data-winter-job]').count()==10, '10 entries fit the first page, 12 verified-record rows total'
     assert page.locator('[data-winter-program]').count()==5, 'unverified programme references must be secondary'
     assert page.locator('[data-winter-program-archive]').get_attribute('open') is None
@@ -348,15 +336,10 @@ with sync_playwright() as p:
     assert page.get_by_role('link',name='查看补充招聘证据').get_attribute('href').startswith('https://pip.erg.cuhk.edu.hk/')
     page.get_by_role('link',name='返回寒假实习岗位列表').click()
     page.goto(BASE,wait_until='domcontentloaded')
-    dialog=page.locator('[data-hhba-winter-modal] [role=dialog]')
-    dialog.wait_for(timeout=15000)
-    assert page.locator('.hhba-letter-overlay').count()==0,'letter must not auto-open'
-    # Ordinary dismissal only closes the current display; refresh reopens.
-    dialog.get_by_role('button',name='关闭寒假实习广告').click()
     assert page.locator('[data-hhba-winter-modal]').count()==0
+    assert page.locator('.hhba-letter-overlay').count()==0
     page.reload()
-    dialog.wait_for(timeout=15000)
-    dialog.get_by_role('button',name='关闭寒假实习广告').click()
+    assert page.locator('[data-hhba-winter-modal]').count()==0, 'reload must not revive the popup'
     page.get_by_role('button',name='读一封来自 HHBA 的信').click()
     envelope=page.locator('.hhba-letter-overlay[data-stage=envelope]')
     envelope.wait_for(timeout=15000)
@@ -368,12 +351,11 @@ with sync_playwright() as p:
     page.get_by_role('button',name='关闭公开信，进入首页').click()
     assert page.locator('.hhba-letter-overlay').count()==0
     page.reload()
-    page.locator('[data-hhba-winter-modal] [role=dialog]').wait_for(timeout=15000)
+    assert page.locator('[data-hhba-winter-modal]').count()==0
     assert page.locator('.hhba-letter-overlay').count()==0,'manual letter should not reappear on reload'
     desktop.close()
 
-    # Explicit public-letter share URLs still open the envelope directly;
-    # the winter campaign must not overlay it, even for a new visitor.
+    # Explicit public-letter links still open the envelope directly.
     shared=browser.new_context(viewport={"width":1280,"height":800})
     shared_page=shared.new_page()
     shared_page.goto(BASE+'?letter=1',wait_until='domcontentloaded')
@@ -381,8 +363,7 @@ with sync_playwright() as p:
     assert shared_page.locator('[data-hhba-winter-modal]').count()==0
     shared.close()
 
-    # Old saved "never show again" + prior session "seen" keys must NOT block
-    # the campaign, even after a new page, reload, or internal navigation.
+    # Legacy browser keys must not revive the retired advertisement.
     legacy=browser.new_context(viewport={"width":1280,"height":800})
     legacy_page=legacy.new_page()
     legacy_page.add_init_script("""(() => {
@@ -390,49 +371,24 @@ with sync_playwright() as p:
         sessionStorage.setItem('hhba:winter-internship-2027:seen:v1','1');
     })();""")
     legacy_page.goto(BASE,wait_until='domcontentloaded',timeout=60000)
-    legacy_dialog=legacy_page.locator('[data-hhba-winter-modal] [role=dialog]')
-    legacy_dialog.wait_for(timeout=15000)
-    assert legacy_dialog.get_by_role('checkbox').count()==0
-    legacy_dialog.get_by_role('button',name='关闭寒假实习广告').click()
     assert legacy_page.locator('[data-hhba-winter-modal]').count()==0
     legacy_page.reload()
-    legacy_dialog.wait_for(timeout=15000)
-    # Clicking the CTA should not set a suppression preference either.
-    legacy_dialog.get_by_role('link',name='立即参加').click()
-    legacy_page.get_by_role('heading',name='探索寒假实习机会').wait_for(timeout=15000)
-    assert legacy_page.evaluate("localStorage.getItem('hhba:winter-internship-2027:hide:v1')")=='1'
-    # Returning to the homepage is a new homepage entry: open again.
-    legacy_page.goto(BASE,wait_until='domcontentloaded',timeout=60000)
-    legacy_dialog.wait_for(timeout=15000)
-    legacy_page.screenshot(path='/tmp/hhba-winter-every-visit-legacy-storage.png',full_page=False)
+    assert legacy_page.locator('[data-hhba-winter-modal]').count()==0
     legacy.close()
-    fresh=browser.new_context(viewport={"width":1280,"height":800})
-    fresh_page=fresh.new_page()
-    fresh_page.goto(BASE,wait_until='domcontentloaded',timeout=60000)
-    fresh_page.locator('[data-hhba-winter-modal] [role=dialog]').wait_for(timeout=15000)
-    fresh.close()
 
     mobile=browser.new_context(viewport={"width":390,"height":844},device_scale_factor=1,is_mobile=True,has_touch=True)
     page=mobile.new_page()
     page.goto(BASE,wait_until='domcontentloaded',timeout=60000)
-    popup=page.locator('[data-hhba-winter-modal] [role=dialog]')
-    popup.wait_for(timeout=60000)
-    mobile_box=popup.bounding_box()
-    assert mobile_box is not None and mobile_box['width'] <= 390, f"popup overflows mobile viewport: {mobile_box}"
-    assert mobile_box['height'] <= 844, f"popup is taller than mobile viewport: {mobile_box}"
-    assert popup.get_by_role('link',name='立即参加').is_visible()
-    assert popup.get_by_role('checkbox').count()==0
-    page.screenshot(path='/tmp/hhba-winter-modal-mobile.png',full_page=False)
-    popup.get_by_role('button',name='关闭寒假实习广告').click()
-    assert page.locator('[data-hhba-winter-modal]').count()==0
+    assert page.locator('[data-hhba-winter-modal]').count()==0, 'mobile homepage must not display cancelled popup'
     assert page.locator('.hhba-letter-overlay').count()==0
+    page.screenshot(path='/tmp/hhba-winter-home-mobile.png',full_page=False)
     page.get_by_role('button',name='读一封来自 HHBA 的信').click()
     page.locator('.hhba-letter-overlay[data-stage=envelope]').wait_for(timeout=15000)
     page.locator('.hhba-letter-close').first.click()
     page.reload()
-    page.locator('[data-hhba-winter-modal] [role=dialog]').wait_for(timeout=15000)
+    assert page.locator('[data-hhba-winter-modal]').count()==0
     assert page.locator('.hhba-letter-overlay').count()==0
     mobile.close()
     assert not errors,errors
-    print('HHBA_WINTER_CAMPAIGN_BROWSER_ACCEPTANCE_OK')
+    print('HHBA_WINTER_DIRECTORY_BROWSER_ACCEPTANCE_OK')
     browser.close()

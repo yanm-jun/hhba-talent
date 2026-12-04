@@ -1,4 +1,4 @@
-name: HHBA Winter Internship Popup and Directory Acceptance
+name: HHBA Winter Internship Directory and Popup Removal Acceptance
 on:
   # Stacked PR base branches do not always carry the next batch's workflow filter.
   # Validate this source branch directly, without retargeting the PR to main.
@@ -43,7 +43,7 @@ jobs:
       - name: Install frontend dependencies
         working-directory: apps/web
         run: npm ci --no-audit --no-fund
-      - name: Verify modal, real programmes, route and privacy contracts
+      - name: Verify popup removal, real programmes, route and privacy contracts
         working-directory: apps/web
         run: node --test scripts/winter-internship.contract.test.mjs scripts/home-open-letter.contract.test.mjs
       - name: Build HHBA static review version with exact Pages base
@@ -59,7 +59,7 @@ jobs:
         run: |
           python -m pip install 'playwright>=1.55,<2'
           python -m playwright install --with-deps chromium
-      - name: Actual desktop and mobile entry and CTA acceptance
+      - name: Desktop and mobile popup-free homepage and directory acceptance
         working-directory: apps/web
         env:
           HHBA_GITHUB_PAGES: '1'

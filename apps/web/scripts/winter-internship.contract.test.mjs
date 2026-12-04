@@ -3,26 +3,21 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const home=read('src/pages/HomePage.tsx'),main=read('src/main.tsx'),popup=read('src/components/WinterInternshipPopup.tsx'),page=read('src/pages/WinterInternshipPage.tsx'),data=read('src/data/winter2027Programs.ts'),css=read('src/styles/winter-internship.css');
+const home=read('src/pages/HomePage.tsx'),main=read('src/main.tsx'),page=read('src/pages/WinterInternshipPage.tsx'),data=read('src/data/winter2027Programs.ts'),css=read('src/styles/winter-internship.css');
 const jobs=read('src/data/winter2027Jobs.ts'),siteIndex=read('src/services/siteSearchIndex.ts');
-test('winter campaign replaces ONLY original homepage letter auto-popup',()=>{
- assert.ok(home.includes('<WinterInternshipPopup/>'));
- assert.ok(home.includes('<HomeOpenLetter autoOpen={false}/>'),'manual-only public letter component must be mounted');
- assert.ok(home.includes('读一封来自 HHBA 的信')&&home.includes('hhba:open-letter'),'public letter button must remain clickable');
+test('homepage no longer displays the cancelled winter internship popup',()=>{
+ assert.ok(!home.includes('WinterInternshipPopup'),'homepage must not mount or import the cancelled advert');
+ assert.ok(!existsSync(new URL('../src/components/WinterInternshipPopup.tsx',import.meta.url)),'retired popup component must be removed');
+ assert.ok(!css.includes('hhba-winter-modal-overlay'),'retired overlay styles must be removed');
+ assert.ok(!css.includes('hhba-winter-modal-close'),'retired popup controls must be removed');
+ assert.ok(home.includes('<HomeOpenLetter autoOpen={false}/>'),'manually triggered founder letter must stay mounted');
+ assert.ok(home.includes('读一封来自 HHBA 的信')&&home.includes('hhba:open-letter'),'founder letter button must remain usable');
  const letter=read('src/components/HomeOpenLetter.tsx');
- assert.ok(letter.includes('if (!autoOpen) return null;'),'letter must never auto-open during a regular visit');
- assert.ok(popup.includes("get('letter')!=='1'"),'explicit letter shares must not be covered by winter popup');
- assert.ok(existsSync(new URL('../src/components/HomeOpenLetter.tsx',import.meta.url)),'public letter source must stay present');
+ assert.ok(letter.includes('if (!autoOpen) return null;'),'founder letter must not auto-open on normal homepage visit');
  for(const stable of ['<UnifiedJobMarket compact/>','<HomeCompanyMarquee/>','求职与机会','劳动权益'])assert.ok(home.includes(stable),stable+' must remain');
- assert.ok(!home.includes('HomePeopleBanner'),'removed lower-right photo popup must never reappear');
+ assert.ok(!home.includes('HomePeopleBanner'),'previously retired people banner must stay removed');
 });
-test('every homepage visit modal uses accessible close/escape/backdrop and real internal CTA',()=>{
- for(const part of ['aria-modal="true"','role="dialog"','aria-label="关闭寒假实习广告"',"event.key==='Escape'",'e.target===e.currentTarget','showOnHomeVisit','to="/winter-internship"'])assert.ok(popup.includes(part),part+' missing');
- assert.ok(popup.includes('images/hhba-join-team.webp'),'existing locally-hosted campaign photo missing');
- assert.ok(css.includes('hhba-winter-modal-overlay')&&css.includes('@media(max-width:600px)'),'responsive centered modal CSS missing');
- assert.ok(css.includes('width:min(780px,100%)')&&css.includes('height:min(450px,88dvh)'),'campaign should use compact 780 x 450 popup');
- assert.ok(!css.includes('width:min(1050px,100%)'),'former oversized popup width must be removed');
-});
+
 test('landing route and permanent programme-detail routes are public',()=>{
  for(const part of ["route==='/winter-internship'",'/^\\/winter-internship\\/[a-z0-9-]{3,100}$/.test(route)',"<WinterInternshipPage user={user}"])assert.ok(main.includes(part),part+' missing');
  assert.ok(page.includes('data-winter-page="directory"'));
@@ -100,13 +95,8 @@ test('concrete job first: only individual employer-issued postings appear in the
 
 test('site search and personal data flows are unchanged',()=>{
  assert.ok(!home.includes('siteSearchIndex'));
- assert.ok(popup.includes('useState(showOnHomeVisit)'),'each homepage mount must open campaign');
- assert.ok(popup.includes('const close=useCallback(()=>setOpen(false),[])'),'close must only affect current view');
- assert.ok(!popup.includes('localStorage')&&!popup.includes('sessionStorage'),'legacy suppress keys must never be read or written');
- assert.ok(!popup.includes('HIDE_KEY')&&!popup.includes('SESSION_KEY'),'old suppression keys must not gate campaign');
- assert.ok(!popup.includes('dontShowAgain')&&!popup.includes('type="checkbox"')&&!popup.includes('不再显示'),'nonfunctional opt-out checkbox must be removed');
- assert.ok(!css.includes('.hhba-winter-hide-choice')&&!css.includes('.hhba-winter-modal-actions'),'obsolete checkbox styles must be removed');
- assert.ok(!popup.includes('getRealAuthToken')&&!popup.includes('/api/resumes'),'never read private account or resume information');
+ assert.ok(!home.includes('WinterInternshipPopup'),'cancelled advert must not be mounted');
+ assert.ok(!css.includes('.hhba-winter-modal-overlay'),'cancelled overlay CSS must stay removed');
  assert.ok(page.includes('过滤')||page.includes('筛选'),'filter UI should exist');
 });
 
