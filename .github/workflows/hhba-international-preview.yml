@@ -1,0 +1,24 @@
+name: HHBA international preview
+on:
+  pull_request:
+    paths:
+      - 'apps/global/**'
+      - '.github/workflows/hhba-international-preview.yml'
+permissions:
+  contents: read
+jobs:
+  international-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test private email authentication
+        run: node --test apps/global/tests/*.test.mjs
+      - name: Check preview JavaScript syntax
+        run: |
+          node --check apps/global/public/global.js
+          node --check apps/global/public/signin.js
+          node --check 'apps/global/functions/api/auth/[[path]].js'
+          node --check apps/global/functions/api/jobs.js

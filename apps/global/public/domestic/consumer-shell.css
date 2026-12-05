@@ -1,0 +1,74 @@
+/* HHBA Consumer UI 2026.11 — navigation and surface polish only.
+ * Brand assets and all interaction paths remain unchanged.
+ */
+.app-shell{
+  --hhba-ui-ink:#1d1d1f;
+  --hhba-ui-secondary:#6e6e73;
+  --hhba-ui-canvas:#f5f5f7;
+  --hhba-ui-line:#e8e8ed;
+  --hhba-ui-accent:#1767c7;
+  --hhba-ui-focus:#77b5ff;
+  --hhba-ui-shadow:0 12px 40px rgba(22,29,45,.045);
+  background:var(--hhba-ui-canvas);
+  color:var(--hhba-ui-ink);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.app-shell .hhba-experience-header{
+  max-width:1180px;
+  min-height:62px;
+  padding:10px clamp(12px,2vw,24px);
+  border:1px solid rgba(226,228,234,.8);
+  border-radius:18px;
+  background:rgba(255,255,255,.90);
+  box-shadow:0 6px 30px rgba(34,42,58,.035);
+  backdrop-filter:saturate(140%) blur(18px);
+  -webkit-backdrop-filter:saturate(140%) blur(18px);
+}
+.app-shell .hhba-experience-header>nav{gap:clamp(8px,1.25vw,19px)}
+.app-shell .hhba-experience-header>nav .auth,
+.app-shell .hhba-experience-header>nav .join-nav-link{
+  color:#666a73;font-size:12px;font-weight:580;
+  transition:color .2s ease;
+}
+.app-shell .hhba-experience-header>nav .auth:hover,
+.app-shell .hhba-experience-header>nav .join-nav-link:hover,
+.app-shell .hhba-experience-header>nav .auth[aria-current="page"]{color:#1767c7}
+.app-shell .hhba-nav-account{
+  border-radius:999px;background:#1d1d1f;color:#fff!important;
+  font-weight:630;padding:10px 17px;
+  transition:background .2s ease,transform .2s ease;
+}
+.app-shell .hhba-nav-account:hover{background:#363638;transform:translateY(-1px)}
+.app-shell .hhba-experience-label{border:0;background:#f1f2f5;border-radius:999px;color:#6e6e73;font-weight:560}
+.app-shell .hhba-site-footer{background:#fff;border-top:1px solid var(--hhba-ui-line)}
+.app-shell .hhba-site-footer-column h2{color:#33343a;font-weight:670}
+.app-shell .hhba-site-footer-column a{color:#73757e}
+.app-shell .hhba-site-footer-column a:hover{color:var(--hhba-ui-accent)}
+.app-shell :is(a,button,input,textarea,select,summary,[tabindex="0"]):focus-visible{
+  outline:3px solid var(--hhba-ui-focus);
+  outline-offset:3px;
+}
+@media(max-width:680px){
+ .app-shell .hhba-experience-header{padding:13px 14px;border-radius:16px}
+ .app-shell .hhba-experience-header>nav{gap:5px 11px}
+ .app-shell .hhba-nav-account{padding:9px 13px}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .hhba-experience-header>nav .auth,
+ .app-shell .hhba-experience-header>nav .join-nav-link,
+ .app-shell .hhba-nav-account{transition:none}
+ .app-shell .hhba-nav-account:hover{transform:none}
+}
+
+/* Small-screen footer remains concise without hiding any navigation link. */
+@media(max-width:430px){
+ .app-shell .hhba-site-footer-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:23px 15px;
+ }
+ .app-shell .hhba-site-footer-brand{grid-column:1/-1}
+ .app-shell .hhba-site-footer-column:nth-of-type(5),
+ .app-shell .hhba-site-footer-column:nth-of-type(6){grid-column:auto}
+ .app-shell .hhba-site-footer-column a{white-space:normal;overflow-wrap:anywhere}
+}

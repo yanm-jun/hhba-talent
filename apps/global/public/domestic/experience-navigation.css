@@ -1,0 +1,133 @@
+/* HHBA identity-scoped navigation and role entrance: all legacy business pages unchanged. */
+.hhba-experience-header{gap:18px;align-items:center;min-height:48px}
+.hhba-experience-brand{display:inline-flex;gap:11px;align-items:center;flex:none}
+.hhba-experience-label{border-radius:6px;padding:5px 9px;font-size:11px;font-weight:700;white-space:nowrap;background:#eaf0f8;color:#315674}
+.hhba-experience-public .hhba-experience-label{display:none}
+.hhba-experience-header>nav{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:clamp(6px,1.5vw,18px);min-width:0}
+.hhba-experience-header>nav .auth,.hhba-experience-header>nav .join-nav-link{color:#53637a;font-weight:600;font-size:12px;white-space:nowrap;padding:8px 2px;text-decoration:none}
+.hhba-experience-header>nav .auth:hover,.hhba-experience-header>nav .join-nav-link:hover{color:#125EBC}
+/* Stable policy link in public, candidate and employer headers. */
+.hhba-experience-header>nav a.hhba-talent-policy-nav{display:inline-flex;visibility:visible;opacity:1;color:#315674;white-space:nowrap}
+.hhba-nav-account{border-radius:8px;background:#263c57;color:#fff!important;text-decoration:none;display:inline-flex;align-items:center;gap:6px;padding:10px 14px;font-weight:700;font-size:12px;white-space:nowrap}
+.hhba-nav-account:hover{background:#315473}
+.hhba-nav-switch{display:inline-flex;align-items:center;gap:5px;color:#125EBC;text-decoration:none;padding:8px 10px;border:1px solid #E7F0FC;border-radius:8px;font-weight:650;font-size:12px;white-space:nowrap}
+.hhba-nav-switch:hover{background:#F7F9FD;border-color:#889BB0}
+.hhba-experience-header>nav .hhba-account-dropdown-trigger{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.hhba-public-hero{padding-top:clamp(4px,2vw,19px)}
+.hhba-public-eyebrow{margin:0 auto 13px!important;font-size:10px!important;letter-spacing:.13em;color:#1373FA!important;font-weight:750}
+.hhba-public-entry-grid{max-width:664px;gap:12px}
+.hhba-public-entry-grid .hhba-entry-card{min-height:172px;border-radius:12px;padding:10px;gap:0;text-decoration:none!important}
+.hhba-public-entry-grid .hhba-entry-card .entry-icon{height:43px;border-radius:8px}
+.hhba-entry-copy{display:flex;flex-direction:column;gap:7px;padding-top:13px;flex:1}
+.hhba-public-entry-grid .hhba-entry-card strong{font-size:17px;margin:0;color:#172b40}
+.hhba-public-entry-grid .hhba-entry-card small{margin:0;color:#65768c;font-size:12px;line-height:1.5}
+.hhba-public-entry-grid .hhba-entry-card .entry-footer{padding-top:12px;border-top:0;color:#125EBC;font-weight:700;margin-top:auto}
+.hhba-public-browse{max-width:790px;margin:18px auto 30px;background:#F7F9FD;border:1px solid #E7F0FC;padding:14px 18px;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:15px;font-size:12px;color:#365271}
+.hhba-public-browse>div{display:flex;align-items:center;gap:9px;line-height:1.7}
+.hhba-public-browse>div svg{flex-shrink:0}
+.hhba-public-browse>a{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#125EBC;font-weight:700;text-decoration:none}
+.hhba-employer-intro .hhba-employer-intro-hero{max-width:870px}
+.hhba-employer-intro .hhba-employer-intro-hero h1{max-width:830px}
+.hhba-employer-services{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:29px}
+.hhba-employer-service{display:flex;flex-direction:column;gap:9px;padding:20px 17px}
+.hhba-employer-service>svg{color:#3a7184}
+.hhba-employer-service h2{font-size:15px}
+.hhba-employer-service p{flex:1;font-size:12px;margin:0;line-height:1.8}
+.hhba-employer-service>a{font-size:12px;font-weight:700;color:#125EBC;display:flex;align-items:center;gap:5px;text-decoration:none}
+.hhba-employer-actions{margin-top:23px}
+.hhba-employer-actions .eh-entry-option{min-height:210px}
+@media(max-width:1000px){
+ .hhba-employer-services{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hhba-experience-header>nav{gap:7px}
+}
+@media(max-width:680px){
+ .hhba-experience-header{flex-wrap:wrap;justify-content:space-between;align-items:flex-start}
+ .hhba-experience-header>nav{width:100%;justify-content:flex-start;gap:6px 12px}
+ .hhba-experience-header>nav .auth,.hhba-experience-header>nav .join-nav-link{padding:6px 2px}
+ .hhba-experience-label{font-size:10px}
+ .hhba-nav-account{padding:8px 10px}
+ .hhba-nav-switch{padding:7px}
+ .hhba-public-entry-grid{grid-template-columns:1fr;gap:12px}
+ .hhba-public-entry-grid .hhba-entry-card{min-height:166px}
+ .hhba-public-browse{align-items:flex-start;flex-direction:column;gap:12px}
+ .hhba-employer-services{grid-template-columns:1fr}
+ .hhba-employer-actions{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+ .hhba-entry-card{transition:none!important;transform:none!important}
+}
+
+
+/* Persistent, understated public transparency entry across visitor/candidate nav. */
+.hhba-experience-header>nav a.hhba-nav-transparency{
+ color:#176bd9;
+ font-weight:710;
+ border-bottom:2px solid transparent;
+}
+.hhba-experience-header>nav a.hhba-nav-transparency:hover,
+.hhba-experience-header>nav a.hhba-nav-transparency[aria-current="page"]{
+ color:#0d59be;
+ border-bottom-color:#ff9625;
+}
+
+
+/* HHBA 2026 navigation refinement: keep only high-value shortcuts above the fold,
+   and move the full service index into an OpenRouter-inspired multi-column footer. */
+.hhba-experience-header{gap:24px;min-height:58px}
+.hhba-experience-header>nav{flex:1;flex-wrap:nowrap;justify-content:flex-end;gap:clamp(10px,1.35vw,20px)}
+.hhba-experience-header>nav .auth,.hhba-experience-header>nav .join-nav-link{padding:7px 1px}
+.hhba-experience-header>nav .hhba-header-site-search{flex:none}
+.hhba-experience-header>nav .join-nav-link{color:#53637a;font-weight:650}
+.hhba-experience-header>nav .join-nav-link:hover{color:#125EBC}
+.hhba-experience-header>nav .hhba-account-dropdown{flex:none}
+.hhba-site-footer{margin-top:52px;border-top:1px solid #e5ebf2;background:rgba(255,255,255,.94);color:#53687d}
+.hhba-site-footer-grid{width:min(1180px,calc(100% - 48px));margin:0 auto;padding:54px 0 44px;display:grid;grid-template-columns:minmax(190px,1.25fr) repeat(5,minmax(105px,1fr));gap:28px}
+.hhba-site-footer-brand{min-width:0;padding-right:12px}
+.hhba-site-footer-brand>a{display:inline-flex;text-decoration:none}
+.hhba-site-footer-brand .hhba-brand-mark{transform-origin:left center}
+.hhba-site-footer-brand p{margin:17px 0 7px;font-size:12px;color:#4e6780;line-height:1.7}
+.hhba-site-footer-brand small{display:block;color:#9aa8b6;font-size:9px;letter-spacing:.08em;line-height:1.6}
+.hhba-site-footer-column{min-width:0}
+.hhba-site-footer-column h2{margin:3px 0 15px;color:#233f5d;font-size:13px;font-weight:760;letter-spacing:.01em}
+.hhba-site-footer-column nav{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.hhba-site-footer-column a{color:#6c7d8f;text-decoration:none;font-size:11px;line-height:1.45;white-space:nowrap}
+.hhba-site-footer-column a:hover{color:#125EBC}
+.hhba-site-footer-bottom{width:min(1180px,calc(100% - 48px));margin:0 auto;border-top:1px solid #edf1f5;padding:18px 0 22px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;color:#9aa8b5;font-size:10px}
+.hhba-site-footer-bottom>span:nth-child(2){color:#aab5c0}
+.hhba-site-footer-bottom>div{margin-left:auto;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.hhba-site-footer-bottom a{color:#8392a0;text-decoration:none}
+.hhba-site-footer-bottom a:hover{color:#125EBC}
+@media(max-width:1080px){
+ .hhba-experience-header{gap:16px}
+ .hhba-experience-header>nav{gap:10px}
+ .hhba-site-footer-grid{grid-template-columns:1.25fr repeat(3,minmax(125px,1fr))}
+ .hhba-site-footer-column:nth-of-type(5){grid-column:2}
+ .hhba-site-footer-column:nth-of-type(6){grid-column:3}
+}
+@media(max-width:820px){
+ .hhba-experience-header>nav{flex-wrap:wrap}
+ .hhba-site-footer-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 24px}
+ .hhba-site-footer-brand{grid-column:1/-1}
+ .hhba-site-footer-column:nth-of-type(5),.hhba-site-footer-column:nth-of-type(6){grid-column:auto}
+}
+@media(max-width:600px){
+ .hhba-experience-header{gap:10px;min-height:52px}
+ .hhba-experience-header>nav{width:100%;justify-content:flex-start;gap:4px 13px}
+ .hhba-experience-header>nav .hhba-header-site-search{width:100%;min-width:100%;order:-1}
+ .hhba-experience-header>nav .auth,.hhba-experience-header>nav .join-nav-link{font-size:11px;padding:5px 1px}
+ .hhba-experience-header>nav .hhba-nav-account{margin-left:auto}
+ .hhba-site-footer{margin-top:36px}
+ .hhba-site-footer-grid{width:min(100% - 30px,560px);grid-template-columns:repeat(2,minmax(0,1fr));padding:38px 0 30px;gap:30px 22px}
+ .hhba-site-footer-brand{grid-column:1/-1}
+ .hhba-site-footer-column h2{font-size:12px;margin-bottom:12px}
+ .hhba-site-footer-column nav{gap:8px}
+ .hhba-site-footer-column a{font-size:11px}
+ .hhba-site-footer-bottom{width:min(100% - 30px,560px);padding:16px 0 20px;display:block}
+ .hhba-site-footer-bottom>span,.hhba-site-footer-bottom>div{display:flex;margin:0 0 9px;gap:12px}
+ .hhba-site-footer-bottom>div{flex-wrap:wrap}
+}
+@media(max-width:390px){
+ .hhba-site-footer-grid{grid-template-columns:1fr}
+ .hhba-site-footer-brand{grid-column:auto}
+ .hhba-site-footer-column:nth-of-type(5),.hhba-site-footer-column:nth-of-type(6){grid-column:auto}
+}

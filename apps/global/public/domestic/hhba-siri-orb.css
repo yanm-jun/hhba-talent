@@ -1,0 +1,61 @@
+/* HHBA Siri-reference orb. Scope all effects to .hhba-siri-orb. */
+.hhba-siri-orb{--hhba-orb-size:210px;position:relative;display:grid;place-items:center;flex-shrink:0;width:calc(var(--hhba-orb-size) * 1.43);height:calc(var(--hhba-orb-size) * 1.43);isolation:isolate;contain:layout style;}
+.hhba-siri-orb *{box-sizing:border-box}
+.hhba-siri-orb__aura{position:absolute;inset:14%;border-radius:50%;background:conic-gradient(from 20deg,#e871be87,#8ee6d36e,#53a0e88c,#8270cc9a,#e871be87);filter:blur(calc(var(--hhba-orb-size) * .16));opacity:.76;transform:scale(1.15);animation:hhba-siri-halo 5.4s ease-in-out infinite;pointer-events:none;z-index:0}
+/* Independent spectral shells. Slow rotating caustics feel like Siri's ambient light. */
+.hhba-siri-orb__rainbow{position:absolute;inset:0;border-radius:50%;pointer-events:none;z-index:1;
+ background:conic-gradient(from 35deg,#fa83baed 0deg,#ca7bf2dd 53deg,#6b94f4e9 105deg,#76e9e7ed 170deg,#b3f0bfda 214deg,#a7b5f6da 265deg,#ee8cceee 320deg,#fa83baed 360deg);
+ -webkit-mask-image:radial-gradient(circle,transparent 55%,#0006 65%,#000 73%,transparent 87%);mask-image:radial-gradient(circle,transparent 55%,#0006 65%,#000 73%,transparent 87%);
+ filter:blur(4px);opacity:.84;transform:scale(.98);animation:hhba-siri-spectrum-orbit 13s linear infinite;}
+.hhba-siri-orb__rainbow--soft{inset:-4%;filter:blur(19px);opacity:.58;transform:scale(1.08);
+ animation:hhba-siri-spectrum-orbit-reverse 18s linear infinite;
+ -webkit-mask-image:radial-gradient(circle,transparent 43%,#0009 61%,transparent 88%);mask-image:radial-gradient(circle,transparent 43%,#0009 61%,transparent 88%);}
+.hhba-siri-orb__glints{position:absolute;inset:5%;pointer-events:none;z-index:3;border-radius:50%;opacity:.58;
+ background:conic-gradient(from 0deg,transparent 0deg,#9fe8ff12 60deg,#fbb1e19e 91deg,transparent 112deg,transparent 220deg,#83fff27a 256deg,transparent 282deg);
+ -webkit-mask-image:radial-gradient(circle,transparent 59%,#000 68%,transparent 75%);mask-image:radial-gradient(circle,transparent 59%,#000 68%,transparent 75%);
+ filter:blur(5px);animation:hhba-siri-spectrum-orbit 8.5s linear infinite;}
+.hhba-siri-orb__ripple{position:absolute;inset:16%;border:1px solid #a8f5ff88;border-radius:50%;opacity:0;z-index:1;pointer-events:none}
+.hhba-siri-orb__body{position:relative;width:var(--hhba-orb-size);height:var(--hhba-orb-size);display:block;border-radius:50%;overflow:hidden;z-index:2;transform-origin:center;animation:hhba-siri-breathe 4.9s cubic-bezier(.45,.04,.55,.96) infinite;filter:drop-shadow(0 12px 24px #4650a42c);will-change:transform}
+.hhba-siri-orb__canvas{width:100%;height:100%;display:block;border-radius:50%;object-fit:cover}
+/* A very quiet glass caustic passes over the orb even when WebGL is blocked. */
+.hhba-siri-orb__body:before{content:"";position:absolute;z-index:2;inset:-12%;border-radius:50%;pointer-events:none;opacity:.27;background:radial-gradient(ellipse 32% 20% at 43% 39%,#a9ffff39,transparent 94%),radial-gradient(ellipse 29% 22% at 72% 65%,#ff99d132,transparent 96%);mix-blend-mode:screen;animation:hhba-siri-caustic 5.7s ease-in-out infinite alternate}
+.hhba-siri-orb__body:after{content:"";position:absolute;inset:1%;border-radius:50%;background:radial-gradient(circle at 28% 15%,#fff1 0%,transparent 40%),radial-gradient(circle at 85% 77%,#89ffd30e,transparent 45%);box-shadow:inset 1px 1px 1.5px #ffffff19;pointer-events:none}
+.hhba-siri-orb[data-phase="verifying"] .hhba-siri-orb__aura{opacity:.40}
+.hhba-siri-orb[data-phase="writing"] .hhba-siri-orb__aura{opacity:.7}
+.hhba-siri-orb[data-phase="paused"] .hhba-siri-orb__body:before,.hhba-siri-orb[data-phase="completed"] .hhba-siri-orb__body:before,.hhba-siri-orb[data-phase="paused"] .hhba-siri-orb__body,.hhba-siri-orb[data-phase="paused"] .hhba-siri-orb__aura,.hhba-siri-orb[data-phase="completed"] .hhba-siri-orb__body,.hhba-siri-orb[data-phase="completed"] .hhba-siri-orb__aura{animation-play-state:paused}
+.hhba-siri-orb.is-report-delivered .hhba-siri-orb__body{animation:hhba-siri-report .98s cubic-bezier(.26,.15,.2,1) both}
+.hhba-siri-orb.is-report-delivered .hhba-siri-orb__aura{animation:hhba-siri-report-halo .98s ease-out both}
+.hhba-siri-orb.is-report-delivered .hhba-siri-orb__ripple{animation:hhba-siri-report-ring .98s ease-out both}
+.hhba-siri-orb.is-report-delivered .hhba-siri-orb__rainbow{animation:hhba-siri-spectrum-delivery .98s ease-out both}
+.hhba-siri-orb.is-report-delivered .hhba-siri-orb__glints{animation:hhba-siri-spectrum-delivery .98s ease-out both}
+@keyframes hhba-siri-caustic{0%{transform:translate(-3%,1%) rotate(-5deg);opacity:.14}50%{transform:translate(2%,-3%) rotate(4deg);opacity:.29}100%{transform:translate(-1%,3%) rotate(-3deg);opacity:.2}}
+@keyframes hhba-siri-breathe{0%,100%{transform:scale(1) translateY(1px)}31%{transform:scaleX(1.011) scaleY(.991) translateY(-1px)}66%{transform:scaleX(.988) scaleY(1.014) translateY(1px)}}
+@keyframes hhba-siri-halo{0%,100%{transform:scale(1.06);opacity:.44}50%{transform:scale(1.21);opacity:.66}}
+@keyframes hhba-siri-report{0%{transform:scale(1)}18%{transform:scaleX(.85) scaleY(.86)}35%{transform:scaleX(.91) scaleY(1.055)}54%{transform:scaleX(1.065) scaleY(.96)}77%{transform:scaleX(.988) scaleY(1.018)}100%{transform:scale(1)}}
+@keyframes hhba-siri-report-halo{0%{transform:scale(1);opacity:.55}45%{transform:scale(1.38);opacity:.85}100%{transform:scale(1.12);opacity:.58}}
+@keyframes hhba-siri-report-ring{0%{transform:scale(.78);opacity:0}26%{opacity:.5}100%{transform:scale(1.51);opacity:0}}
+@media(prefers-reduced-motion:reduce){.hhba-siri-orb__body,.hhba-siri-orb__body:before,.hhba-siri-orb__aura,.hhba-siri-orb__ripple{animation:none!important;will-change:auto}}
+
+/* Intensify internal specular drift without changing the recognisable reference shape. */
+@keyframes hhba-siri-spectrum-orbit{0%{rotate:0deg;opacity:.55}25%{opacity:.92}50%{opacity:.65}75%{opacity:.94}100%{rotate:360deg;opacity:.55}}
+@keyframes hhba-siri-spectrum-orbit-reverse{0%{rotate:360deg;opacity:.55}50%{opacity:.82}100%{rotate:0deg;opacity:.55}}
+@keyframes hhba-siri-spectrum-delivery{0%{transform:scale(1);opacity:.64}30%{transform:scale(.83);opacity:.97}62%{transform:scale(1.22);opacity:1}100%{transform:scale(1);opacity:.7}}
+.hhba-siri-orb[data-phase="paused"] .hhba-siri-orb__rainbow,
+.hhba-siri-orb[data-phase="paused"] .hhba-siri-orb__glints,
+.hhba-siri-orb[data-phase="completed"] .hhba-siri-orb__rainbow,
+.hhba-siri-orb[data-phase="completed"] .hhba-siri-orb__glints{animation-play-state:paused;opacity:.28}
+.hhba-siri-orb[data-energy="gentle"] .hhba-siri-orb__rainbow{animation-duration:20s;opacity:.48}
+.hhba-siri-orb[data-energy="gentle"] .hhba-siri-orb__rainbow--soft{opacity:.29}
+.hhba-siri-orb[data-energy="gentle"] .hhba-siri-orb__glints{animation-duration:15s;opacity:.36}
+.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__rainbow,
+.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__glints{opacity:0!important}
+@media(prefers-reduced-motion:reduce){
+ .hhba-siri-orb__rainbow,.hhba-siri-orb__glints{animation:none!important;opacity:.35!important}
+}
+
+/* Orb rainbow-lamp OFF by default, while the host dialog perimeter keeps its Siri edge. */
+.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__rainbow,
+.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__glints{display:none!important;animation:none!important}
+.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__aura{background:radial-gradient(circle,#91bfff42 0%,#aaa2df24 40%,transparent 70%);opacity:.48;filter:blur(calc(var(--hhba-orb-size) * .17))}
+.hhba-siri-orb[data-energy="vivid"] .hhba-siri-orb__body{animation-duration:4.45s}
+@media(prefers-reduced-motion:reduce){.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__rainbow,.hhba-siri-orb[data-glow="off"] .hhba-siri-orb__glints{display:none!important}}

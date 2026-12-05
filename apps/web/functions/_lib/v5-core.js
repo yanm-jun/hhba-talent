@@ -1,5 +1,6 @@
 // HHBA V5 — pure, replayable business decisions. Share public URL safety
 // rules with V4, but keep the private V5 executor and storage independent.
+import {internationalCandidateAllowed,internationalContext,internationalDisclaimer} from './v5-international.js';
 import {isCommercialRecruitmentBoard} from './match-employer-source.js';
 // Standard visible promise is 20. New V5 tasks may deliver one additional
 // genuinely scored report; legacy encrypted checkpoints keep their original 20.
@@ -35,7 +36,8 @@ export const eligibleJob=j=>j&&j.reference_status==='PENDING'&&!j.excluded;
 // model-search result or a verified employer JD.
 export function addStreamedJob(state,raw){
  const job=normalizeJob(raw);
- if(!job||state.candidates.some(x=>x.id===job.id))return null;
+ if(!internationalCandidateAllowed(state,raw)||!job||state.candidates.some(x=>x.id===job.id))return null;
+ if(internationalContext(state))job.market_code=state.market_code;
  job.reference_status='STREAM_PENDING';
  state.candidates.push(job);
  state.last_event={kind:'CANDIDATES_FOUND',at:Date.now(),added:1};
@@ -48,7 +50,8 @@ export function addResearchBatch(state,rawJobs,{previouslyStreamed=0}={}){
  const list=Array.isArray(rawJobs)?rawJobs:[],existing=new Set(state.candidates.map(x=>x.id));
  let added=0,rejected=0;
  for(const raw of list){
-  const job=normalizeJob(raw);if(!job){rejected++;continue;}
+  const job=normalizeJob(raw);if(!job||!internationalCandidateAllowed(state,raw)){rejected++;continue;}
+  if(internationalContext(state))job.market_code=state.market_code;
   if(existing.has(job.id)){rejected++;continue;}
   state.candidates.push(job);existing.add(job.id);added++;
  }
@@ -121,6 +124,10 @@ export function putReport(state,jobId,assessment){
  if(!job||job.reference_status!=='PENDING')return false;
  if(assessment.kind==='ACCEPT'){
   job.reference_status='COMPLETE';
+  if(internationalContext(state)){
+   assessment.report.market_code=state.market_code;
+   assessment.report.reference_disclaimer=internationalDisclaimer(assessment.report.reference_jd_kind==='VERIFIED_OFFICIAL_JD');
+  }
   if(!state.reports.some(x=>x.source_url===jobId)){
    state.reports.push(assessment.report);
    if(!state.first_report_at_ms)state.first_report_at_ms=Date.now();
