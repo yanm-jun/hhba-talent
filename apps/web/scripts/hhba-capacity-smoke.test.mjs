@@ -77,8 +77,8 @@ test('preview D1 probe executes a read-only count on the staging binding only',a
  const payload=await response.json();
  assert.equal(payload.database,'preview-staging');
  assert.equal(payload.slots,64);
- assert.match(statements[0],/^SELECT COUNT\\(\\*\\)/i);
- assert.doesNotMatch(statements[0],/\\b(INSERT|UPDATE|DELETE|REPLACE)\\b/i);
+ assert.match(statements[0],/^SELECT COUNT\(\*\)/i);
+ assert.doesNotMatch(statements[0],/\b(INSERT|UPDATE|DELETE|REPLACE)\b/i);
  const production=await capacityDbProbe({request:new Request('https://hhba.work/api/_ops/capacity-db-test'),env:{CF_PAGES_BRANCH:'main',HHBA_PNVS_AUTH_DB:db}});
  assert.equal(production.status,404);
 });
