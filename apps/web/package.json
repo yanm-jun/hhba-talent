@@ -8,7 +8,9 @@
     "prebuild": "node scripts/prepare-saveable-job-index.mjs",
     "build": "tsc -b && vite build",
     "test:brand": "node --test scripts/huifang-brand-identity.contract.test.mjs",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "test:capacity": "node --test scripts/hhba-capacity-smoke.test.mjs",
+    "load:capacity": "node scripts/hhba-capacity-smoke.mjs"
   },
   "engines": {
     "node": ">=22.0.0 <25"

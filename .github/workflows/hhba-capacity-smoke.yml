@@ -1,0 +1,80 @@
+name: HHBA capacity preview smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/scripts/hhba-capacity-smoke*'
+      - 'apps/web/functions/api/_ops/capacity-test.js'
+      - '.github/workflows/hhba-capacity-smoke.yml'
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: Dedicated HHBA capacity-test preview URL (not hhba.work)
+        required: true
+        type: string
+      stages:
+        description: Concurrency stages
+        required: true
+        type: choice
+        options:
+          - '10,50,100'
+          - '10,50,100,300'
+        default: '10,50,100'
+      duration_seconds:
+        description: Seconds per stage (3–15)
+        required: true
+        type: choice
+        options: ['3', '5', '10', '15']
+        default: '5'
+      confirm_300:
+        description: Explicitly authorize the 300-user stage
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hhba-capacity-preview-load-test
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate load-test safety guards
+        run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
+
+  preview-load:
+    if: github.event_name == 'workflow_dispatch'
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      PREVIEW_URL: ${{ inputs.preview_url }}
+      TEST_STAGES: ${{ inputs.stages }}
+      TEST_DURATION: ${{ inputs.duration_seconds }}
+      CONFIRM_300: ${{ inputs.confirm_300 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Re-run safety tests
+        run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
+      - name: Run read-only preview load test
+        shell: bash
+        run: |
+          if [ "$CONFIRM_300" = "true" ]; then
+            node apps/web/scripts/hhba-capacity-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" --confirm-300
+          else
+            node apps/web/scripts/hhba-capacity-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION"
+          fi
