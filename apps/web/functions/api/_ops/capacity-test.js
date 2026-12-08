@@ -1,5 +1,5 @@
 const TEST_BRANCH='chore/hhba-capacity-smoke-20261208';
-const SAFE_PATHS=['/','/api/public/homepage','/api/metrics/public'];
+const SAFE_PATHS=['/','/api/public/homepage','/api/metrics/public','/api/_ops/capacity-db-test'];
 
 const json=(value,status=200)=>new Response(JSON.stringify(value),{
  status,

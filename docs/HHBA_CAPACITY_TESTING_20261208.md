@@ -15,6 +15,7 @@ The test sends GET requests only to:
 1. / — static Pages asset delivery.
 2. /api/public/homepage — public, read-only homepage configuration.
 3. /api/metrics/public — public aggregate recruitment snapshot backed by static Pages assets.
+4. /api/_ops/capacity-db-test — one read-only COUNT query against the preview-only PNVS staging D1 binding; it returns only the slot count and query duration.
 
 It does not call login, payment, credit, matching, resume, admin, or AI endpoints. It does not create users, tasks, orders, reports, or database writes.
 

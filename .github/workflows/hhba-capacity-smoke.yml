@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/web/scripts/hhba-capacity-smoke*'
       - 'apps/web/functions/api/_ops/capacity-test.js'
+      - 'apps/web/functions/api/_ops/capacity-db-test.js'
       - '.github/workflows/hhba-capacity-smoke.yml'
   workflow_dispatch:
     inputs:

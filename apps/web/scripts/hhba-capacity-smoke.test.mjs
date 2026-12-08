@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
  CAPACITY_TEST_BRANCH,SAFE_TARGETS,accessHeaders,parseOptions,validatePreviewUrl,
 } from './hhba-capacity-smoke.mjs';
+import { onRequestGet as capacityMarker } from '../functions/api/_ops/capacity-test.js';
+import { onRequestGet as capacityDbProbe } from '../functions/api/_ops/capacity-db-test.js';
 
 const preview='https://a1b2c3d4.hhba-talent.pages.dev';
 const env={};
@@ -53,8 +55,36 @@ test('Access service token must be supplied as a complete pair',()=>{
  });
 });
 
-test('only fixed public GET targets are included; no paid or mutation endpoints',()=>{
- assert.deepEqual(SAFE_TARGETS.map(x=>x.path),['/','/api/public/homepage','/api/metrics/public']);
+test('preview marker is visible only on the dedicated branch and Pages preview host',async()=>{
+ const request=new Request('https://a1b2c3d4.hhba-talent.pages.dev/api/_ops/capacity-test');
+ const previewResponse=await capacityMarker({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH}});
+ assert.equal(previewResponse.status,200);
+ const marker=await previewResponse.json();
+ assert.equal(marker.readOnly,true);
+ assert.ok(marker.allowedPaths.includes('/api/_ops/capacity-db-test'));
+ const production=await capacityMarker({request:new Request('https://hhba.work/api/_ops/capacity-test'),env:{CF_PAGES_BRANCH:'main'}});
+ assert.equal(production.status,404);
+ const wrongBranch=await capacityMarker({request,env:{CF_PAGES_BRANCH:'feature/other'}});
+ assert.equal(wrongBranch.status,404);
+});
+
+test('preview D1 probe executes a read-only count on the staging binding only',async()=>{
+ const statements=[];
+ const db={prepare(sql){statements.push(sql);return {first:async()=>({slots:64})};}};
+ const request=new Request('https://a1b2c3d4.hhba-talent.pages.dev/api/_ops/capacity-db-test');
+ const response=await capacityDbProbe({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH,HHBA_PNVS_AUTH_DB:db}});
+ assert.equal(response.status,200);
+ const payload=await response.json();
+ assert.equal(payload.database,'preview-staging');
+ assert.equal(payload.slots,64);
+ assert.match(statements[0],/^SELECT COUNT\\(\\*\\)/i);
+ assert.doesNotMatch(statements[0],/\\b(INSERT|UPDATE|DELETE|REPLACE)\\b/i);
+ const production=await capacityDbProbe({request:new Request('https://hhba.work/api/_ops/capacity-db-test'),env:{CF_PAGES_BRANCH:'main',HHBA_PNVS_AUTH_DB:db}});
+ assert.equal(production.status,404);
+});
+
+test('only fixed public and preview-staging GET targets are included; no paid or mutation endpoints',()=>{
+ assert.deepEqual(SAFE_TARGETS.map(x=>x.path),['/','/api/public/homepage','/api/metrics/public','/api/_ops/capacity-db-test']);
  assert.equal(CAPACITY_TEST_BRANCH,'chore/hhba-capacity-smoke-20261208');
  assert.ok(SAFE_TARGETS.every(x=>!/match|resume|payment|order|credit|admin|start|write|delete/i.test(x.path)));
 });
