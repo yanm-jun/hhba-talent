@@ -22,13 +22,15 @@ test('V5 archive link requires the archive id be in owner-visible index',()=>{
  assert.ok(v5.includes("status:'ARCHIVED'"));
 });
 
-test('auto-archive consent is not misrepresented for a reused active task',()=>{
+test('V5 start keeps archive consent off by default and manual archive is separately authorized',()=>{
  const api=readFileSync(new URL('../functions/api/match-v5/[[path]].js',import.meta.url),'utf8');
  const core=readFileSync(new URL('../functions/_lib/v5-core.js',import.meta.url),'utf8');
  assert.ok(api.includes('auto_archive_authorized:saved.auto_archive_consent===true'));
  assert.ok(api.includes('auto_archive_authorized:state.auto_archive_consent===true'));
  assert.ok(core.includes('archive_autosave_enabled:state.auto_archive_consent===true'));
- assert.ok(v5.includes('if(archiveConsent&&!result.auto_archive_authorized)'));
+ assert.ok(v5.includes('archive_consent:false'));
+ assert.ok(v5.includes("await api('/archive','POST',{task_id:taskId,archive_consent:true})"));
+ assert.ok(v5.includes('auto_archive_authorized?:boolean'));
  assert.ok(v5.includes("!['COMPLETE','CANCELLED'].includes(task?.status||'')"));
  assert.ok(v5.includes("window.setTimeout(()=>{void sync();},6000)"));
 });

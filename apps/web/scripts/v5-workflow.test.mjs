@@ -20,6 +20,19 @@ test('V5 Workflow invokes the private Pages step and persists progress one invoc
  assert.equal(result.status,'COMPLETE');assert.equal(result.qualified_reports,20);
  assert.equal(called,3);assert.equal(waited,2);
 });
+test('V5 Workflow can target a dedicated Preview origin while production keeps its default',async()=>{
+ const preview='https://preview-branch.hhba-talent.pages.dev';
+ let called='';
+ const result=await callV5Step(async(url,init)=>{
+  called=url;assert.equal(init.redirect,'manual');
+  return Response.json({status:'CONTINUE',qualified_reports:1});
+ },ticket,id,{apiBaseUrl:preview});
+ assert.equal(called,preview+'/api/match-v5/background-step');
+ assert.equal(result.status,'CONTINUE');
+ const invalid=await callV5Step(async()=>{throw Error('must not call an invalid origin');},
+  ticket,id,{apiBaseUrl:'http://preview-branch.hhba-talent.pages.dev'});
+ assert.equal(invalid.error,'V5_API_ORIGIN_INVALID');
+});
 test('V5 Workflow idles on genuine backoff without making more paid model requests',async()=>{
  let count=0,sleeps=[];
  const step={async do(_name,_opts,fn){return fn();},async sleep(_name,delay){sleeps.push(delay);}};
@@ -72,6 +85,17 @@ test('V4 stays intact while V5 receives an isolated internal capability route',(
   'a configured binding alone cannot authorize a new costly V5 task');
 });
 
+test('isolated Preview backend uses a dedicated private Worker and exact Pages Preview host allowlist',()=>{
+ const worker=readFileSync(new URL('../../../services/match-background/worker-v5-preview.mjs',import.meta.url),'utf8');
+ const page=readFileSync(new URL('../functions/api/match-v5/[[path]].js',import.meta.url),'utf8');
+ assert.match(worker,/HHBA_V5_API_BASE_URL/);
+ assert.match(worker,/MATCH_REGISTRY/);
+ assert.match(worker,/MatchBackgroundPreviewWorkflow/);
+ assert.match(worker,/url\.origin!=='https:\/\/hhba-internal\.invalid'/);
+ assert.doesNotMatch(worker,/match-v4\/background-step/);
+ assert.match(page,/HHBA_V5_MATCH_BACKGROUND/);
+ assert.match(page,/HHBA_V5_ALLOWED_HOSTS/);
+});
 test('rollover exhaustion errors instead of silently marking a running user task complete',async()=>{
  let rolled=0;
  const step={async do(_name,_config,fn){return fn();},async sleep(){}};

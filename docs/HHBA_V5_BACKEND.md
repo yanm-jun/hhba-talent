@@ -135,3 +135,24 @@ Each applicant's encrypted task snapshot records real task-start, first accepted
 The per-stage model usage counters preserve successful provider calls, input/output tokens and request latencies. Monetary cost cannot be calculated reliably without the actual relay price. These metrics are owner-scoped and never write raw CVs to D1 or public logs.
 
 An interrupted final R2 checkpoint can be reconciled to COMPLETE in D1 by the next authorized background step, without repeating the paid model request. Until production users consent and run actual tasks, there is no honest 20-report latency, recovery rate or per-task dollar value to report.
+
+
+## Dedicated V5 Preview backend (2026-12-09)
+
+The V5 Preview backend is isolated from the production V4/V5 Worker and Workflow. Do not point a Pages Preview service binding at a Worker Preview or the production Worker: Cloudflare service bindings always call the deployed Worker and Workflows, not a sibling Worker's Preview.
+
+- Dedicated V5-only Worker source: `services/match-background/worker-v5-preview.mjs`.
+- Dedicated Workflow class/resource: `MatchBackgroundPreviewWorkflow` / `hhba-match-background-preview-workflow`.
+- Dedicated metadata-only watchdog D1: `hhba-match-preview-registry-20261209`, bound as `MATCH_REGISTRY`.
+- Dedicated Workflow binding: `MATCH_WORKFLOW`. A five-minute cron invokes only the metadata watchdog; it never runs V4.
+- Pages Preview binds `HHBA_V5_MATCH_BACKGROUND` to `hhba-match-background-preview`. The existing `HHBA_MATCH_BACKGROUND` binding is not repointed; production continues to use its current binding.
+- The Pages V5 API prefers `HHBA_V5_MATCH_BACKGROUND` when present and falls back to `HHBA_MATCH_BACKGROUND` for the existing production deployment.
+- The preview Worker receives `HHBA_V5_API_BASE_URL` and only accepts an HTTPS `*.hhba-talent.pages.dev` origin. Pages Preview must additionally set `HHBA_V5_ALLOWED_HOSTS` to the exact branch-alias hostname; do not use a wildcard.
+- V5 applicant tasks use the Pages Preview `HHBA_PNVS_AUTH_DB` staging D1 and `HHBA_PRIVATE_RESUMES` preview R2 bucket. The separate watchdog D1 stores only opaque Workflow instance IDs and expiry metadata.
+- Set a new, random `HHBA_V5_STORAGE_SECRET` as a Pages Preview secret. Never reuse or rotate the production/V4 secret, and never commit a secret or bearer token.
+- Disable the preview Worker's `workers.dev` subdomain and its Preview URLs. It is reachable only through the Pages service binding.
+- Keep `HHBA_V5_ENABLED` off until the Worker/Workflow binding, V5 D1 migrations, preview R2, storage secret and exact host allowlist all pass readiness. Then enable it in Preview only.
+
+The existing Pages Preview auth D1 already contains the V5 global admission table. The remaining V5 task, archive, provider operations, public-source, delivery, backpressure, recovery and start-reservation schemas are applied to that Preview D1; provider latency buckets are applied to the Preview metrics D1. No production D1, R2, Worker, Workflow, Pages production config or business switch is changed by this Preview setup.
+
+A green CI result or a successful `/v5/ready` response is not proof of a complete research run. End-to-end acceptance still requires an authorized test account and an explicitly consented test resume, then verification of the first encrypted report, subsequent progress, 20 valid reports, browser navigation, cancellation and recovery. Do not use real customer resumes for synthetic load tests.
