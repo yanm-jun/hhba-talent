@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseOptions,validatePreviewUrl,accessHeaders,runV5AdmissionTest} from './hhba-v5-admission-smoke.mjs';
+import {parseOptions,validatePreviewUrl,accessHeaders,runV5AdmissionTest,isStageAccepted} from './hhba-v5-admission-smoke.mjs';
 
 const url='https://a1b2c3d4.hhba-talent.pages.dev';
 test('only the dedicated preview deployment or stable branch alias is accepted',()=>{
@@ -41,6 +41,23 @@ test('1000 VU requires explicit confirmation and stays within the request budget
  assert.equal(options.plannedRequests,8000);
  assert.throws(()=>parseOptions(['--url',url,'--stages','750,1000','--duration','8','--confirm-1000']));
  assert.throws(()=>parseOptions(['--url',url,'--stages','1000','--duration','8','--confirm-750']));
+});
+test('600 VU requires explicit confirmation and stays within the request budget',()=>{
+ assert.throws(()=>parseOptions(['--url',url,'--stages','600','--duration','15']));
+ const options=parseOptions(['--url',url,'--stages','600','--duration','15','--confirm-600']);
+ assert.deepEqual(options.stages,[600]);
+ assert.equal(options.plannedRequests,9000);
+ assert.throws(()=>parseOptions(['--url',url,'--stages','500,600','--duration','15','--confirm-600']));
+ assert.throws(()=>parseOptions(['--url',url,'--stages','600','--duration','15','--confirm-500']));
+});
+test('P95 above five seconds fails acceptance even when every HTTP request succeeds',()=>{
+ const base={invariantOk:true,failures:0,latencyMs:{p95:4999}};
+ assert.equal(isStageAccepted(base),true);
+ assert.equal(isStageAccepted({...base,latencyMs:{p95:5000}}),true);
+ assert.equal(isStageAccepted({...base,latencyMs:{p95:5000.1}}),false);
+ assert.equal(isStageAccepted({...base,failures:1}),false);
+ assert.equal(isStageAccepted({...base,invariantOk:false}),false);
+ assert.equal(isStageAccepted({...base,latencyMs:{p95:null}}),false);
 });
 test('Cloudflare Access headers must be configured as a pair',()=>{
  assert.throws(()=>accessHeaders({CF_ACCESS_CLIENT_ID:'id'}));
