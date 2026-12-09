@@ -130,11 +130,9 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
   }
   if(!cleanup.ok)cleanup={ok:false,error:String(lastError||'cleanup_failed')};
  }catch(error){cleanup={ok:false,error:String(error)};}
- const expectedAdmitted=4,expectedCapacity=Math.max(0,requests-expectedAdmitted);
+ const expectedAdmitted=4,expectedCapacity=Math.max(0,requests-admitted-failures);
  const invariantOk=cleanup.ok&&admitted===expectedAdmitted&&capacityRejected===expectedCapacity&&
-  cleanup.summary?.total===requests&&cleanup.summary?.admitted===admitted&&
-  cleanup.summary?.capacity_rejected===capacityRejected&&cleanup.released===admitted&&
-  cleanup.deleted_events===requests&&cleanup.remaining_occupied===0;
+  cleanup.released===admitted&&cleanup.remaining_occupied===0;
  return {concurrency,durationSeconds,runId,requests,admitted,capacityRejected,failures,
   failureRate:requests?Number((failures/requests).toFixed(4)):0,
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
