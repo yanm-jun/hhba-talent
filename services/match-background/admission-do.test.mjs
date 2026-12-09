@@ -106,3 +106,44 @@ test('invalid lease, cleanup scope and action fail closed',async()=>{
  assert.equal((await call(coordinator,{action:'cleanup',lease_prefix:'all'})).status,400);
  assert.equal((await call(coordinator,{action:'unknown'})).status,400);
 });
+
+
+test('persisted permits survive coordinator reconstruction and remain exclusive',async()=>{
+ const {kv,coordinator}=fixture('1');
+ const task_id=id(41),lease='lease:'+task_id;
+ const first=await call(coordinator,{action:'claim',task_id,lease});
+ assert.equal(first.data.outcome,'ADMITTED');
+
+ // A Durable Object can be evicted and reconstructed. Its SQLite-backed
+ // storage must restore the active lease before another claim is admitted.
+ const restarted=new V5AdmissionCoordinator({storage:{kv}},{HHBA_V5_GLOBAL_ACTIVE_LIMIT:'1'});
+ const restored=await call(restarted,{action:'status'});
+ assert.equal(restored.data.occupiedSlots,1);
+ const blocked=await call(restarted,{action:'claim',task_id:id(42),lease:'lease:'+id(42)});
+ assert.equal(blocked.data.outcome,'CAPACITY');
+
+ const renewed=await call(restarted,{action:'renew',task_id,lease,ttl_ms:60000});
+ assert.equal(renewed.data.renewed,true);
+ const released=await call(restarted,{action:'release',task_id,lease});
+ assert.equal(released.data.released,true);
+ const afterRelease=await call(restarted,{action:'claim',task_id:id(42),lease:'lease:'+id(42)});
+ assert.equal(afterRelease.data.outcome,'ADMITTED');
+});
+
+test('expired lease cannot be renewed after restart and its slot can be reused',async()=>{
+ const {kv,coordinator}=fixture('1');
+ const originalNow=Date.now;let now=200000;
+ Date.now=()=>now;
+ try{
+  const task_id=id(51),lease='lease:'+task_id;
+  await call(coordinator,{action:'claim',task_id,lease,ttl_ms:30000});
+  const restarted=new V5AdmissionCoordinator({storage:{kv}},{HHBA_V5_GLOBAL_ACTIVE_LIMIT:'1'});
+  now+=30001;
+  const staleRenew=await call(restarted,{action:'renew',task_id,lease,ttl_ms:60000});
+  assert.equal(staleRenew.data.renewed,false);
+  const replacement=await call(restarted,{action:'claim',task_id:id(52),lease:'lease:'+id(52)});
+  assert.equal(replacement.data.outcome,'ADMITTED');
+  const status=await call(restarted,{action:'status'});
+  assert.equal(status.data.occupiedSlots,1);
+ }finally{Date.now=originalNow;}
+});
