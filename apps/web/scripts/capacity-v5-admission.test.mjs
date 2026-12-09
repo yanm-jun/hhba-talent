@@ -13,11 +13,20 @@ function fixture(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec(globalMigration);
  sqlite.exec(smokeMigration);
- const db={prepare(sql){return {bind(...args){return {
-  async run(){const r=sqlite.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}};},
-  async first(){return sqlite.prepare(sql).get(...args)||null;},
-  async all(){return {results:sqlite.prepare(sql).all(...args)};},
- };}};}};
+ const db={prepare(sql){
+  const statement=sqlite.prepare(sql);
+  const bound=args=>({
+   async run(){const r=statement.run(...args);return {meta:{changes:Number(r.changes)}};},
+   async first(){return statement.get(...args)||null;},
+   async all(){return {results:statement.all(...args)};},
+  });
+  return {
+   bind(...args){return bound(args);},
+   async run(...args){const r=statement.run(...args);return {meta:{changes:Number(r.changes)}};},
+   async first(...args){return statement.get(...args)||null;},
+   async all(...args){return {results:statement.all(...args)};},
+  };
+ }};
  return {sqlite,env:{CF_PAGES_BRANCH:branch,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_PNVS_AUTH_DB:db}};
 }
 const post=(body,env)=>onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission',{
