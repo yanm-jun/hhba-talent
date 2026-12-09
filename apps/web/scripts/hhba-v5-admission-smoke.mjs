@@ -55,8 +55,12 @@ function percentile(values,p){
 }
 async function fetchJson(fetchImpl,url,options={}){
  const response=await fetchImpl(url,{...options,redirect:'manual',signal:AbortSignal.timeout(10000)});
- let data=null;try{data=await response.json();}catch{}
- return {response,data};
+ let data=null,body='';
+ if(response.ok){try{data=await response.json();}catch{}}
+ else{
+  try{body=(await response.text()).slice(0,240);data=body?JSON.parse(body):null;}catch{}
+ }
+ return {response,data,body};
 }
 async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={}){
  const url=new URL(PATH,baseUrl);
@@ -76,21 +80,26 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={})
 }
 async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl}){
  const runId=crypto.randomUUID(),endAt=performance.now()+durationSeconds*1000;
- const latencies=[],statusCounts={},errors={};
+ const latencies=[],statusCounts={},errors={},errorSamples=[];
  let requests=0,admitted=0,capacityRejected=0,failures=0;
  const workers=Array.from({length:concurrency},()=> (async()=>{
   let nextStart=performance.now();
   while(performance.now()<endAt){
    const requestId=crypto.randomUUID(),started=performance.now();
    try{
-    const {response,data}=await fetchJson(fetchImpl,new URL(PATH,baseUrl),{
+    const {response,data,body}=await fetchJson(fetchImpl,new URL(PATH,baseUrl),{
      method:'POST',headers:{...headers,'content-type':'application/json'},
      body:JSON.stringify({action:'claim',run_id:runId,request_id:requestId}),
     });
     const elapsed=performance.now()-started;
     requests++;latencies.push(elapsed);
     statusCounts[response.status]=(statusCounts[response.status]||0)+1;
-    if(!response.ok||data?.ok!==true){failures++;const key='HTTP_'+response.status;errors[key]=(errors[key]||0)+1;}
+    if(!response.ok||data?.ok!==true){
+     failures++;const key='HTTP_'+response.status;errors[key]=(errors[key]||0)+1;
+     if(errorSamples.length<10)errorSamples.push({requestId,status:response.status,
+      contentType:response.headers.get('content-type'),cfRay:response.headers.get('cf-ray'),
+      server:response.headers.get('server'),body:(body||'').slice(0,240)});
+    }
     else if(data.outcome==='ADMITTED')admitted++;
     else if(data.outcome==='CAPACITY')capacityRejected++;
     else{failures++;errors.BAD_OUTCOME=(errors.BAD_OUTCOME||0)+1;}
@@ -129,7 +138,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
  return {concurrency,durationSeconds,runId,requests,admitted,capacityRejected,failures,
   failureRate:requests?Number((failures/requests).toFixed(4)):0,
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
-  latencyMs,statusCounts,errors,cleanup,invariantOk};
+  latencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk};
 }
 export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log}={}){
  const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true});
