@@ -79,7 +79,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hhba-v5-admission-preview-smoke-diagnostic-${{ github.event_name }}-${{ github.ref }}
+  group: hhba-v5-admission-preview-smoke-final-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -101,9 +101,8 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      # Temporary diagnosis against the exact deployment that produced the 100-user 5xx burst.
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://32e823da.hhba-talent.pages.dev' }}
-      HHBA_PREVIEW_COMMIT_SHA: ${{ github.event_name == 'push' && '230186aa51a99e822c70594b1732eab9d350875b' || github.sha }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
+      HHBA_PREVIEW_COMMIT_SHA: ${{ github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1250'
       TEST_STAGES: ${{ github.event_name == 'push' && '100' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
@@ -117,25 +116,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Capture Pages Function exceptions and run controlled admission test
+      - name: Run synthetic V5 admission write test
         shell: bash
-        env:
-          PAGES_TAIL_URL: 'wss://tail.developers.workers.dev/8962ee8b57fa41809b34495779c5d148'
         run: |
-          set +e
-          node --input-type=module > /tmp/pages-tail.log 2>&1 <<'NODE' &
-          const ws = new WebSocket(process.env.PAGES_TAIL_URL);
-          ws.addEventListener('open', () => console.log('Pages deployment tail connected'));
-          ws.addEventListener('message', event => console.log(String(event.data)));
-          ws.addEventListener('error', event => console.error('Pages tail socket error', event.message || event));
-          await new Promise(resolve => {
-            process.on('SIGTERM', () => { ws.close(); resolve(); });
-            setTimeout(resolve, 90000);
-          });
-          ws.close();
-          NODE
-          TAIL_PID=$!
-          sleep 2
           ARGS=()
           if [ "$CONFIRM_300" = "true" ]; then ARGS+=(--confirm-300); fi
           if [ "$CONFIRM_500" = "true" ]; then ARGS+=(--confirm-500); fi
@@ -143,9 +126,3 @@ jobs:
           if [ "$CONFIRM_750" = "true" ]; then ARGS+=(--confirm-750); fi
           if [ "$CONFIRM_1000" = "true" ]; then ARGS+=(--confirm-1000); fi
           node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" "${ARGS[@]}"
-          STATUS=$?
-          kill "$TAIL_PID" 2>/dev/null || true
-          wait "$TAIL_PID" 2>/dev/null || true
-          echo '--- Pages Function exception tail ---'
-          cat /tmp/pages-tail.log
-          exit "$STATUS"
