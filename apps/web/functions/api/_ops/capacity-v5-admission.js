@@ -7,6 +7,32 @@ const json=(value,status=200)=>new Response(JSON.stringify(value),{status,header
  'X-Robots-Tag':'noindex, nofollow',
 }});
 const fail=(code,status=503)=>json({ok:false,error:code},status);
+
+// Edge-local backpressure: once the authoritative coordinator confirms the
+// pool is full, coalesce the burst at this Pages isolate for a very short
+// window. This cache can only reject; it can never grant a permit.
+const LOCAL_FULL_CACHE_MS=75;
+const LOCAL_MAX_INFLIGHT=8;
+let localFullUntil=0;
+let localRequestSequence=0;
+let localLastAdmittedSequence=0;
+let localInflight=0;
+const localWaiters=[];
+export function __resetCapacityAdmissionEdgeStateForTests(){
+ localFullUntil=0;localRequestSequence=0;localLastAdmittedSequence=0;
+ localInflight=0;localWaiters.length=0;
+}
+function acquireLocalGate(){
+ if(localInflight<LOCAL_MAX_INFLIGHT){localInflight++;return Promise.resolve(releaseLocalGate);}
+ return new Promise(resolve=>localWaiters.push(resolve));
+}
+function releaseLocalGate(){
+ const next=localWaiters.shift();
+ if(next)next(releaseLocalGate);
+ else localInflight--;
+}
+const cachedCapacity=()=>json({ok:true,outcome:'CAPACITY',admitted:false,edgeCached:true});
+
 function previewOnly(request,env){
  const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
  const host=new URL(request.url).hostname.toLowerCase();
@@ -37,9 +63,9 @@ export async function onRequest({request,env}){
    const total=Number(state.totalSlots||0),occupied=Number(state.occupiedSlots||0),limit=Number(state.globalActiveLimit||0);
    if(total!==4||limit!==4)return fail('V5_PREVIEW_ADMISSION_SCHEMA_INVALID',503);
    if(occupied!==0)return fail('V5_PREVIEW_ADMISSION_SLOTS_BUSY',409);
-   return json({ok:true,environment:'preview',branch,mode:'v5-admission-do-smoke',
-    readOnly:false,totalSlots:total,occupiedSlots:occupied,globalActiveLimit:limit,
-    expectedAdmissions:4});
+   return json({ok:true,environment:'preview',branch,commitSha:String(env?.CF_PAGES_COMMIT_SHA||''),
+    mode:'v5-admission-do-smoke',readOnly:false,totalSlots:total,occupiedSlots:occupied,
+    globalActiveLimit:limit,expectedAdmissions:4});
   }
   if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
   if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json'))
@@ -51,14 +77,30 @@ export async function onRequest({request,env}){
   if(body.action==='claim'){
    if(!UUID.test(body.request_id||''))return fail('BAD_REQUEST_ID',400);
    phase='coordinator_claim';
-   const lease='capacity-test:'+body.run_id+':'+body.request_id;
-   const result=await callCoordinator(env,{action:'claim',task_id:body.request_id,lease,ttl_ms:120000});
-   if(!['ADMITTED','CAPACITY'].includes(result.outcome))return fail('V5_ADMISSION_OUTCOME_INVALID',503);
-   return json({ok:true,outcome:result.outcome,admitted:result.outcome==='ADMITTED'});
+   const requestSequence=++localRequestSequence;
+   if(Date.now()<localFullUntil)return cachedCapacity();
+   const releaseGate=await acquireLocalGate();
+   try{
+    if(Date.now()<localFullUntil)return cachedCapacity();
+    const lease='capacity-test:'+body.run_id+':'+body.request_id;
+    const result=await callCoordinator(env,{action:'claim',task_id:body.request_id,lease,ttl_ms:120000});
+    if(!['ADMITTED','CAPACITY'].includes(result.outcome))return fail('V5_ADMISSION_OUTCOME_INVALID',503);
+    if(result.outcome==='ADMITTED'){
+     localLastAdmittedSequence=Math.max(localLastAdmittedSequence,requestSequence);
+     localFullUntil=0;
+    }else if(requestSequence>localLastAdmittedSequence){
+     localFullUntil=Date.now()+LOCAL_FULL_CACHE_MS;
+    }
+    return json({ok:true,outcome:result.outcome,admitted:result.outcome==='ADMITTED'});
+   }finally{releaseGate();}
   }
   if(body.action==='cleanup'){
    phase='coordinator_cleanup';
    const result=await callCoordinator(env,{action:'cleanup',lease_prefix:'capacity-test:'+body.run_id+':'});
+   if(Number(result.released||0)>0){
+    localLastAdmittedSequence=++localRequestSequence;
+    localFullUntil=0;
+   }
    return json({ok:true,released:Number(result.released||0),remaining_occupied:Number(result.remaining_occupied||0)});
   }
   return fail('UNKNOWN_ACTION',400);
