@@ -105,18 +105,22 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false,expe
 }
 async function runStage({baseUrl,headers,concurrency,durationSeconds,requestIntervalMs=1000,fetchImpl}){
  const runId=crypto.randomUUID(),endAt=performance.now()+durationSeconds*1000;
- const latencies=[],statusCounts={},errors={},errorSamples=[];
- let requests=0,admitted=0,capacityRejected=0,failures=0;
+ const latencies=[],serverLatencies=[],statusCounts={},errors={},errorSamples=[];
+ let requests=0,admitted=0,capacityRejected=0,failures=0,inFlight=0,maxInFlight=0;
  const workers=Array.from({length:concurrency},()=> (async()=>{
   let nextStart=performance.now();
   while(performance.now()<endAt){
    const requestId=crypto.randomUUID(),started=performance.now();
+   inFlight++;maxInFlight=Math.max(maxInFlight,inFlight);
    try{
     const {response,data,body}=await fetchJson(fetchImpl,new URL(PATH,baseUrl),{
      method:'POST',headers:{...headers,'content-type':'application/json'},
      body:JSON.stringify({action:'claim',run_id:runId,request_id:requestId}),
     });
     const elapsed=performance.now()-started;
+    const serverTiming=response.headers.get('server-timing')||'';
+    const edgeTiming=serverTiming.match(/(?:^|,)\\s*hhba-edge;dur=([\\d.]+)/i);
+    if(edgeTiming)serverLatencies.push(Number(edgeTiming[1]));
     requests++;latencies.push(elapsed);
     statusCounts[response.status]=(statusCounts[response.status]||0)+1;
     if(!response.ok||data?.ok!==true){
@@ -125,7 +129,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
       contentType:response.headers.get('content-type'),cfRay:response.headers.get('cf-ray'),
       cfErrorType:response.headers.get('cf-error-type'),cfErrorOrigin:response.headers.get('cf-error-origin'),
       cfCacheStatus:response.headers.get('cf-cache-status'),cfMitigated:response.headers.get('cf-mitigated'),
-      server:response.headers.get('server'),body:(body||'').slice(0,2400)});
+      server:response.headers.get('server'),serverTiming:response.headers.get('server-timing'),body:(body||'').slice(0,2400)});
     }
     else if(data.outcome==='ADMITTED')admitted++;
     else if(data.outcome==='CAPACITY')capacityRejected++;
@@ -133,7 +137,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
    }catch(error){
     requests++;failures++;latencies.push(performance.now()-started);
     const key=String(error?.name||'network_error').slice(0,80);errors[key]=(errors[key]||0)+1;
-   }
+   }finally{inFlight--;}
    nextStart+=requestIntervalMs;
    const wait=nextStart-performance.now();
    if(wait>0)await sleep(wait);else nextStart=performance.now();
@@ -141,6 +145,8 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
  })());
  await Promise.all(workers);
  const latencyMs={p50:percentile(latencies,.5),p95:percentile(latencies,.95),p99:percentile(latencies,.99)};
+ const serverLatencyMs={samples:serverLatencies.length,p50:percentile(serverLatencies,.5),
+  p95:percentile(serverLatencies,.95),p99:percentile(serverLatencies,.99)};
  let cleanup={ok:false};
  try{
   let lastError=null;
@@ -163,7 +169,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
  return {concurrency,durationSeconds,requestIntervalMs,runId,requests,admitted,capacityRejected,failures,
   failureRate:requests?Number((failures/requests).toFixed(4)):0,
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
-  latencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk,
+  maxInFlight,latencyMs,serverLatencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk,
   acceptanceOk:isStageAccepted({invariantOk,failures,latencyMs})};
 }
 export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000,waitForDeployment=true,sleepImpl=sleep}={}){

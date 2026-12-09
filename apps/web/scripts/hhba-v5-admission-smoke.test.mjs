@@ -112,17 +112,18 @@ test('Cloudflare Access headers must be configured as a pair',()=>{
 test('each stage releases four DO permits without extra persistent writes',async()=>{
  const calls=[];
  const fakeFetch=async(input,init={})=>{
+  const headers={'Server-Timing':'hhba-edge;dur=12.3'};
   const path=new URL(input).pathname;
   if(init.method==='GET')return Response.json({ok:true,environment:'preview',
    branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-do-smoke',
-   readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4,expectedAdmissions:4});
+   readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4,expectedAdmissions:4},{headers});
   const body=JSON.parse(init.body);
   if(body.action==='claim'){
    calls.push(body);
    const admitted=calls.filter(x=>x.run_id===body.run_id).length<=4;
-   return Response.json({ok:true,outcome:admitted?'ADMITTED':'CAPACITY',admitted});
+   return Response.json({ok:true,outcome:admitted?'ADMITTED':'CAPACITY',admitted},{headers});
   }
-  return Response.json({ok:true,released:4,remaining_occupied:0});
+  return Response.json({ok:true,released:4,remaining_occupied:0},{headers});
  };
  const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
  const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0});
@@ -133,4 +134,7 @@ test('each stage releases four DO permits without extra persistent writes',async
  assert.equal(result.results[0].invariantOk,true);
  assert.equal(result.results[0].cleanup.released,4);
  assert.equal(result.results[0].cleanup.remaining_occupied,0);
+ assert.ok(result.results[0].maxInFlight>=1);
+ assert.ok(result.results[0].serverLatencyMs.samples>0);
+ assert.equal(result.results[0].serverLatencyMs.p95,12.3);
 });
