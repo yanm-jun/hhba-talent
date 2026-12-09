@@ -41,7 +41,7 @@ test('each stage cleans up its four permits and every synthetic event',async()=>
    released:4,deleted_events:stageCalls,remaining_occupied:0});
  };
  const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
- const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{}});
+ const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0});
  assert.equal(result.results.length,1);
  assert.ok(result.results[0].requests>=30&&result.results[0].requests<=40);
  assert.equal(result.results[0].admitted,4);
