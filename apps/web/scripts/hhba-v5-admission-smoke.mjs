@@ -119,7 +119,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
     });
     const elapsed=performance.now()-started;
     const serverTiming=response.headers.get('server-timing')||'';
-    const edgeTiming=serverTiming.match(/(?:^|,)\\s*hhba-edge;dur=([0-9.]+)/i);
+    const edgeTiming=serverTiming.match(/(?:^|,)\s*hhba-edge;dur=([0-9.]+)/i);
     if(edgeTiming){const edgeMs=Number(edgeTiming[1]);serverLatencies.push(edgeMs);edgeOverheads.push(Math.max(0,elapsed-edgeMs));}
     else missingServerTiming++;
     const ray=response.headers.get('cf-ray')||'';
