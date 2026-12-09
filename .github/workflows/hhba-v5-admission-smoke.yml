@@ -8,6 +8,9 @@ on:
       - 'apps/web/scripts/*v5-admission-smoke*'
       - 'apps/web/scripts/capacity-v5-admission.test.mjs'
       - 'apps/web/d1/20261202_v5_global_admission.sql'
+      - 'services/match-background/admission-do.mjs'
+      - 'services/match-background/admission-do.test.mjs'
+      - 'services/match-background/worker-v5-preview.mjs'
       - '.github/workflows/hhba-v5-admission-smoke.yml'
   push:
     branches: [chore/hhba-capacity-smoke-20261208]
@@ -19,7 +22,7 @@ on:
         description: Dedicated HHBA capacity-test preview URL
         required: true
         type: string
-        default: 'https://0f0d5579.hhba-talent.pages.dev'
+        default: 'https://912b27a9.hhba-talent.pages.dev'
       stages:
         description: Concurrency stages
         required: true
@@ -59,7 +62,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate synthetic admission route and load harness
-        run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs
+        run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs services/match-background/admission-do.test.mjs
 
   preview-write-load:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
@@ -69,7 +72,7 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://0f0d5579.hhba-talent.pages.dev' }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://912b27a9.hhba-talent.pages.dev' }}
       TEST_STAGES: ${{ github.event_name == 'push' && '500' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '15' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
