@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onRequest} from '../functions/api/_ops/capacity-v5-admission.js';
+import {onRequest,__resetCapacityAdmissionEdgeStateForTests} from '../functions/api/_ops/capacity-v5-admission.js';
 import {V5AdmissionCoordinator} from '../../../services/match-background/admission-do.mjs';
 
 const branch='chore/hhba-capacity-smoke-20261208';
@@ -11,12 +11,14 @@ class MemoryKV{
  put(key,value){this.values.set(key,structuredClone(value));this.writes++;}
 }
 function fixture(){
+ __resetCapacityAdmissionEdgeStateForTests();
  const kv=new MemoryKV();
  const coordinator=new V5AdmissionCoordinator({storage:{kv}},{HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'});
- const service={fetch:request=>coordinator.fetch(request)};
+ let serviceCalls=0;
+ const service={fetch:request=>{serviceCalls++;return coordinator.fetch(request);}};
  const env={CF_PAGES_BRANCH:branch,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_MATCH_BACKGROUND:service,
   HHBA_PNVS_AUTH_DB:{prepare(){throw Error('D1 must not be touched by the DO smoke route');}}};
- return {kv,coordinator,env};
+ return {kv,coordinator,env,get serviceCalls(){return serviceCalls;}};
 }
 const post=(body,env)=>onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission',{
  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),
@@ -63,6 +65,25 @@ test('300 concurrent synthetic requests admit exactly four and cleanup releases 
  assert.equal(result.released,4);
  assert.equal(result.remaining_occupied,0);
  assert.equal(kv.writes,5,'one scoped cleanup write releases the four active permits');
+});
+
+test('edge coalescing bounds coordinator fan-in during a full-pool burst',async()=>{
+ const {kv,env,get serviceCalls}=fixture();
+ const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const responses=await Promise.all(Array.from({length:500},(_,i)=>post({
+  action:'claim',run_id,request_id:id(i+1000),
+ },env)));
+ assert.ok(responses.every(r=>r.status===200));
+ const payloads=await Promise.all(responses.map(r=>r.json()));
+ assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
+ assert.equal(payloads.filter(x=>x.outcome==='CAPACITY'||x.edgeCached===true).length,496);
+ assert.ok(serviceCalls<=8,'only a bounded first wave should reach the authoritative DO');
+ assert.equal(kv.writes,4,'edge rejections must not write durable storage');
+ const cleanup=await post({action:'cleanup',run_id},env);
+ const result=await cleanup.json();
+ assert.equal(result.released,4);
+ assert.equal(result.remaining_occupied,0);
+ assert.equal(kv.writes,5);
 });
 
 test('cleanup is scoped to its run id and invalid requests fail closed',async()=>{
