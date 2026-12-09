@@ -49,6 +49,7 @@ export class V5AdmissionCoordinator{
   const occupied=Object.keys(leases).length;
   if(action==='status')return json({ok:true,totalSlots:limit,occupiedSlots:occupied,globalActiveLimit:limit});
   if(action==='claim'){
+   if(body.limit!==undefined&&Number(body.limit)!==limit)return json({ok:false,error:'V5_ADMISSION_LIMIT_MISMATCH'},409);
    const taskId=body.task_id,lease=body.lease;
    if(!UUID.test(taskId||'')||!LEASE.test(lease||''))return json({ok:false,error:'BAD_LEASE'},400);
    const existing=Object.entries(leases).find(([,item])=>item.task_id===taskId);
