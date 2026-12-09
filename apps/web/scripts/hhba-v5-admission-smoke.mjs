@@ -75,9 +75,9 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={})
    throw Error('Cloudflare Access rejected the preview service token; no test traffic was sent.');
   if(!response.ok)throw Error('V5 admission preflight failed with HTTP '+response.status+' ('+(data?.error||'unknown')+').');
   if(data?.ok!==true||data?.environment!=='preview'||data?.branch!==TEST_BRANCH||
-   data?.mode!=='v5-admission-write-smoke'||data?.readOnly!==false||
-   data?.globalActiveLimit!==4||data?.totalSlots!==64||data?.occupiedSlots!==0)
-   throw Error('Preview admission preflight did not match the expected isolated four-slot configuration.');
+   data?.mode!=='v5-admission-do-smoke'||data?.readOnly!==false||
+   data?.globalActiveLimit!==4||data?.totalSlots!==4||data?.occupiedSlots!==0)
+   throw Error('Preview admission preflight did not match the expected isolated four-permit DO coordinator.');
   return data;
  }
 }
