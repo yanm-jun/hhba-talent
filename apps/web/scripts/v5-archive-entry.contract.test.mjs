@@ -28,7 +28,12 @@ test('auto-archive consent is not misrepresented for a reused active task',()=>{
  assert.ok(api.includes('auto_archive_authorized:saved.auto_archive_consent===true'));
  assert.ok(api.includes('auto_archive_authorized:state.auto_archive_consent===true'));
  assert.ok(core.includes('archive_autosave_enabled:state.auto_archive_consent===true'));
- assert.ok(v5.includes('if(archiveConsent&&!result.auto_archive_authorized)'));
+ // The current page explicitly sends archive_consent:false on /start and
+ // reflects only backend-confirmed authorization; it never infers consent locally.
+ assert.ok(v5.includes('archive_consent:false'));
+ assert.ok(v5.includes('auto_archive_authorized?:boolean'));
+ assert.ok(v5.includes('if(stopped.auto_archive_saved)'));
+ assert.ok(v5.includes("task?.archive_autosave_enabled&&task?.status==='COMPLETE'"));
  assert.ok(v5.includes("!['COMPLETE','CANCELLED'].includes(task?.status||'')"));
  assert.ok(v5.includes("window.setTimeout(()=>{void sync();},6000)"));
 });
