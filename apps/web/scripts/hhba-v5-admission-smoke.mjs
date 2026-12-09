@@ -64,7 +64,7 @@ async function fetchJson(fetchImpl,url,options={}){
 }
 async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={}){
  const url=new URL(PATH,baseUrl);
- const deadline=Date.now()+(waitForDeployment?90000:0);
+ const deadline=Date.now()+(waitForDeployment?300000:0);
  while(true){
   const {response,data}=await fetchJson(fetchImpl,url,{method:'GET',headers});
   if(response.status===404&&Date.now()<deadline){await sleep(3000);continue;}
