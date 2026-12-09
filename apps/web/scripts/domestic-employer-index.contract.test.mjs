@@ -83,6 +83,7 @@ test('legacy index helpers remain covered while V4 does not depend on them',asyn
 test('read-only employer hints use a D1 unconstrained session when supported',async()=>{
  const sessions=[];
  const db={
+  prepare(){throw new Error('the D1 session path should be used');},
   withSession(bookmark){
    sessions.push(bookmark);
    return {prepare(sql){
