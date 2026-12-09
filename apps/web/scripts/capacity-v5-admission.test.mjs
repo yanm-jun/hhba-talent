@@ -56,7 +56,7 @@ test('preflight requires all 64 preview admission slots to be empty',async()=>{
  sqlite.close();
 });
 
-test('300 concurrent synthetic requests admit exactly two and cleanup releases every test lease',async()=>{
+test('300 concurrent synthetic requests admit exactly four and cleanup releases every test lease',async()=>{
  const {sqlite,env}=fixture();
  const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const responses=await Promise.all(Array.from({length:300},(_,i)=>post({
@@ -72,7 +72,7 @@ test('300 concurrent synthetic requests admit exactly two and cleanup releases e
  assert.equal(cleanup.status,200);
  const result=await cleanup.json();
  assert.deepEqual(result.summary,{total:300,admitted:4,capacity_rejected:296});
- assert.equal(result.released,2);
+ assert.equal(result.released,4);
  assert.equal(result.deleted_events,300);
  assert.equal(result.remaining_occupied,0);
  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_capacity_v5_smoke_events').get().n,0);
