@@ -22,7 +22,7 @@ export async function onRequestGet({request,env}){
  try{
   const row=await db.prepare('SELECT COUNT(*) AS slots FROM hhba_v5_admission_slots').first();
   const slots=Number(row?.slots);
-  if(!Number.isSafeInteger(slots)||slots<1)return json({ok:false,error:'PREVIEW_D1_SCHEMA_UNAVAILABLE'},503);
+  if(!Number.isSafeInteger(slots)||slots<0)return json({ok:false,error:'PREVIEW_D1_SCHEMA_UNAVAILABLE'},503);
   return json({
    ok:true,
    environment:'preview',

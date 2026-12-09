@@ -26,7 +26,9 @@ Use Node.js 22 or newer. The preview is protected by Cloudflare Access. Configur
 - CF_ACCESS_CLIENT_ID
 - CF_ACCESS_CLIENT_SECRET
 
-The token must be included in the existing Access policy for the Pages preview application. Do not use a production API key or put token values in source control.
+Create a dedicated **Service Auth** policy for the token on the existing Pages Access application. In the policy editor, set Action to **Service Auth**, Include to **Service Token**, and select only this token. Keep the existing human **Allow Members** policy unchanged; do not add the service token to that human Allow policy. The equivalent API policy uses decision `non_identity` and include rule `service_token.token_id`.
+
+Create the token in Cloudflare Zero Trust → Access controls → Service credentials → Service Tokens. Use a short-lived expiry (30 days is sufficient for this test). Copy its Client ID and Client Secret directly into GitHub → repository Settings → Secrets and variables → Actions, using the exact names above. Do not paste either value into chat, a PR, source control, or workflow inputs. Revoke the token after the capacity test is complete.
 
     CF_ACCESS_CLIENT_ID='...' \
     CF_ACCESS_CLIENT_SECRET='...' \
@@ -53,6 +55,6 @@ The HHBA capacity preview smoke workflow runs safety unit tests on pull requests
 
 ## Interpretation
 
-This is a controlled preview test, not a claim that HHBA supports one million requests per second. It measures the static delivery and two public read-only Functions paths. It does not measure paid V5 research throughput, OpenAI quotas, payment callbacks, database write contention, or production capacity. Those require separate isolated tests and explicit staging fixtures.
+This is a controlled preview test, not a claim that HHBA supports one million requests per second. It measures static delivery, two public read-only Functions routes, and one preview-only D1 read route. It does not measure paid V5 research throughput, OpenAI quotas, payment callbacks, database write contention, or production capacity. Those require separate isolated tests and explicit staging fixtures.
 
 The V5 execution and pending-task admission limits must remain unchanged until workload measurements justify a change.

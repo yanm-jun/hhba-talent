@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- CAPACITY_TEST_BRANCH,SAFE_TARGETS,accessHeaders,parseOptions,validatePreviewUrl,
+ CAPACITY_TEST_BRANCH,SAFE_TARGETS,accessHeaders,parseOptions,runCapacityTest,validatePreviewUrl,
 } from './hhba-capacity-smoke.mjs';
 import { onRequestGet as capacityMarker } from '../functions/api/_ops/capacity-test.js';
 import { onRequestGet as capacityDbProbe } from '../functions/api/_ops/capacity-db-test.js';
@@ -87,4 +87,61 @@ test('only fixed public and preview-staging GET targets are included; no paid or
  assert.deepEqual(SAFE_TARGETS.map(x=>x.path),['/','/api/public/homepage','/api/metrics/public','/api/_ops/capacity-db-test']);
  assert.equal(CAPACITY_TEST_BRANCH,'chore/hhba-capacity-smoke-20261208');
  assert.ok(SAFE_TARGETS.every(x=>!/match|resume|payment|order|credit|admin|start|write|delete/i.test(x.path)));
+});
+
+
+test('empty but valid staging admission table is a successful read',async()=>{
+ const db={prepare(){return {first:async()=>({slots:0})};}};
+ const request=new Request('https://a1b2c3d4.hhba-talent.pages.dev/api/_ops/capacity-db-test');
+ const response=await capacityDbProbe({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH,HHBA_PNVS_AUTH_DB:db}});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).slots,0);
+});
+
+test('preview D1 probe fails closed when staging binding or schema is unavailable',async()=>{
+ const request=new Request('https://a1b2c3d4.hhba-talent.pages.dev/api/_ops/capacity-db-test');
+ const missing=await capacityDbProbe({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH}});
+ assert.equal(missing.status,503);
+ const brokenDb={prepare(){return {first:async()=>{throw new Error('no schema');}};}};
+ const broken=await capacityDbProbe({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH,HHBA_PNVS_AUTH_DB:brokenDb}});
+ assert.equal(broken.status,503);
+});
+
+test('failed preflight stops before any load requests',async()=>{
+ let calls=0;
+ const fakeFetch=async()=>{
+  calls++;
+  return Response.json({
+   ok:true,environment:'preview',branch:'wrong-branch',readOnly:true,
+   allowedPaths:SAFE_TARGETS.map(x=>x.path),
+  });
+ };
+ await assert.rejects(
+  runCapacityTest({baseUrl:new URL(preview).origin,headers:{},stages:[10],durationSeconds:0.05},{fetchImpl:fakeFetch,log:()=>{}}),
+  /not the dedicated read-only HHBA capacity-test preview/
+ );
+ assert.equal(calls,1);
+});
+
+test('HTTP 5xx at the first stage stops all higher concurrency stages',async()=>{
+ let calls=0;
+ const fakeFetch=async input=>{
+  calls++;
+  const path=new URL(input).pathname;
+  if(path==='/api/_ops/capacity-test'){
+   return Response.json({
+    ok:true,environment:'preview',branch:CAPACITY_TEST_BRANCH,readOnly:true,
+    allowedPaths:SAFE_TARGETS.map(x=>x.path),
+   });
+  }
+  return new Response('upstream failure',{status:500});
+ };
+ const result=await runCapacityTest({
+  baseUrl:new URL(preview).origin,headers:{},stages:[5,10],durationSeconds:0.05,
+ },{fetchImpl:fakeFetch,log:()=>{}});
+ assert.equal(result.results.length,1);
+ assert.equal(result.results[0].concurrency,5);
+ assert.equal(result.results[0].failures,5);
+ assert.equal(result.results[0].statusCounts[500],5);
+ assert.equal(calls,6);
 });
