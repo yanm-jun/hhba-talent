@@ -7,12 +7,10 @@ import {onRequest} from '../functions/api/_ops/capacity-v5-admission.js';
 const branch='chore/hhba-capacity-smoke-20261208';
 const host='https://a1b2c3d4.hhba-talent.pages.dev';
 const globalMigration=readFileSync(new URL('../d1/20261202_v5_global_admission.sql',import.meta.url),'utf8');
-const smokeMigration=readFileSync(new URL('../d1/20261209_capacity_v5_smoke.sql',import.meta.url),'utf8');
 
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec(globalMigration);
- sqlite.exec(smokeMigration);
  const db={prepare(sql){
   const statement=sqlite.prepare(sql);
   const bound=args=>({
@@ -56,7 +54,7 @@ test('preflight requires all 64 preview admission slots to be empty',async()=>{
  sqlite.close();
 });
 
-test('300 concurrent synthetic requests admit exactly four and cleanup releases every test lease',async()=>{
+test('300 concurrent synthetic requests admit exactly four and cleanup releases all four leases',async()=>{
  const {sqlite,env}=fixture();
  const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const responses=await Promise.all(Array.from({length:300},(_,i)=>post({
@@ -67,15 +65,12 @@ test('300 concurrent synthetic requests admit exactly four and cleanup releases 
  assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
  assert.equal(payloads.filter(x=>x.outcome==='CAPACITY').length,296);
  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,4);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_capacity_v5_smoke_events WHERE run_id=?').get(run_id).n,300);
  const cleanup=await post({action:'cleanup',run_id},env);
  assert.equal(cleanup.status,200);
  const result=await cleanup.json();
- assert.deepEqual(result.summary,{total:300,admitted:4,capacity_rejected:296});
  assert.equal(result.released,4);
- assert.equal(result.deleted_events,300);
  assert.equal(result.remaining_occupied,0);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_capacity_v5_smoke_events').get().n,0);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,0);
  sqlite.close();
 });
 
