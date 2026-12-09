@@ -44,6 +44,14 @@ test('claim is idempotent for the same task and lease after a retried request',a
  assert.equal(kv.writes,1);
 });
 
+test('requested admission limit must match the coordinator limit',async()=>{
+ const {coordinator}=fixture('4');
+ const response=await call(coordinator,{action:'claim',task_id:id(1),lease:'lease:'+id(1),limit:2});
+ assert.equal(response.status,409);
+ assert.equal(response.data.error,'V5_ADMISSION_LIMIT_MISMATCH');
+ const accepted=await call(coordinator,{action:'claim',task_id:id(1),lease:'lease:'+id(1),limit:4});
+ assert.equal(accepted.data.outcome,'ADMITTED');
+});
 test('a task cannot hold two permits under different lease owners',async()=>{
  const {kv,coordinator}=fixture();
  const first=await call(coordinator,{action:'claim',task_id:id(1),lease:'lease:first'});
