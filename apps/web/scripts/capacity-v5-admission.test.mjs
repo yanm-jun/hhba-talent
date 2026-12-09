@@ -78,7 +78,7 @@ test('edge coalescing bounds coordinator fan-in during a full-pool burst',async(
  const payloads=await Promise.all(responses.map(r=>r.json()));
  assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
  assert.equal(payloads.filter(x=>x.outcome==='CAPACITY'||x.edgeCached===true).length,496);
- assert.ok(fixtureData.serviceCalls<=8,'only a bounded first wave should reach the authoritative DO');
+ assert.ok(fixtureData.serviceCalls<=9,'only the bounded first wave and at most one full-state probe should reach the authoritative DO');
  assert.equal(kv.writes,4,'edge rejections must not write durable storage');
  const cleanup=await post({action:'cleanup',run_id},env);
  const result=await cleanup.json();
