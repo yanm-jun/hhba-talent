@@ -1,4 +1,4 @@
-name: HHBA V5 single-write 300 VU diagnostic
+name: HHBA V5 single-write 300 VU 15-second sustained test
 
 on:
   push:
@@ -39,4 +39,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run isolated four-slot 300 VU write pressure test
-        run: node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages 300 --duration 3 --confirm-300
+        run: node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages 300 --duration 15 --confirm-300
