@@ -9,6 +9,10 @@ on:
       - 'apps/web/scripts/capacity-v5-admission.test.mjs'
       - 'apps/web/d1/20261202_v5_global_admission.sql'
       - '.github/workflows/hhba-v5-admission-smoke.yml'
+  push:
+    branches: [chore/hhba-capacity-smoke-20261208]
+    paths:
+      - '.github/workflows/hhba-v5-admission-smoke.yml'
   workflow_dispatch:
     inputs:
       preview_url:
@@ -20,7 +24,7 @@ on:
         description: Concurrency stages
         required: true
         type: choice
-        options: ['10,50,100', '10,50,100,300']
+        options: ['10,50,100', '10,50,100,300', '500', '10,50,100,300,500']
         default: '10,50,100'
       duration_seconds:
         description: Seconds per stage (3–15)
@@ -30,6 +34,11 @@ on:
         default: '5'
       confirm_300:
         description: Explicitly authorize the 300-user write-admission stage
+        required: true
+        type: boolean
+        default: false
+      confirm_500:
+        description: Explicitly authorize the 500-user write-admission stage
         required: true
         type: boolean
         default: false
@@ -53,7 +62,7 @@ jobs:
         run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs
 
   preview-write-load:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -61,9 +70,10 @@ jobs:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://52669946.hhba-talent.pages.dev' }}
-      TEST_STAGES: ${{ github.event.inputs.stages || '10,50,100' }}
-      TEST_DURATION: ${{ github.event.inputs.duration_seconds || '5' }}
+      TEST_STAGES: ${{ github.event_name == 'push' && '500' || github.event.inputs.stages || '10,50,100' }}
+      TEST_DURATION: ${{ github.event_name == 'push' && '15' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
+      CONFIRM_500: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_500 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,8 +82,7 @@ jobs:
       - name: Run synthetic V5 admission write test
         shell: bash
         run: |
-          if [ "$CONFIRM_300" = "true" ]; then
-            node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" --confirm-300
-          else
-            node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION"
-          fi
+          ARGS=()
+          if [ "$CONFIRM_300" = "true" ]; then ARGS+=(--confirm-300); fi
+          if [ "$CONFIRM_500" = "true" ]; then ARGS+=(--confirm-500); fi
+          node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" "${ARGS[@]}"
