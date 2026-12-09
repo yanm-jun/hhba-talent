@@ -90,7 +90,11 @@ test('cleanup is scoped to its run id and invalid requests fail closed',async()=
  const cleanup=await post({action:'cleanup',run_id:runA},env);
  const result=await cleanup.json();
  assert.equal(result.released,1);
- assert.equal(result.remaining_occupied,0);
+ assert.equal(result.remaining_occupied,1,'the other run lease must remain untouched');
+ const cleanupB=await post({action:'cleanup',run_id:runB},env);
+ const resultB=await cleanupB.json();
+ assert.equal(resultB.released,1);
+ assert.equal(resultB.remaining_occupied,0);
  const invalid=await post({action:'claim',run_id:'not-a-uuid',request_id:'33333333-3333-4333-8333-333333333333'},env);
  assert.equal(invalid.status,400);
  sqlite.close();
