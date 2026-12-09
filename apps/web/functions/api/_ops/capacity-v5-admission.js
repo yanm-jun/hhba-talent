@@ -18,6 +18,7 @@ function previewOnly(request,env){
 
 export async function onRequest({request,env}){
  if(!previewOnly(request,env))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
+ const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
  const db=env?.HHBA_PNVS_AUTH_DB;
  if(!db?.prepare||env?.HHBA_V5_ADMISSION_ENABLED!=='1')return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
 
@@ -76,7 +77,8 @@ export async function onRequest({request,env}){
     remaining_occupied:Number(remaining?.occupied||0)});
   }
   return fail('UNKNOWN_ACTION',400);
- }catch{
+ }catch(error){
+  console.warn('HHBA_CAPACITY_V5_SMOKE_ERROR',String(error?.message||'unknown').slice(0,160));
   return fail('V5_ADMISSION_SMOKE_FAILED',503);
  }
 }
