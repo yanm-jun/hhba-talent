@@ -43,7 +43,7 @@ export async function v5AdmissionAcquire(env,taskId,lease,{now=Date.now(),ttl=SL
  return row.meta?.changes===1?{taskId,lease,backend:'d1'}:null;
 }
 export async function v5AdmissionRenew(env,permit,{now=Date.now(),ttl=SLOT_TTL_MS}={}){
- if(permit?.backend==='durable-object'||usePreviewCoordinator(env)){
+ if(permit?.backend==='durable-object'){
   const result=await callPreviewCoordinator(env,{action:'renew',task_id:permit.taskId,lease:permit.lease,ttl_ms:ttl});
   return result.renewed===true;
  }
@@ -54,7 +54,7 @@ export async function v5AdmissionRenew(env,permit,{now=Date.now(),ttl=SLOT_TTL_M
  return row.meta?.changes===1;
 }
 export async function v5AdmissionRelease(env,permit){
- if(permit?.backend==='durable-object'||usePreviewCoordinator(env)){
+ if(permit?.backend==='durable-object'){
   const result=await callPreviewCoordinator(env,{action:'release',task_id:permit.taskId,lease:permit.lease});
   return result.released===true;
  }
