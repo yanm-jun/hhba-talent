@@ -23,7 +23,7 @@ test('Cloudflare Access headers must be configured as a pair',()=>{
  assert.deepEqual(accessHeaders({CF_ACCESS_CLIENT_ID:'id',CF_ACCESS_CLIENT_SECRET:'secret'}),{
   'CF-Access-Client-Id':'id','CF-Access-Client-Secret':'secret'});
 });
-test('each stage cleans up its two permits and every synthetic event',async()=>{
+test('each stage cleans up its four permits and every synthetic event',async()=>{
  const calls=[];
  const fakeFetch=async(input,init={})=>{
   const path=new URL(input).pathname;
@@ -38,7 +38,7 @@ test('each stage cleans up its two permits and every synthetic event',async()=>{
   }
   const stageCalls=calls.filter(x=>x.run_id===body.run_id).length;
   return Response.json({ok:true,summary:{total:stageCalls,admitted:4,capacity_rejected:stageCalls-4},
-   released:2,deleted_events:stageCalls,remaining_occupied:0});
+   released:4,deleted_events:stageCalls,remaining_occupied:0});
  };
  const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
  const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{}});
