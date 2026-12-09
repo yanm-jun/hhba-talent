@@ -32,8 +32,8 @@ export async function onRequest({request,env}){
    if(total!==64)return fail('V5_PREVIEW_ADMISSION_SCHEMA_INVALID',503);
    if(occupied!==0)return fail('V5_PREVIEW_ADMISSION_SLOTS_BUSY',409);
    return json({ok:true,environment:'preview',branch,mode:'v5-admission-write-smoke',
-    readOnly:false,totalSlots:total,occupiedSlots:occupied,globalActiveLimit:2,
-    expectedAdmissions:2});
+    readOnly:false,totalSlots:total,occupiedSlots:occupied,globalActiveLimit:4,
+    expectedAdmissions:4});
   }
   if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
   if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json'))
@@ -46,7 +46,7 @@ export async function onRequest({request,env}){
    if(!UUID.test(body.request_id||''))return fail('BAD_REQUEST_ID',400);
    const started=Date.now();
    const lease='capacity-test:'+body.run_id+':'+body.request_id;
-   const testEnv={HHBA_PNVS_AUTH_DB:db,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_GLOBAL_ACTIVE_LIMIT:'2'};
+   const testEnv={HHBA_PNVS_AUTH_DB:db,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'};
    const permit=await v5AdmissionAcquire(testEnv,body.request_id,lease,{ttl:120000});
    const outcome=permit?'ADMITTED':'CAPACITY';
    await db.prepare(
