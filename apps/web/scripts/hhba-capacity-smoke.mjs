@@ -7,7 +7,8 @@ export const SAFE_TARGETS=Object.freeze([
  {path:'/',label:'static-site'},
  {path:'/api/public/homepage',label:'public-homepage'},
  {path:'/api/metrics/public',label:'public-metrics'},
- {path:'/api/_ops/capacity-db-test',label:'preview-d1-read'},
+ {path:'/api/_ops/capacity-db-test',label:'preview-pnvs-d1-read'},
+ {path:'/api/_ops/capacity-jd-read',label:'preview-jd-sessions-read'},
 ]);
 const ALLOWED_STAGES=[10,50,100,300];
 const REQUEST_INTERVAL_MS=1000;

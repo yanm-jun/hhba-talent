@@ -5,6 +5,7 @@ import {
 } from './hhba-capacity-smoke.mjs';
 import { onRequestGet as capacityMarker } from '../functions/api/_ops/capacity-test.js';
 import { onRequestGet as capacityDbProbe } from '../functions/api/_ops/capacity-db-test.js';
+import { onRequestGet as capacityJdRead } from '../functions/api/_ops/capacity-jd-read.js';
 
 const preview='https://a1b2c3d4.hhba-talent.pages.dev';
 const env={};
@@ -62,6 +63,7 @@ test('preview marker is visible only on the dedicated branch and Pages preview h
  const marker=await previewResponse.json();
  assert.equal(marker.readOnly,true);
  assert.ok(marker.allowedPaths.includes('/api/_ops/capacity-db-test'));
+ assert.ok(marker.allowedPaths.includes('/api/_ops/capacity-jd-read'));
  const production=await capacityMarker({request:new Request('https://hhba.work/api/_ops/capacity-test'),env:{CF_PAGES_BRANCH:'main'}});
  assert.equal(production.status,404);
  const wrongBranch=await capacityMarker({request,env:{CF_PAGES_BRANCH:'feature/other'}});
@@ -84,7 +86,7 @@ test('preview D1 probe executes a read-only count on the staging binding only',a
 });
 
 test('only fixed public and preview-staging GET targets are included; no paid or mutation endpoints',()=>{
- assert.deepEqual(SAFE_TARGETS.map(x=>x.path),['/','/api/public/homepage','/api/metrics/public','/api/_ops/capacity-db-test']);
+ assert.deepEqual(SAFE_TARGETS.map(x=>x.path),['/','/api/public/homepage','/api/metrics/public','/api/_ops/capacity-db-test','/api/_ops/capacity-jd-read']);
  assert.equal(CAPACITY_TEST_BRANCH,'chore/hhba-capacity-smoke-20261208');
  assert.ok(SAFE_TARGETS.every(x=>!/match|resume|payment|order|credit|admin|start|write|delete/i.test(x.path)));
 });
@@ -144,4 +146,33 @@ test('HTTP 5xx at the first stage stops all higher concurrency stages',async()=>
  assert.equal(result.results[0].failures,5);
  assert.equal(result.results[0].statusCounts[500],5);
  assert.equal(calls,6);
+});
+
+
+test('public JD read probe uses D1 Sessions API and returns replica telemetry only',async()=>{
+ const sqls=[];
+ const db={
+  withSession(mode){
+   assert.equal(mode,'first-unconstrained');
+   return {prepare(sql){
+    sqls.push(sql);
+    return {all:async()=>({
+     results:[{enterprise:'Example employer',recruitment_url:'https://careers.example/jobs'}],
+     meta:{served_by_region:'APAC',served_by_primary:false,timings:{sql_duration_ms:0.5},rows_read:24},
+    })};
+   }};
+  }
+ };
+ const request=new Request('https://a1b2c3d4.hhba-talent.pages.dev/api/_ops/capacity-jd-read');
+ const response=await capacityJdRead({request,env:{CF_PAGES_BRANCH:CAPACITY_TEST_BRANCH,HHBA_JOB_JD_DB:db}});
+ assert.equal(response.status,200);
+ const payload=await response.json();
+ assert.equal(payload.database,'preview-public-jd');
+ assert.equal(payload.rows,1);
+ assert.equal(payload.servedByRegion,'APAC');
+ assert.equal(payload.servedByPrimary,false);
+ assert.match(sqls[0],/^SELECT/i);
+ assert.doesNotMatch(sqls[0],/\\b(INSERT|UPDATE|DELETE|REPLACE)\\b/i);
+ const production=await capacityJdRead({request:new Request('https://hhba.work/api/_ops/capacity-jd-read'),env:{CF_PAGES_BRANCH:'main',HHBA_JOB_JD_DB:db}});
+ assert.equal(production.status,404);
 });

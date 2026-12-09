@@ -10,12 +10,13 @@ This harness is deliberately limited to the dedicated branch:
 - Production hosts, the canonical hhba-talent.pages.dev host, arbitrary Pages projects, HTTP, query strings, and custom paths are rejected.
 - The preflight endpoint returns 404 outside the dedicated preview branch.
 
-The test sends GET requests only to:
+The preview public-JD/metrics D1 database has read replication enabled in `auto` mode. The candidate/auth D1 databases remain unchanged. The test sends GET requests only to:
 
 1. / — static Pages asset delivery.
 2. /api/public/homepage — public, read-only homepage configuration.
 3. /api/metrics/public — public aggregate recruitment snapshot backed by static Pages assets.
 4. /api/_ops/capacity-db-test — one read-only COUNT query against the preview-only PNVS staging D1 binding; it returns only the slot count and query duration.
+5. /api/_ops/capacity-jd-read — a bounded public employer-index query using D1 Sessions API; it returns row count, SQL duration, served region, and whether the primary handled the query.
 
 It does not call login, payment, credit, matching, resume, admin, or AI endpoints. It does not create users, tasks, orders, reports, or database writes.
 
@@ -55,6 +56,6 @@ The HHBA capacity preview smoke workflow runs safety unit tests on pull requests
 
 ## Interpretation
 
-This is a controlled preview test, not a claim that HHBA supports one million requests per second. It measures static delivery, two public read-only Functions routes, and one preview-only D1 read route. It does not measure paid V5 research throughput, OpenAI quotas, payment callbacks, database write contention, or production capacity. Those require separate isolated tests and explicit staging fixtures.
+This is a controlled preview test, not a claim that HHBA supports one million requests per second. It measures static delivery, two public read-only Functions routes, one preview-only PNVS D1 read route, and one preview public-JD D1 Sessions API route. It does not measure paid V5 research throughput, OpenAI quotas, payment callbacks, database write contention, or production capacity. Those require separate isolated tests and explicit staging fixtures.
 
 The V5 execution and pending-task admission limits must remain unchanged until workload measurements justify a change.
