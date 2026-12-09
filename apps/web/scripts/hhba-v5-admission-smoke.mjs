@@ -105,8 +105,8 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false,expe
 }
 async function runStage({baseUrl,headers,concurrency,durationSeconds,requestIntervalMs=1000,fetchImpl}){
  const runId=crypto.randomUUID(),endAt=performance.now()+durationSeconds*1000;
- const latencies=[],serverLatencies=[],statusCounts={},errors={},errorSamples=[];
- let requests=0,admitted=0,capacityRejected=0,failures=0,inFlight=0,maxInFlight=0;
+ const latencies=[],serverLatencies=[],edgeOverheads=[],statusCounts={},cfColoCounts={},cacheStatusCounts={},errors={},errorSamples=[];
+ let requests=0,admitted=0,capacityRejected=0,failures=0,inFlight=0,maxInFlight=0,missingServerTiming=0;
  const workers=Array.from({length:concurrency},()=> (async()=>{
   let nextStart=performance.now();
   while(performance.now()<endAt){
@@ -119,8 +119,14 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
     });
     const elapsed=performance.now()-started;
     const serverTiming=response.headers.get('server-timing')||'';
-    const edgeTiming=serverTiming.match(/hhba-edge;dur=([0-9.]+)/i);
-    if(edgeTiming)serverLatencies.push(Number(edgeTiming[1]));
+    const edgeTiming=serverTiming.match(/(?:^|,)\s*hhba-edge;dur=([0-9.]+)/i);
+    if(edgeTiming){const edgeMs=Number(edgeTiming[1]);serverLatencies.push(edgeMs);edgeOverheads.push(Math.max(0,elapsed-edgeMs));}
+    else missingServerTiming++;
+    const ray=response.headers.get('cf-ray')||'';
+    const colo=ray.includes('-')?ray.slice(ray.lastIndexOf('-')+1):'unknown';
+    cfColoCounts[colo]=(cfColoCounts[colo]||0)+1;
+    const cacheStatus=response.headers.get('cf-cache-status')||'unknown';
+    cacheStatusCounts[cacheStatus]=(cacheStatusCounts[cacheStatus]||0)+1;
     requests++;latencies.push(elapsed);
     statusCounts[response.status]=(statusCounts[response.status]||0)+1;
     if(!response.ok||data?.ok!==true){
@@ -145,8 +151,10 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
  })());
  await Promise.all(workers);
  const latencyMs={p50:percentile(latencies,.5),p95:percentile(latencies,.95),p99:percentile(latencies,.99)};
- const serverLatencyMs={samples:serverLatencies.length,p50:percentile(serverLatencies,.5),
-  p95:percentile(serverLatencies,.95),p99:percentile(serverLatencies,.99)};
+ const serverLatencyMs={samples:serverLatencies.length,missingSamples:missingServerTiming,
+  p50:percentile(serverLatencies,.5),p95:percentile(serverLatencies,.95),p99:percentile(serverLatencies,.99)};
+ const edgeOverheadMs={samples:edgeOverheads.length,p50:percentile(edgeOverheads,.5),
+  p95:percentile(edgeOverheads,.95),p99:percentile(edgeOverheads,.99)};
  let cleanup={ok:false};
  try{
   let lastError=null;
@@ -169,7 +177,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
  return {concurrency,durationSeconds,requestIntervalMs,runId,requests,admitted,capacityRejected,failures,
   failureRate:requests?Number((failures/requests).toFixed(4)):0,
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
-  maxInFlight,latencyMs,serverLatencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk,
+  maxInFlight,latencyMs,serverLatencyMs,edgeOverheadMs,cfColoCounts,cacheStatusCounts,statusCounts,errors,errorSamples,cleanup,invariantOk,
   acceptanceOk:isStageAccepted({invariantOk,failures,latencyMs})};
 }
 export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000,waitForDeployment=true,sleepImpl=sleep}={}){
