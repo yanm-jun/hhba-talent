@@ -34,10 +34,15 @@ Important limitation: this verifies D1 admission contention and rejection behavi
 - D1 Insights recorded 6,879 executions of the admission UPDATE in the measurement window, averaging 0.0795 ms SQL duration and 5 rows read per execution. The query plan uses the `slot_id` integer primary key; this is not a full-table scan.
 - The D1 limits documentation states that each database is single-threaded and processes queries one at a time; once its queue fills, it returns overloaded errors. It recommends query optimization, spreading requests, or sharding.
 
-## Durable Object candidate — pending staging verification
+## Durable Object candidate — 500 VU staging verification passed
 
 - The preview background Worker now exports a SQLite-backed `V5AdmissionCoordinator` class and routes the private `/v5/admission` service-binding path to one named object.
 - The coordinator has a fast in-memory rejection path: when all four permits are occupied, a capacity rejection does not perform a durable write.
 - Idempotent claims return the same slot for the same task/lease, preventing a retry from acquiring a second permit.
-- The 500-VU, 15-second test must pass with 0 failures, exactly four admitted leases, and cleanup to 0 occupied slots before this candidate can be considered for production.
+- First live DO preview run: https://github.com/yanm-jun/hhba-talent/actions/runs/48268447118 against `https://912b27a9.hhba-talent.pages.dev`.
+- 500 virtual users for 15 seconds: 7,501 requests, 500.1 requests/second, 0 failures, and 100% HTTP 200.
+- Admission outcomes: 4 admitted, 7,497 capacity rejections; no over-admission.
+- Latency: P50 193.5 ms, P95 772.9 ms, P99 822.7 ms.
+- Cleanup: 4 permits released, 0 occupied permits remaining. The preview D1 admission table remained untouched.
+- The 500-VU DO test passes the current staging gate. It is not yet production acceptance; 750/1,000 VU and end-to-end V5 start/renew/release integration remain to be tested.
 - This remains a preview-only change. Production's D1 admission path and V5 business flags are unchanged.
