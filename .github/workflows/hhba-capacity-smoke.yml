@@ -9,6 +9,15 @@ on:
       - 'apps/web/functions/api/_ops/capacity-db-test.js'
       - 'apps/web/functions/api/_ops/capacity-jd-read.js'
       - '.github/workflows/hhba-capacity-smoke.yml'
+  push:
+    branches:
+      - chore/hhba-capacity-smoke-20261208
+    paths:
+      - 'apps/web/scripts/hhba-capacity-smoke*'
+      - 'apps/web/functions/api/_ops/capacity-test.js'
+      - 'apps/web/functions/api/_ops/capacity-db-test.js'
+      - 'apps/web/functions/api/_ops/capacity-jd-read.js'
+      - '.github/workflows/hhba-capacity-smoke.yml'
   workflow_dispatch:
     inputs:
       preview_url:
@@ -54,17 +63,17 @@ jobs:
         run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
 
   preview-load:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ inputs.preview_url }}
-      TEST_STAGES: ${{ inputs.stages }}
-      TEST_DURATION: ${{ inputs.duration_seconds }}
-      CONFIRM_300: ${{ inputs.confirm_300 }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://d77d3368.hhba-talent.pages.dev' }}
+      TEST_STAGES: ${{ github.event.inputs.stages || '10,50,100' }}
+      TEST_DURATION: ${{ github.event.inputs.duration_seconds || '5' }}
+      CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
