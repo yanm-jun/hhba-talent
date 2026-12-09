@@ -1,0 +1,162 @@
+import {performance} from 'node:perf_hooks';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
+
+const TEST_BRANCH='chore/hhba-capacity-smoke-20261208';
+const PATH='/api/_ops/capacity-v5-admission';
+const ALLOWED_STAGES=[10,50,100,300];
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+export function validatePreviewUrl(value){
+ let url;try{url=new URL(value);}catch{throw Error('A valid preview URL is required.');}
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash)
+  throw Error('Only a clean HTTPS HHBA preview origin is allowed.');
+ if(!/^(?:[a-f0-9]{8}|chore-hhba-capacity-smoke-20261208)\.hhba-talent\.pages\.dev$/i.test(url.hostname))
+  throw Error('Target must be the dedicated HHBA capacity-test Pages preview.');
+ return url.origin;
+}
+export function accessHeaders(env={}){
+ const id=String(env.CF_ACCESS_CLIENT_ID||'').trim(),secret=String(env.CF_ACCESS_CLIENT_SECRET||'').trim();
+ if(Boolean(id)!==Boolean(secret))throw Error('Both Cloudflare Access service-token secrets are required together.');
+ return id?{'CF-Access-Client-Id':id,'CF-Access-Client-Secret':secret}:{};
+}
+export function parseOptions(argv,env={}){
+ const values={stages:'10,50,100',duration:'5',confirm300:false};
+ for(let i=0;i<argv.length;i++){
+  const arg=argv[i];
+  if(arg==='--confirm-300'){values.confirm300=true;continue;}
+  const pair=arg.match(/^--(url|stages|duration)=(.*)$/);
+  if(pair){values[pair[1]]=pair[2];continue;}
+  if(['--url','--stages','--duration'].includes(arg)){
+   const key=arg.slice(2);
+   if(!argv[i+1]||argv[i+1].startsWith('--'))throw Error('Missing value for '+arg+'.');
+   values[key]=argv[++i];continue;
+  }
+  throw Error('Unknown option: '+arg);
+ }
+ if(!values.url)throw Error('Usage: node hhba-v5-admission-smoke.mjs --url <preview-origin> --stages 10,50,100,300 --duration 5 --confirm-300');
+ const baseUrl=validatePreviewUrl(values.url);
+ const stages=String(values.stages).split(',').map(x=>Number(x.trim()));
+ if(!stages.length||stages.some(x=>!Number.isInteger(x)||!ALLOWED_STAGES.includes(x))||
+  new Set(stages).size!==stages.length||stages.some((x,i)=>i>0&&x<=stages[i-1]))
+  throw Error('Stages must be unique, ascending values from 10,50,100,300.');
+ if(stages.includes(300)&&!values.confirm300)throw Error('The 300-user stage requires explicit --confirm-300.');
+ if(values.confirm300&&!stages.includes(300))throw Error('--confirm-300 requires the 300-user stage.');
+ const durationSeconds=Number(values.duration);
+ if(!Number.isInteger(durationSeconds)||durationSeconds<3||durationSeconds>15)throw Error('Duration must be 3–15 seconds.');
+ const plannedRequests=stages.reduce((sum,n)=>sum+n*durationSeconds,0);
+ if(plannedRequests>10000)throw Error('The plan exceeds the 10,000-request safety budget.');
+ return {baseUrl,stages,durationSeconds,plannedRequests,headers:accessHeaders(env)};
+}
+function percentile(values,p){
+ if(!values.length)return null;
+ const sorted=[...values].sort((a,b)=>a-b);
+ return Number(sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)].toFixed(1));
+}
+async function fetchJson(fetchImpl,url,options={}){
+ const response=await fetchImpl(url,{...options,redirect:'manual',signal:AbortSignal.timeout(10000)});
+ let data=null;try{data=await response.json();}catch{}
+ return {response,data};
+}
+async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={}){
+ const url=new URL(PATH,baseUrl);
+ const deadline=Date.now()+(waitForDeployment?90000:0);
+ while(true){
+  const {response,data}=await fetchJson(fetchImpl,url,{method:'GET',headers});
+  if(response.status===404&&Date.now()<deadline){await sleep(3000);continue;}
+  if(response.status===302||response.status===401||response.status===403)
+   throw Error('Cloudflare Access rejected the preview service token; no test traffic was sent.');
+  if(!response.ok)throw Error('V5 admission preflight failed with HTTP '+response.status+' ('+(data?.error||'unknown')+').');
+  if(data?.ok!==true||data?.environment!=='preview'||data?.branch!==TEST_BRANCH||
+   data?.mode!=='v5-admission-write-smoke'||data?.readOnly!==false||
+   data?.globalActiveLimit!==2||data?.totalSlots!==64||data?.occupiedSlots!==0)
+   throw Error('Preview admission preflight did not match the expected isolated two-slot configuration.');
+  return data;
+ }
+}
+async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl}){
+ const runId=crypto.randomUUID(),endAt=performance.now()+durationSeconds*1000;
+ const latencies=[],statusCounts={},errors={};
+ let requests=0,admitted=0,capacityRejected=0,failures=0;
+ const workers=Array.from({length:concurrency},()=> (async()=>{
+  let nextStart=performance.now();
+  while(performance.now()<endAt){
+   const requestId=crypto.randomUUID(),started=performance.now();
+   try{
+    const {response,data}=await fetchJson(fetchImpl,new URL(PATH,baseUrl),{
+     method:'POST',headers:{...headers,'content-type':'application/json'},
+     body:JSON.stringify({action:'claim',run_id:runId,request_id:requestId}),
+    });
+    const elapsed=performance.now()-started;
+    requests++;latencies.push(elapsed);
+    statusCounts[response.status]=(statusCounts[response.status]||0)+1;
+    if(!response.ok||data?.ok!==true){failures++;const key='HTTP_'+response.status;errors[key]=(errors[key]||0)+1;}
+    else if(data.outcome==='ADMITTED')admitted++;
+    else if(data.outcome==='CAPACITY')capacityRejected++;
+    else{failures++;errors.BAD_OUTCOME=(errors.BAD_OUTCOME||0)+1;}
+   }catch(error){
+    requests++;failures++;latencies.push(performance.now()-started);
+    const key=String(error?.name||'network_error').slice(0,80);errors[key]=(errors[key]||0)+1;
+   }
+   nextStart+=1000;
+   const wait=nextStart-performance.now();
+   if(wait>0)await sleep(wait);else nextStart=performance.now();
+  }
+ })());
+ await Promise.all(workers);
+ const latencyMs={p50:percentile(latencies,.5),p95:percentile(latencies,.95),p99:percentile(latencies,.99)};
+ let cleanup={ok:false};
+ try{
+  let lastError=null;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    const {response,data}=await fetchJson(fetchImpl,new URL(PATH,baseUrl),{
+     method:'POST',headers:{...headers,'content-type':'application/json'},
+     body:JSON.stringify({action:'cleanup',run_id:runId}),
+    });
+    if(!response.ok||data?.ok!==true)throw Error('Cleanup HTTP '+response.status);
+    cleanup={ok:true,...data};
+    break;
+   }catch(error){lastError=error;await sleep(1000);}
+  }
+  if(!cleanup.ok)cleanup={ok:false,error:String(lastError||'cleanup_failed')};
+ }catch(error){cleanup={ok:false,error:String(error)};}
+ const expectedAdmitted=2,expectedCapacity=Math.max(0,requests-expectedAdmitted);
+ const invariantOk=cleanup.ok&&admitted===expectedAdmitted&&capacityRejected===expectedCapacity&&
+  cleanup.summary?.total===requests&&cleanup.summary?.admitted===admitted&&
+  cleanup.summary?.capacity_rejected===capacityRejected&&cleanup.released===admitted&&
+  cleanup.deleted_events===requests&&cleanup.remaining_occupied===0;
+ return {concurrency,durationSeconds,runId,requests,admitted,capacityRejected,failures,
+  failureRate:requests?Number((failures/requests).toFixed(4)):0,
+  achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
+  latencyMs,statusCounts,errors,cleanup,invariantOk};
+}
+export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log}={}){
+ const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true});
+ log('Preview verified: '+initial.branch+'; synthetic V5 admission only; no payment, resume, AI, task, or R2 access.');
+ const results=[];
+ for(const concurrency of options.stages){
+  const ready=await preflight(options.baseUrl,options.headers,fetchImpl);
+  const result=await runStage({baseUrl:options.baseUrl,headers:options.headers,
+   concurrency,durationSeconds:options.durationSeconds,fetchImpl});
+  results.push(result);log(JSON.stringify(result,null,2));
+  if(!result.invariantOk||result.failures>0||
+   (result.latencyMs.p95!==null&&result.latencyMs.p95>5000)){
+   log('Safety stop: higher stages skipped after write errors, admission invariant mismatch, or P95 above 5 seconds.');
+   break;
+  }
+ }
+ return {preview:initial,results};
+}
+async function main(){
+ try{
+  const options=parseOptions(process.argv.slice(2),process.env);
+  console.log(JSON.stringify({target:options.baseUrl,stages:options.stages,durationSeconds:options.durationSeconds,
+   plannedRequests:options.plannedRequests,methods:['GET preflight','POST synthetic admission claim','POST scoped cleanup'],
+   productionTraffic:false,paymentCalls:false,aiCalls:false,resumeData:false},null,2));
+  const result=await runV5AdmissionTest(options);
+  if(result.results.length!==options.stages.length||result.results.some(x=>!x.invariantOk||x.failures>0))
+   process.exitCode=1;
+ }catch(error){console.error('HHBA V5 admission smoke failed:',error?.message||String(error));process.exitCode=1;}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();

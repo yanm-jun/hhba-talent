@@ -1,0 +1,88 @@
+name: HHBA V5 admission preview smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
+      - 'apps/web/scripts/*v5-admission-smoke*'
+      - 'apps/web/scripts/capacity-v5-admission.test.mjs'
+      - 'apps/web/d1/20261209_capacity_v5_smoke.sql'
+      - '.github/workflows/hhba-v5-admission-smoke.yml'
+  push:
+    branches:
+      - chore/hhba-capacity-smoke-20261208
+    paths:
+      - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
+      - 'apps/web/scripts/*v5-admission-smoke*'
+      - 'apps/web/scripts/capacity-v5-admission.test.mjs'
+      - 'apps/web/d1/20261209_capacity_v5_smoke.sql'
+      - '.github/workflows/hhba-v5-admission-smoke.yml'
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: Dedicated HHBA capacity-test preview URL
+        required: true
+        type: string
+        default: 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev'
+      stages:
+        description: Concurrency stages
+        required: true
+        type: choice
+        options: ['10,50,100', '10,50,100,300']
+        default: '10,50,100'
+      duration_seconds:
+        description: Seconds per stage (3–15)
+        required: true
+        type: choice
+        options: ['3', '5', '10', '15']
+        default: '5'
+      confirm_300:
+        description: Explicitly authorize the 300-user write-admission stage
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hhba-v5-admission-preview-smoke
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate synthetic admission route and load harness
+        run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs
+
+  preview-write-load:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CF_ACCESS_CLIENT_ID: \${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: \${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      PREVIEW_URL: \${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev' }}
+      TEST_STAGES: \${{ github.event_name == 'push' && '10,50,100,300' || github.event.inputs.stages || '10,50,100' }}
+      TEST_DURATION: \${{ github.event.inputs.duration_seconds || '5' }}
+      CONFIRM_300: \${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_300 || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run synthetic V5 admission write test
+        shell: bash
+        run: |
+          if [ "$CONFIRM_300" = "true" ]; then
+            node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" --confirm-300
+          else
+            node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION"
+          fi
