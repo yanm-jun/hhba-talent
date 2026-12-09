@@ -59,6 +59,21 @@ test('the live run pins its Pages preflight to the exact GitHub commit SHA',asyn
  await assert.rejects(()=>runV5AdmissionTest({...options,stages:[10],durationSeconds:3},
   {fetchImpl:fakeFetch,log:()=>{},settleMs:0,waitForDeployment:false}),/commit SHA mismatch/);
 });
+test('the live smoke waits for the exact Pages SHA instead of failing during deployment',async()=>{
+ const expected='a'.repeat(40),stale='b'.repeat(40);
+ const options={baseUrl:url,headers:{},stages:[],durationSeconds:3,plannedRequests:0,expectedCommitSha:expected};
+ let calls=0;
+ const fakeFetch=async()=>{
+  calls++;
+  return Response.json({ok:true,environment:'preview',branch:'chore/hhba-capacity-smoke-20261208',
+   commitSha:calls===1?stale:expected,mode:'v5-admission-do-smoke',readOnly:false,
+   totalSlots:4,occupiedSlots:0,globalActiveLimit:4});
+ };
+ const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0,
+  waitForDeployment:true,sleepImpl:async()=>{}});
+ assert.equal(result.preview.commitSha,expected);
+ assert.ok(calls>=5,'the smoke must re-check the deployed commit before any write stage');
+});
 test('P95 above five seconds fails acceptance even when every HTTP request succeeds',()=>{
  const base={invariantOk:true,failures:0,latencyMs:{p95:4999}};
  assert.equal(isStageAccepted(base),true);
