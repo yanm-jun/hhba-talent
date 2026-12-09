@@ -9,28 +9,27 @@ const json=(value,status=200)=>new Response(JSON.stringify(value),{status,header
 }});
 const fail=(code,status=503)=>json({ok:false,error:code},status);
 
-// Edge-local backpressure: once the authoritative coordinator confirms the
-// pool is full, coalesce the burst at this Pages isolate for a very short
-// window. This cache can only reject; it can never grant a permit.
+// Edge-local backpressure: reject excess in-flight requests immediately and,
+// once the authoritative coordinator confirms a full pool, coalesce the burst
+// for a short window. This cache can only reject; it can never grant a permit.
 const LOCAL_FULL_CACHE_MS=75;
 const LOCAL_MAX_INFLIGHT=8;
 let localFullUntil=0;
 let localRequestSequence=0;
 let localLastAdmittedSequence=0;
 let localInflight=0;
-const localWaiters=[];
+
 export function __resetCapacityAdmissionEdgeStateForTests(){
  localFullUntil=0;localRequestSequence=0;localLastAdmittedSequence=0;
- localInflight=0;localWaiters.length=0;
+ localInflight=0;
 }
 function acquireLocalGate(){
- if(localInflight<LOCAL_MAX_INFLIGHT){localInflight++;return Promise.resolve(releaseLocalGate);}
- return new Promise(resolve=>localWaiters.push(resolve));
+ if(localInflight>=LOCAL_MAX_INFLIGHT)return null;
+ localInflight++;
+ return releaseLocalGate;
 }
 function releaseLocalGate(){
- const next=localWaiters.shift();
- if(next)next(releaseLocalGate);
- else localInflight--;
+ localInflight=Math.max(0,localInflight-1);
 }
 const cachedCapacity=()=>json({ok:true,outcome:'CAPACITY',admitted:false,edgeCached:true});
 
@@ -86,7 +85,8 @@ export async function onRequest(context){
    phase='coordinator_claim';
    const requestSequence=++localRequestSequence;
    if(Date.now()<localFullUntil)return cachedCapacity();
-   const releaseGate=await acquireLocalGate();
+   const releaseGate=acquireLocalGate();
+   if(!releaseGate)return cachedCapacity();
    try{
     if(Date.now()<localFullUntil)return cachedCapacity();
     const lease='capacity-test:'+body.run_id+':'+body.request_id;
