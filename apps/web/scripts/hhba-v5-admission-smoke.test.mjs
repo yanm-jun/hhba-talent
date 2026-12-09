@@ -31,13 +31,13 @@ test('Cloudflare Access headers must be configured as a pair',()=>{
  assert.deepEqual(accessHeaders({CF_ACCESS_CLIENT_ID:'id',CF_ACCESS_CLIENT_SECRET:'secret'}),{
   'CF-Access-Client-Id':'id','CF-Access-Client-Secret':'secret'});
 });
-test('each stage releases four permits without extra D1 telemetry writes',async()=>{
+test('each stage releases four DO permits without extra persistent writes',async()=>{
  const calls=[];
  const fakeFetch=async(input,init={})=>{
   const path=new URL(input).pathname;
   if(init.method==='GET')return Response.json({ok:true,environment:'preview',
-   branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-write-smoke',
-   readOnly:false,totalSlots:64,occupiedSlots:0,globalActiveLimit:4,expectedAdmissions:4});
+   branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-do-smoke',
+   readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4,expectedAdmissions:4});
   const body=JSON.parse(init.body);
   if(body.action==='claim'){
    calls.push(body);
