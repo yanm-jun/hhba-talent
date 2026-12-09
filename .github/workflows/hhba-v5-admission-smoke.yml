@@ -101,7 +101,9 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
+      # Temporary diagnosis against the exact deployment that produced the 100-user 5xx burst.
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://32e823da.hhba-talent.pages.dev' }}
+      HHBA_PREVIEW_COMMIT_SHA: ${{ github.event_name == 'push' && '230186aa51a99e822c70594b1732eab9d350875b' || github.sha }}
       TEST_STAGES: ${{ github.event_name == 'push' && '100' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
