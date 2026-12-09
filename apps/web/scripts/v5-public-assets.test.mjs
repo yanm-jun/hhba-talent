@@ -83,3 +83,38 @@ test('public library is best effort when schema is missing or flag disabled',asy
  assert.equal(await v5SaveDiscoveredPublicHints({...env,HHBA_V5_PUBLIC_ASSETS_ENABLED:'0'},[lead()]),0);
  sqlite.close();
 });
+
+
+test('V4 public asset shortlist uses a read session while V5 closure state and tombstones stay on primary',async()=>{
+ const sessionBookmarks=[],primaryQueries=[];
+ const v4Row={url:'https://careers.example.cn/jobs/from-v4',company:'模拟公开企业',title:'区域督导',location:'济南',checked_at:'2026-12-08T00:00:00.000Z'};
+ const v5Row={url:'https://careers.example.cn/jobs/from-v5',company:'另一家企业',title:'区域督导',location:'上海',source_status:'UNVERIFIED',last_seen_at:'2026-12-08T00:00:00.000Z'};
+ const db={
+  withSession(bookmark){
+   sessionBookmarks.push(bookmark);
+   return {prepare(sql){
+    assert.match(sql,/FROM hhba_v4_public_job_assets/);
+    return {bind(){return {async all(){return {results:[v4Row]};}};}};
+   }};
+  },
+  prepare(sql){
+   primaryQueries.push(sql);
+   return {bind(){
+    if(sql.includes('FROM hhba_v5_public_source_hints')&&sql.includes('source_status,checked_at,last_seen_at')){
+     return {async all(){return {results:[v5Row]};}};
+    }
+    if(sql.includes("source_status='CLOSED' AND url IN")){
+     return {async all(){return {results:[]};}};
+    }
+    throw Error('Unexpected primary query');
+   }};
+  }
+ };
+ const hints=await v5PublicAssetHints({HHBA_V5_PUBLIC_ASSETS_ENABLED:'1',HHBA_JOB_JD_DB:db},
+  {role_directions:['区域督导']},'区域督导');
+ assert.deepEqual(sessionBookmarks,['first-unconstrained']);
+ assert.ok(primaryQueries.some(sql=>sql.includes('FROM hhba_v5_public_source_hints')));
+ assert.ok(primaryQueries.some(sql=>sql.includes("source_status='CLOSED' AND url IN")));
+ assert.ok(hints.some(x=>x.source_url===v4Row.url));
+ assert.ok(hints.some(x=>x.source_url===v5Row.url));
+});

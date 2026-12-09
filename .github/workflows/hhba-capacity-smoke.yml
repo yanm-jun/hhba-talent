@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - 'apps/web/scripts/hhba-capacity-smoke*'
-      - 'apps/web/scripts/domestic-employer-index.contract.test.mjs'
-      - 'apps/web/functions/_lib/domestic-employer-index.js'
       - 'apps/web/functions/api/_ops/capacity-test.js'
       - 'apps/web/functions/api/_ops/capacity-db-test.js'
       - 'apps/web/functions/api/_ops/capacity-jd-read.js'
@@ -54,8 +52,6 @@ jobs:
           node-version: '22'
       - name: Validate load-test safety guards
         run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
-      - name: Validate read-replica-safe public employer hints
-        run: node --test apps/web/scripts/domestic-employer-index.contract.test.mjs
 
   preview-load:
     if: github.event_name == 'workflow_dispatch'
