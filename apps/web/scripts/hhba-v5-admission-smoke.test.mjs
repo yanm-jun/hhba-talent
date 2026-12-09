@@ -57,7 +57,7 @@ test('the live run pins its Pages preflight to the exact GitHub commit SHA',asyn
   branch:'chore/hhba-capacity-smoke-20261208',commitSha:'b'.repeat(40),
   mode:'v5-admission-do-smoke',readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4});
  await assert.rejects(()=>runV5AdmissionTest({...options,stages:[10],durationSeconds:3},
-  {fetchImpl:fakeFetch,log:()=>{},settleMs:0}),/commit SHA mismatch/);
+  {fetchImpl:fakeFetch,log:()=>{},settleMs:0,waitForDeployment:false}),/commit SHA mismatch/);
 });
 test('P95 above five seconds fails acceptance even when every HTTP request succeeds',()=>{
  const base={invariantOk:true,failures:0,latencyMs:{p95:4999}};
