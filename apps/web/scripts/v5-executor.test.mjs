@@ -7,6 +7,7 @@ import {v5Owner,v5InputDigest,v5Create,v5ReadState,v5TaskRow,v5Acquire,v5Release
  v5Cancel,v5Delete,v5FindHistory,v5Commit,v5WriteState,v5Ready} from '../functions/_lib/v5-store.js';
 import {v5Execute,v5Progress} from '../functions/_lib/v5-executor.js';
 import {v5AdmissionAcquire,v5AdmissionRelease} from '../functions/_lib/v5-admission.js';
+import {V5AdmissionCoordinator} from '../../../services/match-background/admission-do.mjs';
 const sql=readFileSync(new URL('../d1/20261129_v5_backend.sql',import.meta.url),'utf8');
 const archiveSql=readFileSync(new URL('../d1/20261130_v5_report_archive.sql',import.meta.url),'utf8');
 const archiveV2Sql=readFileSync(new URL('../d1/20261201_v5_archive_unlimited_count.sql',import.meta.url),'utf8');
@@ -658,5 +659,67 @@ test('large compressed R2 checkpoint remains AES-GCM private and restores all 21
  assert.equal(reopened.reports.length,21);
  assert.equal(reopened.candidates.length,350);
  assert.equal(reopened.resume,resume);
+ sqlite.close();
+});
+
+class PreviewAdmissionKV{
+ constructor(){this.value=undefined;this.writes=0;}
+ get(){return this.value===undefined?undefined:structuredClone(this.value);}
+ put(_key,value){this.value=structuredClone(value);this.writes++;}
+}
+function previewAdmissionService(){
+ const kv=new PreviewAdmissionKV();
+ const coordinator=new V5AdmissionCoordinator({storage:{kv}},{HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'});
+ return {kv,coordinator,service:{fetch:request=>coordinator.fetch(request)}};
+}
+async function callPreviewAdmission(coordinator,body){
+ const response=await coordinator.fetch(new Request('https://admission.internal/v5/admission',{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),
+ }));
+ return {status:response.status,data:await response.json()};
+}
+test('preview executor waits at full DO capacity before any paid provider call and never writes D1 admission slots',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.exec(admissionSql);
+ env.HHBA_V5_ADMISSION_ENABLED='1';env.HHBA_V5_GLOBAL_ACTIVE_LIMIT='4';
+ env.CF_PAGES_BRANCH='feat-hhba-v5-isolated-preview-20261209';
+ const {coordinator}=previewAdmissionService();
+ env.HHBA_V5_MATCH_BACKGROUND={fetch:request=>coordinator.fetch(request)};
+ for(let n=1;n<=4;n++){
+  const task_id='bbbbbbbb-bbbb-4bbb-8bbb-'+String(n).padStart(12,'0');
+  const result=await callPreviewAdmission(coordinator,{action:'claim',task_id,lease:'blocker-lease-'+n});
+  assert.equal(result.data.outcome,'ADMITTED');
+ }
+ const provider=fakeProvider();
+ const waiting=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(waiting.status,'WAIT');
+ assert.equal(waiting.reason,'CAPACITY');
+ assert.equal(provider.requests.length,0,'a full DO pool must prevent paid provider calls');
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,0,
+  'preview executor must not fall back to D1 admission writes');
+ assert.equal((await v5TaskRow(env,id,owner)).lease_owner,null,'the queued task releases its D1 task lease');
+ for(let n=1;n<=4;n++){
+  const task_id='bbbbbbbb-bbbb-4bbb-8bbb-'+String(n).padStart(12,'0');
+  await callPreviewAdmission(coordinator,{action:'release',task_id,lease:'blocker-lease-'+n});
+ }
+ sqlite.close();
+});
+
+test('preview executor acquires and releases the DO permit around a real V5 step without touching D1 admission',async()=>{
+ const {env,sqlite}=fixture(),owner=await begin(env);
+ sqlite.exec(admissionSql);
+ env.HHBA_V5_ADMISSION_ENABLED='1';env.HHBA_V5_GLOBAL_ACTIVE_LIMIT='4';
+ env.CF_PAGES_BRANCH='feat-hhba-v5-isolated-preview-20261209';
+ const {kv,coordinator}=previewAdmissionService();
+ env.HHBA_V5_MATCH_BACKGROUND={fetch:request=>coordinator.fetch(request)};
+ const provider=fakeProvider();
+ const result=await v5Execute(env,id,{owner,fetcher:provider.fetcher});
+ assert.equal(result.status,'CONTINUE');
+ assert.equal(provider.requests.length,1);
+ const status=await callPreviewAdmission(coordinator,{action:'status'});
+ assert.equal(status.data.occupiedSlots,0,'executor finally block releases the DO permit');
+ assert.equal(kv.writes,2,'one permit acquire and one permit release are persisted');
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,0,
+  'preview V5 executor must not write D1 admission slots');
  sqlite.close();
 });
