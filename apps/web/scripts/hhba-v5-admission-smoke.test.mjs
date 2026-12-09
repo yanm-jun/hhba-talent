@@ -50,6 +50,11 @@ test('600 VU requires explicit confirmation and stays within the request budget'
  assert.throws(()=>parseOptions(['--url',url,'--stages','500,600','--duration','15','--confirm-600']));
  assert.throws(()=>parseOptions(['--url',url,'--stages','600','--duration','15','--confirm-500']));
 });
+test('diagnostic request interval can stay below Pages log visibility threshold',()=>{
+ const options=parseOptions(['--url',url],{HHBA_SMOKE_INTERVAL_MS:'1250'});
+ assert.equal(options.requestIntervalMs,1250);
+ assert.throws(()=>parseOptions(['--url',url],{HHBA_SMOKE_INTERVAL_MS:'100'}),/500 to 5000/);
+});
 test('the live run pins its Pages preflight to the exact GitHub commit SHA',async()=>{
  const options=parseOptions(['--url',url],{GITHUB_SHA:'a'.repeat(40)});
  assert.equal(options.expectedCommitSha,'a'.repeat(40));
