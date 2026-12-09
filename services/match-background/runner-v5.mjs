@@ -3,10 +3,20 @@
 // secrets or model prompts are sent to Workflows or written to its logs.
 const validId=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const hex64=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
-export async function callV5Step(fetcher,ticket,taskId){
+const apiOrigin=value=>{
+ try{
+  const url=new URL(value);
+  if(url.protocol!=='https:'||url.username||url.password||url.port||
+   url.pathname!=='/'||url.search||url.hash)return null;
+  return url.origin;
+ }catch{return null;}
+};
+export async function callV5Step(fetcher,ticket,taskId,{apiBaseUrl='https://hhba.work'}={}){
  if(!hex64(ticket)||!validId(taskId))return {status:'FAILED',error:'V5_INVALID_CAPABILITY'};
+ const origin=apiOrigin(apiBaseUrl);
+ if(!origin)return {status:'FAILED',error:'V5_API_ORIGIN_INVALID'};
  let response;
- try{response=await fetcher('https://hhba.work/api/match-v5/background-step',{
+ try{response=await fetcher(origin+'/api/match-v5/background-step',{
   method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
   body:JSON.stringify({task_id:taskId,ticket})});
  }catch{return {status:'RETRY',error:'V5_TRANSPORT_INTERRUPTED'};}
@@ -26,7 +36,7 @@ export async function callV5Step(fetcher,ticket,taskId){
   next_step_after:Number.isSafeInteger(data.next_step_after)?data.next_step_after:0};
 }
 export async function driveV5Background(step,ticket,taskId,fetcher,{
- maxSteps=180,rollover=async()=>false}={}){
+ maxSteps=180,rollover=async()=>false,apiBaseUrl='https://hhba.work'}={}){
  if(!hex64(ticket)||!validId(taskId))return {status:'INVALID_CAPABILITY'};
  let errors=0,capacityWaits=0;
  // Deterministic per-task jitter spreads thousands of waiting workflows over
@@ -35,7 +45,7 @@ export async function driveV5Background(step,ticket,taskId,fetcher,{
  for(let index=0;index<maxSteps;index++){
   const state=await step.do('v5-single-durable-job-'+index,
    {retries:{limit:4,delay:'15 seconds',backoff:'exponential'},timeout:'30 minutes'},
-   async()=>callV5Step(fetcher,ticket,taskId));
+   async()=>callV5Step(fetcher,ticket,taskId,{apiBaseUrl}));
   if(state.status==='COMPLETE')return {status:'COMPLETE',qualified_reports:state.qualified_reports};
   if(state.status==='CANCELLED'||state.status==='FAILED')return {status:state.status};
   if(state.status==='CONTINUE')errors=0;

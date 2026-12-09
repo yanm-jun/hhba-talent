@@ -26,9 +26,13 @@ const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers
  'x-content-type-options':'nosniff'}});
 const fail=(code,status=503)=>reply({ok:false,error:code},status);
 const ENABLED=env=>env?.HHBA_V5_ENABLED==='1'&&v5Ready(env)&&Boolean(v5Provider(env));
-const allowedOrigin=request=>{
+const backgroundBinding=env=>typeof env?.HHBA_V5_MATCH_BACKGROUND?.fetch==='function'?
+ env.HHBA_V5_MATCH_BACKGROUND:env?.HHBA_MATCH_BACKGROUND;
+const allowedOrigin=(request,env)=>{
  const u=new URL(request.url);
- return u.protocol==='https:'&&['hhba.work','www.hhba.work','hhba-talent.pages.dev'].includes(u.hostname);
+ const configured=String(env?.HHBA_V5_ALLOWED_HOSTS||'').split(',')
+  .map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9.-]+$/.test(x));
+ return u.protocol==='https:'&&['hhba.work','www.hhba.work','hhba-talent.pages.dev',...configured].includes(u.hostname.toLowerCase());
 };
 const sameOrigin=request=>{
  const origin=request.headers.get('Origin'),u=new URL(request.url);
@@ -42,9 +46,10 @@ const secureEqual=(a,b)=>{
 const taskTicket=(env,row)=>v5Digest(env,'background-ticket',row.task_id+':'+row.owner_hash);
 const workflowInstance=(env,row)=>v5Digest(env,'workflow-instance',row.task_id+':'+row.owner_hash);
 async function driverReady(env){
- if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
+ const binding=backgroundBinding(env);
+ if(typeof binding?.fetch!=='function')return false;
  try{
-  const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/ready',{method:'POST'});
+  const response=await binding.fetch('https://hhba-internal.invalid/v5/ready',{method:'POST'});
   return response.ok&&(await response.json().catch(()=>null))?.ok===true;
  }catch{return false;}
 }
@@ -52,14 +57,15 @@ async function driverReady(env){
 // create a second workflow or consume a second paid match. A transient service
 // binding failure must not immediately strand an already persisted task.
 export async function scheduleV5Background(env,row,{attempts=3,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- if(typeof env?.HHBA_MATCH_BACKGROUND?.fetch!=='function')return false;
+ const binding=backgroundBinding(env);
+ if(typeof binding?.fetch!=='function')return false;
  const [instance,ticket]=await Promise.all([workflowInstance(env,row),taskTicket(env,row)]);
  const requestBody=JSON.stringify({instance,ticket,task_id:row.task_id});
  const total=Math.min(3,Math.max(1,Number.isInteger(attempts)?attempts:3));
  const jitter=Number.parseInt(row.task_id.slice(0,8),16)%71;
  for(let attempt=0;attempt<total;attempt++){
   try{
-   const response=await env.HHBA_MATCH_BACKGROUND.fetch('https://hhba-internal.invalid/v5/start',{
+   const response=await binding.fetch('https://hhba-internal.invalid/v5/start',{
     method:'POST',headers:{'content-type':'application/json'},body:requestBody});
    if(response.ok&&(await response.json().catch(()=>null))?.ok===true)return true;
    // A deterministic permanent client error is not fixed by repeating it.
@@ -90,10 +96,10 @@ export async function onRequest(context){
   engine:'HHBA_V5',version:5,enabled:ENABLED(env),
   readiness:{database:!!env?.HHBA_PNVS_AUTH_DB?.prepare,
    encrypted_private_storage:v5Ready(env),provider:!!v5Provider(env),
-   background_binding:typeof env?.HHBA_MATCH_BACKGROUND?.fetch==='function',
+   background_binding:typeof backgroundBinding(env)?.fetch==='function',
    background_driver_ready:await driverReady(env)},
   target_reports:20,rollout:'OPT_IN_ONLY',v4_unchanged:true});
- if(!allowedOrigin(request))return fail('V5_HOST_FORBIDDEN',403);
+ if(!allowedOrigin(request,env))return fail('V5_HOST_FORBIDDEN',403);
  if(route==='/background-step')return backgroundStep(env,request);
  if(!['/start','/task','/active','/history','/events','/archives','/archive','/archive/delete','/step','/recover','/cancel','/delete'].includes(route))return fail('V5_NOT_FOUND',404);
  if(!ENABLED(env))return fail('V5_DISABLED',503);

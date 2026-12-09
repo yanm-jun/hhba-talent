@@ -11,6 +11,7 @@ on:
       - 'apps/web/src/main.tsx'
       - 'services/match-background/runner-v5.mjs'
       - 'services/match-background/worker.mjs'
+      - 'services/match-background/worker-v5-preview.mjs'
       - '.github/workflows/hhba-v5-backend.yml'
   push:
     branches: [main]
@@ -23,6 +24,7 @@ on:
       - 'apps/web/src/main.tsx'
       - 'services/match-background/runner-v5.mjs'
       - 'services/match-background/worker.mjs'
+      - 'services/match-background/worker-v5-preview.mjs'
       - '.github/workflows/hhba-v5-backend.yml'
 permissions:
   contents: read
