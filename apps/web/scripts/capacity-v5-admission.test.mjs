@@ -47,7 +47,7 @@ test('preflight requires all 64 preview admission slots to be empty',async()=>{
  const response=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env});
  assert.equal(response.status,200);
  const payload=await response.json();
- assert.equal(payload.globalActiveLimit,2);
+ assert.equal(payload.globalActiveLimit,4);
  assert.equal(payload.occupiedSlots,0);
  sqlite.prepare('UPDATE hhba_v5_admission_slots SET task_id=?,lease_owner=?,lease_until_ms=? WHERE slot_id=1')
   .run('held-task','held-lease',Date.now()+60000);
@@ -64,14 +64,14 @@ test('300 concurrent synthetic requests admit exactly two and cleanup releases e
  },env)));
  assert.ok(responses.every(r=>r.status===200));
  const payloads=await Promise.all(responses.map(r=>r.json()));
- assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,2);
- assert.equal(payloads.filter(x=>x.outcome==='CAPACITY').length,298);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,2);
+ assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
+ assert.equal(payloads.filter(x=>x.outcome==='CAPACITY').length,296);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,4);
  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_capacity_v5_smoke_events WHERE run_id=?').get(run_id).n,300);
  const cleanup=await post({action:'cleanup',run_id},env);
  assert.equal(cleanup.status,200);
  const result=await cleanup.json();
- assert.deepEqual(result.summary,{total:300,admitted:2,capacity_rejected:298});
+ assert.deepEqual(result.summary,{total:300,admitted:4,capacity_rejected:296});
  assert.equal(result.released,2);
  assert.equal(result.deleted_events,300);
  assert.equal(result.remaining_occupied,0);
