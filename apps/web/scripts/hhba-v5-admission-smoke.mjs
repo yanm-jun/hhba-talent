@@ -119,7 +119,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,requestInte
     });
     const elapsed=performance.now()-started;
     const serverTiming=response.headers.get('server-timing')||'';
-    const edgeTiming=serverTiming.match(/(?:^|,)\\s*hhba-edge;dur=([\\d.]+)/i);
+    const edgeTiming=serverTiming.match(/hhba-edge;dur=([0-9.]+)/i);
     if(edgeTiming)serverLatencies.push(Number(edgeTiming[1]));
     requests++;latencies.push(elapsed);
     statusCounts[response.status]=(statusCounts[response.status]||0)+1;

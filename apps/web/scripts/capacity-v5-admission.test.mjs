@@ -37,7 +37,7 @@ test('malformed preview request URL is caught and returned as a diagnostic 503, 
  const {env}=fixture();
  const response=await onRequest({request:{url:'not a valid URL',method:'POST'},env});
  assert.equal(response.status,503);
- assert.match(response.headers.get('server-timing')||'',/hhba-edge;dur=[\\d.]+/);
+ assert.match(response.headers.get('server-timing')||'',/hhba-edge;dur=[0-9.]+/);
  const payload=await response.json();
  assert.equal(payload.error,'V5_ADMISSION_SMOKE_FAILED');
  assert.equal(payload.debug.phase,'preview_guard');
@@ -48,7 +48,7 @@ test('preflight verifies the isolated four-permit DO coordinator is empty',async
  const {env}=fixture();
  const response=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env});
  assert.equal(response.status,200);
- assert.match(response.headers.get('server-timing')||'',/hhba-edge;dur=[\\d.]+/);
+ assert.match(response.headers.get('server-timing')||'',/hhba-edge;dur=[0-9.]+/);
  const payload=await response.json();
  assert.equal(payload.mode,'v5-admission-do-smoke');
  assert.equal(payload.globalActiveLimit,4);
