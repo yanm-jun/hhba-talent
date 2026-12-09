@@ -160,8 +160,8 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
   latencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk,
   acceptanceOk:isStageAccepted({invariantOk,failures,latencyMs})};
 }
-export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000}={}){
- const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true,expectedCommitSha:options.expectedCommitSha});
+export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000,waitForDeployment=true}={}){
+ const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment,expectedCommitSha:options.expectedCommitSha});
  log('Preview verified: '+initial.branch+'; synthetic V5 admission only; no payment, resume, AI, task, or R2 access.');
  if(settleMs>0){
   log('Waiting '+settleMs+'ms for Pages edge propagation before write pressure.');
