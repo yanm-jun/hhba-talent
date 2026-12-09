@@ -79,7 +79,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hhba-v5-admission-preview-smoke-pinned-600-${{ github.event_name }}-${{ github.ref }}
+  group: hhba-v5-admission-preview-smoke-pinned-750-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -105,12 +105,12 @@ jobs:
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://20f77dd1.hhba-talent.pages.dev' }}
       HHBA_PREVIEW_COMMIT_SHA: ${{ github.event_name == 'push' && '306554fac51ce6f1c8aba439cbb1c80fab4a3a3c' || github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1250'
-      TEST_STAGES: ${{ github.event_name == 'push' && '600' || github.event.inputs.stages || '10,50,100' }}
+      TEST_STAGES: ${{ github.event_name == 'push' && '750' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
       CONFIRM_500: ${{ github.event.inputs.confirm_500 || 'false' }}
-      CONFIRM_600: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_600 || 'false' }}
-      CONFIRM_750: ${{ github.event.inputs.confirm_750 || 'false' }}
+      CONFIRM_600: ${{ github.event.inputs.confirm_600 || 'false' }}
+      CONFIRM_750: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_750 || 'false' }}
       CONFIRM_1000: ${{ github.event.inputs.confirm_1000 || 'false' }}
     steps:
       - uses: actions/checkout@v4
