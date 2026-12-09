@@ -79,6 +79,22 @@ test('the live smoke waits for the exact Pages SHA instead of failing during dep
  assert.equal(result.preview.commitSha,expected);
  assert.ok(calls>=5,'the smoke must re-check the deployed commit before any write stage');
 });
+test('all post-deploy probes wait through stale Pages edges before any write stage',async()=>{
+ const expected='a'.repeat(40),stale='b'.repeat(40);
+ const options={baseUrl:url,headers:{},stages:[],durationSeconds:3,plannedRequests:0,expectedCommitSha:expected};
+ let calls=0;
+ const fakeFetch=async()=>{
+  calls++;
+  const commitSha=calls===2?stale:expected;
+  return Response.json({ok:true,environment:'preview',
+   branch:'chore/hhba-capacity-smoke-20261208',commitSha,
+   mode:'v5-admission-do-smoke',readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4});
+ };
+ const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0,
+  waitForDeployment:true,sleepImpl:async()=>{}});
+ assert.equal(result.preview.commitSha,expected);
+ assert.ok(calls>=5,'the stale second edge must be retried before the three final probes complete');
+});
 test('P95 above five seconds fails acceptance even when every HTTP request succeeds',()=>{
  const base={invariantOk:true,failures:0,latencyMs:{p95:4999}};
  assert.equal(isStageAccepted(base),true);
