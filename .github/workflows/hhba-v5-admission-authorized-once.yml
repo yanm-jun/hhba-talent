@@ -1,0 +1,42 @@
+name: HHBA V5 authorized staging write pressure test
+
+on:
+  push:
+    branches:
+      - chore/hhba-capacity-smoke-20261208
+    paths:
+      - '.github/workflows/hhba-v5-admission-authorized-once.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hhba-v5-admission-preview-smoke
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate synthetic admission route and load harness
+        run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs
+
+  preview-write-load:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      PREVIEW_URL: https://1b840f21.hhba-talent.pages.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run authorized isolated V5 admission write test
+        run: node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages 10,50,100,300 --duration 5 --confirm-300
