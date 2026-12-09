@@ -32,7 +32,7 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: https://b1f57a87.hhba-talent.pages.dev
+      PREVIEW_URL: https://0f0d5579.hhba-talent.pages.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
