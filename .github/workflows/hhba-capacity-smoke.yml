@@ -71,9 +71,9 @@ jobs:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://d77d3368.hhba-talent.pages.dev' }}
-      TEST_STAGES: ${{ github.event.inputs.stages || '10,50,100' }}
+      TEST_STAGES: ${{ github.event_name == 'push' && '300' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event.inputs.duration_seconds || '5' }}
-      CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
+      CONFIRM_300: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_300 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
