@@ -26,6 +26,14 @@ test('500 VU requires explicit confirmation and stays within the request budget'
  assert.throws(()=>parseOptions(['--url',url,'--stages','10,50,100,300,500','--duration','15','--confirm-500']));
  assert.throws(()=>parseOptions(['--url',url,'--stages','500','--duration','15','--confirm-300']));
 });
+test('750 VU requires explicit confirmation and stays within the request budget',()=>{
+ assert.throws(()=>parseOptions(['--url',url,'--stages','750','--duration','10']));
+ const options=parseOptions(['--url',url,'--stages','750','--duration','10','--confirm-750']);
+ assert.deepEqual(options.stages,[750]);
+ assert.equal(options.plannedRequests,7500);
+ assert.throws(()=>parseOptions(['--url',url,'--stages','500,750','--duration','10','--confirm-750']));
+ assert.throws(()=>parseOptions(['--url',url,'--stages','750','--duration','10','--confirm-500']));
+});
 test('Cloudflare Access headers must be configured as a pair',()=>{
  assert.throws(()=>accessHeaders({CF_ACCESS_CLIENT_ID:'id'}));
  assert.deepEqual(accessHeaders({CF_ACCESS_CLIENT_ID:'id',CF_ACCESS_CLIENT_SECRET:'secret'}),{
