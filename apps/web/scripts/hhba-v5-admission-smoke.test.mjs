@@ -50,6 +50,15 @@ test('600 VU requires explicit confirmation and stays within the request budget'
  assert.throws(()=>parseOptions(['--url',url,'--stages','500,600','--duration','15','--confirm-600']));
  assert.throws(()=>parseOptions(['--url',url,'--stages','600','--duration','15','--confirm-500']));
 });
+test('the live run pins its Pages preflight to the exact GitHub commit SHA',async()=>{
+ const options=parseOptions(['--url',url],{GITHUB_SHA:'a'.repeat(40)});
+ assert.equal(options.expectedCommitSha,'a'.repeat(40));
+ const fakeFetch=async()=>Response.json({ok:true,environment:'preview',
+  branch:'chore/hhba-capacity-smoke-20261208',commitSha:'b'.repeat(40),
+  mode:'v5-admission-do-smoke',readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4});
+ await assert.rejects(()=>runV5AdmissionTest({...options,stages:[10],durationSeconds:3},
+  {fetchImpl:fakeFetch,log:()=>{},settleMs:0}),/commit SHA mismatch/);
+});
 test('P95 above five seconds fails acceptance even when every HTTP request succeeds',()=>{
  const base={invariantOk:true,failures:0,latencyMs:{p95:4999}};
  assert.equal(isStageAccepted(base),true);
