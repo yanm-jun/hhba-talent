@@ -70,7 +70,6 @@ test('300 concurrent synthetic requests admit exactly four and cleanup releases 
 test('edge coalescing bounds coordinator fan-in during a full-pool burst',async()=>{
  const fixtureData=fixture();
  const {kv,env}=fixtureData;
- const serviceCalls=fixtureData.serviceCalls;
  const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const responses=await Promise.all(Array.from({length:500},(_,i)=>post({
   action:'claim',run_id,request_id:id(i+1000),
@@ -79,7 +78,7 @@ test('edge coalescing bounds coordinator fan-in during a full-pool burst',async(
  const payloads=await Promise.all(responses.map(r=>r.json()));
  assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
  assert.equal(payloads.filter(x=>x.outcome==='CAPACITY'||x.edgeCached===true).length,496);
- assert.ok(serviceCalls<=8,'only a bounded first wave should reach the authoritative DO');
+ assert.ok(fixtureData.serviceCalls<=8,'only a bounded first wave should reach the authoritative DO');
  assert.equal(kv.writes,4,'edge rejections must not write durable storage');
  const cleanup=await post({action:'cleanup',run_id},env);
  const result=await cleanup.json();
