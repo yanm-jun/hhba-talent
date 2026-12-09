@@ -62,7 +62,8 @@ export function parseOptions(argv,env={}){
  if(!Number.isInteger(durationSeconds)||durationSeconds<3||durationSeconds>15)throw Error('Duration must be 3–15 seconds.');
  const plannedRequests=stages.reduce((sum,n)=>sum+n*durationSeconds,0);
  if(plannedRequests>10000)throw Error('The plan exceeds the 10,000-request safety budget.');
- return {baseUrl,stages,durationSeconds,plannedRequests,headers:accessHeaders(env)};
+ const expectedCommitSha=/^[a-f0-9]{40}$/i.test(String(env.GITHUB_SHA||''))?String(env.GITHUB_SHA).toLowerCase():null;
+ return {baseUrl,stages,durationSeconds,plannedRequests,headers:accessHeaders(env),expectedCommitSha};
 }
 function percentile(values,p){
  if(!values.length)return null;
@@ -78,7 +79,7 @@ async function fetchJson(fetchImpl,url,options={}){
  }
  return {response,data,body};
 }
-async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={}){
+async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false,expectedCommitSha=null}={}){
  const url=new URL(PATH,baseUrl);
  const deadline=Date.now()+(waitForDeployment?300000:0);
  while(true){
@@ -87,6 +88,10 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={})
   if(response.status===302||response.status===401||response.status===403)
    throw Error('Cloudflare Access rejected the preview service token; no test traffic was sent.');
   if(!response.ok)throw Error('V5 admission preflight failed with HTTP '+response.status+' ('+(data?.error||'unknown')+').');
+  if(expectedCommitSha&&String(data?.commitSha||'').toLowerCase()!==expectedCommitSha){
+   if(Date.now()<deadline){await sleep(3000);continue;}
+   throw Error('Preview deployment commit SHA mismatch; refusing to test a stale Pages deployment.');
+  }
   if(data?.ok!==true||data?.environment!=='preview'||data?.branch!==TEST_BRANCH||
    data?.mode!=='v5-admission-do-smoke'||data?.readOnly!==false||
    data?.globalActiveLimit!==4||data?.totalSlots!==4||data?.occupiedSlots!==0)
@@ -156,7 +161,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
   acceptanceOk:isStageAccepted({invariantOk,failures,latencyMs})};
 }
 export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000}={}){
- const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true});
+ const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true,expectedCommitSha:options.expectedCommitSha});
  log('Preview verified: '+initial.branch+'; synthetic V5 admission only; no payment, resume, AI, task, or R2 access.');
  if(settleMs>0){
   log('Waiting '+settleMs+'ms for Pages edge propagation before write pressure.');
@@ -165,12 +170,12 @@ export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.lo
  // Require repeated clean preflights after deployment propagation. A transient
  // Pages 404 must stop the run before any load traffic is sent.
  for(let probe=0;probe<3;probe++){
-  await preflight(options.baseUrl,options.headers,fetchImpl);
+  await preflight(options.baseUrl,options.headers,fetchImpl,{expectedCommitSha:options.expectedCommitSha});
   if(probe<2)await sleep(1500);
  }
  const results=[];
  for(const concurrency of options.stages){
-  const ready=await preflight(options.baseUrl,options.headers,fetchImpl);
+  const ready=await preflight(options.baseUrl,options.headers,fetchImpl,{expectedCommitSha:options.expectedCommitSha});
   const result=await runStage({baseUrl:options.baseUrl,headers:options.headers,
    concurrency,durationSeconds:options.durationSeconds,fetchImpl});
   results.push(result);log(JSON.stringify(result,null,2));
