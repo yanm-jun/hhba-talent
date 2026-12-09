@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 
 const TEST_BRANCH='chore/hhba-capacity-smoke-20261208';
 const PATH='/api/_ops/capacity-v5-admission';
-const ALLOWED_STAGES=[10,50,100,300,500,750];
+const ALLOWED_STAGES=[10,50,100,300,500,750,1000];
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export function validatePreviewUrl(value){
@@ -21,12 +21,13 @@ export function accessHeaders(env={}){
  return id?{'CF-Access-Client-Id':id,'CF-Access-Client-Secret':secret}:{};
 }
 export function parseOptions(argv,env={}){
- const values={stages:'10,50,100',duration:'5',confirm300:false,confirm500:false,confirm750:false};
+ const values={stages:'10,50,100',duration:'5',confirm300:false,confirm500:false,confirm750:false,confirm1000:false};
  for(let i=0;i<argv.length;i++){
   const arg=argv[i];
   if(arg==='--confirm-300'){values.confirm300=true;continue;}
   if(arg==='--confirm-500'){values.confirm500=true;continue;}
   if(arg==='--confirm-750'){values.confirm750=true;continue;}
+  if(arg==='--confirm-1000'){values.confirm1000=true;continue;}
   const pair=arg.match(/^--(url|stages|duration)=(.*)$/);
   if(pair){values[pair[1]]=pair[2];continue;}
   if(['--url','--stages','--duration'].includes(arg)){
@@ -36,18 +37,20 @@ export function parseOptions(argv,env={}){
   }
   throw Error('Unknown option: '+arg);
  }
- if(!values.url)throw Error('Usage: node hhba-v5-admission-smoke.mjs --url <preview-origin> --stages 10,50,100,300,500,750 --duration 5 --confirm-300 --confirm-500 --confirm-750');
+ if(!values.url)throw Error('Usage: node hhba-v5-admission-smoke.mjs --url <preview-origin> --stages 10,50,100,300,500,750,1000 --duration 5 --confirm-300 --confirm-500 --confirm-750 --confirm-1000');
  const baseUrl=validatePreviewUrl(values.url);
  const stages=String(values.stages).split(',').map(x=>Number(x.trim()));
  if(!stages.length||stages.some(x=>!Number.isInteger(x)||!ALLOWED_STAGES.includes(x))||
   new Set(stages).size!==stages.length||stages.some((x,i)=>i>0&&x<=stages[i-1]))
-  throw Error('Stages must be unique, ascending values from 10,50,100,300,500,750.');
+  throw Error('Stages must be unique, ascending values from 10,50,100,300,500,750,1000.');
  if(stages.includes(300)&&!values.confirm300)throw Error('The 300-user stage requires explicit --confirm-300.');
  if(values.confirm300&&!stages.includes(300))throw Error('--confirm-300 requires the 300-user stage.');
  if(stages.includes(500)&&!values.confirm500)throw Error('The 500-user stage requires explicit --confirm-500.');
  if(values.confirm500&&!stages.includes(500))throw Error('--confirm-500 requires the 500-user stage.');
  if(stages.includes(750)&&!values.confirm750)throw Error('The 750-user stage requires explicit --confirm-750.');
  if(values.confirm750&&!stages.includes(750))throw Error('--confirm-750 requires the 750-user stage.');
+ if(stages.includes(1000)&&!values.confirm1000)throw Error('The 1000-user stage requires explicit --confirm-1000.');
+ if(values.confirm1000&&!stages.includes(1000))throw Error('--confirm-1000 requires the 1000-user stage.');
  const durationSeconds=Number(values.duration);
  if(!Number.isInteger(durationSeconds)||durationSeconds<3||durationSeconds>15)throw Error('Duration must be 3–15 seconds.');
  const plannedRequests=stages.reduce((sum,n)=>sum+n*durationSeconds,0);
