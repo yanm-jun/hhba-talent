@@ -118,7 +118,11 @@ export async function indexedEmployerSearchHints(env,roles,industryIds,opts={}){
    sectors.map(()=>'?').join(',')+") AND recruitment_url LIKE 'https://%') "+
    "SELECT enterprise,recruitment_url,source_kind,industry_id "+
    "FROM ranked WHERE hall_rank<=36 ORDER BY hall_rank,industry_id LIMIT 180";
-  const result=await db.prepare(sql).bind(...sectors).all();
+  // This library is a discovery hint only, not a live vacancy or verified JD.
+  // Replica lag is acceptable here because every resulting employer/role query
+  // still passes the ordinary live Search and independent JD evidence gates.
+  const readDb=typeof db.withSession==='function'?db.withSession('first-unconstrained'):db;
+  const result=await readDb.prepare(sql).bind(...sectors).all();
   const rows=Array.isArray(result?.results)?result.results:[];
   return {queries:buildIndexedEmployerQueries(rows,roles,opts),
    considered:rows.length,sectors,available:true};

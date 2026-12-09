@@ -78,3 +78,25 @@ test('legacy index helpers remain covered while V4 does not depend on them',asyn
  assert.match(route,/officialOnly:true,curated:true/);
  assert.doesNotMatch(route,/indexedEmployerSearchHints|HHBA_MATCH_DEEPSEEK_KEY/);
 });
+
+
+test('read-only employer hints use a D1 unconstrained session when supported',async()=>{
+ const sessions=[];
+ const db={
+  withSession(bookmark){
+   sessions.push(bookmark);
+   return {prepare(sql){
+    assert.match(sql,/hhba_industry_employer_links/);
+    return {bind(...args){
+     assert.deepEqual(args,['automotive']);
+     return {async all(){return {results:rows}}};
+    }};
+   }};
+  }
+ };
+ const result=await indexedEmployerSearchHints({HHBA_JOB_JD_DB:db},
+  ['区域督导'],['automotive']);
+ assert.deepEqual(sessions,['first-unconstrained']);
+ assert.equal(result.available,true);
+ assert.ok(result.queries.length>0);
+});
