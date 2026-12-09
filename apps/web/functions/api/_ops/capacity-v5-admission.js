@@ -60,9 +60,10 @@ export async function onRequest({request,env}){
     "SUM(CASE WHEN outcome='CAPACITY' THEN 1 ELSE 0 END) AS capacity_rejected "+
     'FROM hhba_capacity_v5_smoke_events WHERE run_id=?'
    ).bind(body.run_id).first();
+   const prefix='capacity-test:'+body.run_id+':';
    const released=await db.prepare(
-    'UPDATE hhba_v5_admission_slots SET task_id=NULL,lease_owner=NULL,lease_until_ms=0 WHERE lease_owner LIKE ?'
-   ).bind('capacity-test:'+body.run_id+':%').run();
+    'UPDATE hhba_v5_admission_slots SET task_id=NULL,lease_owner=NULL,lease_until_ms=0 WHERE substr(lease_owner,1,?)=?'
+   ).bind(prefix.length,prefix).run();
    const deleted=await db.prepare(
     'DELETE FROM hhba_capacity_v5_smoke_events WHERE run_id=?'
    ).bind(body.run_id).run();
