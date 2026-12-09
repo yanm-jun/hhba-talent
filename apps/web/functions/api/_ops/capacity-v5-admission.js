@@ -1,3 +1,4 @@
+import {v5AdmissionAcquire} from '../../_lib/v5-admission.js';
 const TEST_BRANCH='chore/hhba-capacity-smoke-20261208';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{
@@ -83,15 +84,16 @@ export async function onRequest({request,env}){
    try{
     if(Date.now()<localFullUntil)return cachedCapacity();
     const lease='capacity-test:'+body.run_id+':'+body.request_id;
-    const result=await callCoordinator(env,{action:'claim',task_id:body.request_id,lease,ttl_ms:120000});
-    if(!['ADMITTED','CAPACITY'].includes(result.outcome))return fail('V5_ADMISSION_OUTCOME_INVALID',503);
-    if(result.outcome==='ADMITTED'){
+    const permit=await v5AdmissionAcquire(env,body.request_id,lease,{ttl:120000});
+    if(permit&&permit.backend!=='durable-object')return fail('V5_ADMISSION_BACKEND_NOT_DO',503);
+    const outcome=permit?'ADMITTED':'CAPACITY';
+    if(outcome==='ADMITTED'){
      localLastAdmittedSequence=Math.max(localLastAdmittedSequence,requestSequence);
      localFullUntil=0;
     }else if(requestSequence>localLastAdmittedSequence){
      localFullUntil=Date.now()+LOCAL_FULL_CACHE_MS;
     }
-    return json({ok:true,outcome:result.outcome,admitted:result.outcome==='ADMITTED'});
+    return json({ok:true,outcome,admitted:Boolean(permit)});
    }finally{releaseGate();}
   }
   if(body.action==='cleanup'){
