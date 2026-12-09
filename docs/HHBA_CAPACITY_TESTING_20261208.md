@@ -10,7 +10,7 @@ This harness is deliberately limited to the dedicated branch:
 - Production hosts, the canonical hhba-talent.pages.dev host, arbitrary Pages projects, HTTP, query strings, and custom paths are rejected.
 - The preflight endpoint returns 404 outside the dedicated preview branch.
 
-The preview public-JD/metrics D1 database has read replication enabled in `auto` mode. The candidate/auth D1 databases remain unchanged. The test sends GET requests only to:
+The preview public-JD/metrics D1 database has read replication enabled in `auto` mode. The domestic employer hint lookup now uses `withSession('first-unconstrained')` when available; this is safe because it produces only discovery queries and every result still passes live Search and independent JD verification. The candidate/auth D1 databases remain unchanged. The test sends GET requests only to:
 
 1. / — static Pages asset delivery.
 2. /api/public/homepage — public, read-only homepage configuration.
