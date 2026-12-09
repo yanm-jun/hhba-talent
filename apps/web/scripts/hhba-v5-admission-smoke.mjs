@@ -98,7 +98,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
      failures++;const key='HTTP_'+response.status;errors[key]=(errors[key]||0)+1;
      if(errorSamples.length<10)errorSamples.push({requestId,status:response.status,
       contentType:response.headers.get('content-type'),cfRay:response.headers.get('cf-ray'),
-      server:response.headers.get('server'),body:(body||'').slice(0,240)});
+      server:response.headers.get('server'),body:(body||'').slice(0,600)});
     }
     else if(data.outcome==='ADMITTED')admitted++;
     else if(data.outcome==='CAPACITY')capacityRejected++;
@@ -140,9 +140,19 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
   latencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk};
 }
-export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log}={}){
+export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.log,settleMs=30000}={}){
  const initial=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment:true});
  log('Preview verified: '+initial.branch+'; synthetic V5 admission only; no payment, resume, AI, task, or R2 access.');
+ if(settleMs>0){
+  log('Waiting '+settleMs+'ms for Pages edge propagation before write pressure.');
+  await sleep(settleMs);
+ }
+ // Require repeated clean preflights after deployment propagation. A transient
+ // Pages 404 must stop the run before any load traffic is sent.
+ for(let probe=0;probe<3;probe++){
+  await preflight(options.baseUrl,options.headers,fetchImpl);
+  if(probe<2)await sleep(1500);
+ }
  const results=[];
  for(const concurrency of options.stages){
   const ready=await preflight(options.baseUrl,options.headers,fetchImpl);
