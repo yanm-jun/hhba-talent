@@ -33,6 +33,16 @@ test('the synthetic DO route is invisible outside its dedicated preview branch a
  assert.equal(wrongHost.status,404);
 });
 
+test('malformed preview request URL is caught and returned as a diagnostic 503, not an uncaught 1101',async()=>{
+ const {env}=fixture();
+ const response=await onRequest({request:{url:'not a valid URL',method:'POST'},env});
+ assert.equal(response.status,503);
+ const payload=await response.json();
+ assert.equal(payload.error,'V5_ADMISSION_SMOKE_FAILED');
+ assert.equal(payload.debug.phase,'preview_guard');
+ assert.match(payload.debug.message,/Invalid URL/);
+ assert.ok(payload.debug.stack.includes('previewOnly'));
+});
 test('preflight verifies the isolated four-permit DO coordinator is empty',async()=>{
  const {env}=fixture();
  const response=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env});
