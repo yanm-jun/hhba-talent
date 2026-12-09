@@ -94,7 +94,7 @@ jobs:
       CONFIRM_500: ${{ github.event.inputs.confirm_500 || 'false' }}
       CONFIRM_600: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_600 || 'false' }}
       CONFIRM_750: ${{ github.event.inputs.confirm_750 || 'false' }}
-      CONFIRM_1000: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_1000 || 'false' }}
+      CONFIRM_1000: ${{ github.event.inputs.confirm_1000 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
