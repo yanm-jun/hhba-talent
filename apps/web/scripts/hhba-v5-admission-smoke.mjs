@@ -62,9 +62,12 @@ export function parseOptions(argv,env={}){
  if(!Number.isInteger(durationSeconds)||durationSeconds<3||durationSeconds>15)throw Error('Duration must be 3–15 seconds.');
  const plannedRequests=stages.reduce((sum,n)=>sum+n*durationSeconds,0);
  if(plannedRequests>10000)throw Error('The plan exceeds the 10,000-request safety budget.');
+ const requestIntervalMs=Number(env.HHBA_SMOKE_INTERVAL_MS||1000);
+ if(!Number.isInteger(requestIntervalMs)||requestIntervalMs<500||requestIntervalMs>5000)
+  throw Error('HHBA_SMOKE_INTERVAL_MS must be an integer from 500 to 5000.');
  const expectedCommitValue=env.HHBA_PREVIEW_COMMIT_SHA||env.GITHUB_SHA;
  const expectedCommitSha=/^[a-f0-9]{40}$/i.test(String(expectedCommitValue||''))?String(expectedCommitValue).toLowerCase():null;
- return {baseUrl,stages,durationSeconds,plannedRequests,headers:accessHeaders(env),expectedCommitSha};
+ return {baseUrl,stages,durationSeconds,plannedRequests,requestIntervalMs,headers:accessHeaders(env),expectedCommitSha};
 }
 function percentile(values,p){
  if(!values.length)return null;
@@ -100,7 +103,7 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false,expe
   return data;
  }
 }
-async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl}){
+async function runStage({baseUrl,headers,concurrency,durationSeconds,requestIntervalMs=1000,fetchImpl}){
  const runId=crypto.randomUUID(),endAt=performance.now()+durationSeconds*1000;
  const latencies=[],statusCounts={},errors={},errorSamples=[];
  let requests=0,admitted=0,capacityRejected=0,failures=0;
@@ -131,7 +134,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
     requests++;failures++;latencies.push(performance.now()-started);
     const key=String(error?.name||'network_error').slice(0,80);errors[key]=(errors[key]||0)+1;
    }
-   nextStart+=1000;
+   nextStart+=requestIntervalMs;
    const wait=nextStart-performance.now();
    if(wait>0)await sleep(wait);else nextStart=performance.now();
   }
@@ -157,7 +160,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
  const expectedAdmitted=4,expectedCapacity=Math.max(0,requests-admitted-failures);
  const invariantOk=cleanup.ok&&admitted===expectedAdmitted&&capacityRejected===expectedCapacity&&
   cleanup.released===admitted&&cleanup.remaining_occupied===0;
- return {concurrency,durationSeconds,runId,requests,admitted,capacityRejected,failures,
+ return {concurrency,durationSeconds,requestIntervalMs,runId,requests,admitted,capacityRejected,failures,
   failureRate:requests?Number((failures/requests).toFixed(4)):0,
   achievedRequestsPerSecond:Number((requests/durationSeconds).toFixed(1)),
   latencyMs,statusCounts,errors,errorSamples,cleanup,invariantOk,
@@ -180,7 +183,7 @@ export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.lo
  for(const concurrency of options.stages){
   const ready=await preflight(options.baseUrl,options.headers,fetchImpl,{expectedCommitSha:options.expectedCommitSha,sleepImpl});
   const result=await runStage({baseUrl:options.baseUrl,headers:options.headers,
-   concurrency,durationSeconds:options.durationSeconds,fetchImpl});
+   concurrency,durationSeconds:options.durationSeconds,requestIntervalMs:options.requestIntervalMs||1000,fetchImpl});
   results.push(result);log(JSON.stringify(result,null,2));
   if(!result.acceptanceOk){
    log('Safety stop: higher stages skipped after write errors, admission invariant mismatch, or P95 above 5 seconds.');
@@ -193,7 +196,7 @@ async function main(){
  try{
   const options=parseOptions(process.argv.slice(2),process.env);
   console.log(JSON.stringify({target:options.baseUrl,stages:options.stages,durationSeconds:options.durationSeconds,
-   plannedRequests:options.plannedRequests,methods:['GET preflight','POST synthetic admission claim','POST scoped cleanup'],
+   plannedRequests:options.plannedRequests,requestIntervalMs:options.requestIntervalMs,methods:['GET preflight','POST synthetic admission claim','POST scoped cleanup'],
    productionTraffic:false,paymentCalls:false,aiCalls:false,resumeData:false},null,2));
   const result=await runV5AdmissionTest(options);
   if(result.results.length!==options.stages.length||result.results.some(x=>!x.acceptanceOk))
