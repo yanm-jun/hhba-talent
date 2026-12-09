@@ -79,7 +79,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hhba-v5-admission-preview-smoke-final-${{ github.event_name }}-${{ github.ref }}
+  group: hhba-v5-admission-preview-smoke-pinned-300-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
