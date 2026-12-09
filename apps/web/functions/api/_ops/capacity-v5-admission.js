@@ -1,5 +1,3 @@
-import {v5AdmissionAcquire} from '../../_lib/v5-admission.js';
-
 const TEST_BRANCH='chore/hhba-capacity-smoke-20261208';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{
@@ -9,32 +7,38 @@ const json=(value,status=200)=>new Response(JSON.stringify(value),{status,header
  'X-Robots-Tag':'noindex, nofollow',
 }});
 const fail=(code,status=503)=>json({ok:false,error:code},status);
-
 function previewOnly(request,env){
  const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
  const host=new URL(request.url).hostname.toLowerCase();
  return branch===TEST_BRANCH&&host!=='hhba-talent.pages.dev'&&host.endsWith('.hhba-talent.pages.dev');
 }
-
+async function callCoordinator(env,body){
+ const service=env?.HHBA_V5_MATCH_BACKGROUND;
+ if(!service?.fetch)throw Object.assign(Error('V5_ADMISSION_COORDINATOR_NOT_BOUND'),{code:'V5_ADMISSION_COORDINATOR_NOT_BOUND'});
+ const response=await service.fetch(new Request('https://hhba-internal.invalid/v5/admission',{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+ }));
+ let data=null;try{data=await response.json();}catch{}
+ if(!response.ok||data?.ok!==true)throw Object.assign(Error(data?.error||'V5_ADMISSION_COORDINATOR_FAILED'),{
+  code:String(data?.error||'V5_ADMISSION_COORDINATOR_FAILED'),status:response.status||503,
+ });
+ return data;
+}
 export async function onRequest({request,env}){
  if(!previewOnly(request,env))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
  const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
- const db=env?.HHBA_PNVS_AUTH_DB;
- if(!db?.prepare||env?.HHBA_V5_ADMISSION_ENABLED!=='1')return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
-
+ if(env?.HHBA_V5_ADMISSION_ENABLED!=='1'||!env?.HHBA_V5_MATCH_BACKGROUND?.fetch)
+  return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
  let phase='request_validation';
  try{
   if(request.method==='GET'){
-   phase='preflight_read';
-   const row=await db.prepare(
-    'SELECT COUNT(*) AS total,SUM(CASE WHEN lease_owner IS NOT NULL THEN 1 ELSE 0 END) AS occupied '+
-    'FROM hhba_v5_admission_slots'
-   ).first();
-   const total=Number(row?.total||0),occupied=Number(row?.occupied||0);
-   if(total!==64)return fail('V5_PREVIEW_ADMISSION_SCHEMA_INVALID',503);
+   phase='coordinator_preflight';
+   const state=await callCoordinator(env,{action:'status'});
+   const total=Number(state.totalSlots||0),occupied=Number(state.occupiedSlots||0),limit=Number(state.globalActiveLimit||0);
+   if(total!==4||limit!==4)return fail('V5_PREVIEW_ADMISSION_SCHEMA_INVALID',503);
    if(occupied!==0)return fail('V5_PREVIEW_ADMISSION_SLOTS_BUSY',409);
-   return json({ok:true,environment:'preview',branch,mode:'v5-admission-write-smoke',
-    readOnly:false,totalSlots:total,occupiedSlots:occupied,globalActiveLimit:4,
+   return json({ok:true,environment:'preview',branch,mode:'v5-admission-do-smoke',
+    readOnly:false,totalSlots:total,occupiedSlots:occupied,globalActiveLimit:limit,
     expectedAdmissions:4});
   }
   if(request.method!=='POST')return fail('METHOD_NOT_ALLOWED',405);
@@ -46,38 +50,26 @@ export async function onRequest({request,env}){
   if(!body||!UUID.test(body.run_id||''))return fail('BAD_RUN_ID',400);
   if(body.action==='claim'){
    if(!UUID.test(body.request_id||''))return fail('BAD_REQUEST_ID',400);
-   const started=Date.now();
+   phase='coordinator_claim';
    const lease='capacity-test:'+body.run_id+':'+body.request_id;
-   const testEnv={HHBA_PNVS_AUTH_DB:db,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'};
-   phase='admission_update';
-   const permit=await v5AdmissionAcquire(testEnv,body.request_id,lease,{ttl:120000});
-   return json({ok:true,outcome:permit?'ADMITTED':'CAPACITY',
-    admitted:Boolean(permit),durationMs:Date.now()-started});
+   const result=await callCoordinator(env,{action:'claim',task_id:body.request_id,lease,ttl_ms:120000});
+   if(!['ADMITTED','CAPACITY'].includes(result.outcome))return fail('V5_ADMISSION_OUTCOME_INVALID',503);
+   return json({ok:true,outcome:result.outcome,admitted:result.outcome==='ADMITTED'});
   }
   if(body.action==='cleanup'){
-   const prefix='capacity-test:'+body.run_id+':';
-   phase='cleanup_release';
-   const released=await db.prepare(
-    'UPDATE hhba_v5_admission_slots SET task_id=NULL,lease_owner=NULL,lease_until_ms=0 WHERE substr(lease_owner,1,?)=?'
-   ).bind(prefix.length,prefix).run();
-   phase='cleanup_verify';
-   const remaining=await db.prepare(
-    'SELECT COUNT(*) AS occupied FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL'
-   ).first();
-   return json({ok:true,released:Number(released?.meta?.changes||0),
-    remaining_occupied:Number(remaining?.occupied||0)});
+   phase='coordinator_cleanup';
+   const result=await callCoordinator(env,{action:'cleanup',lease_prefix:'capacity-test:'+body.run_id+':'});
+   return json({ok:true,released:Number(result.released||0),remaining_occupied:Number(result.remaining_occupied||0)});
   }
   return fail('UNKNOWN_ACTION',400);
  }catch(error){
-  const cause=error?.cause;
   const detail={
    phase,
    name:String(error?.name||'Error').slice(0,80),
-   code:String(error?.code??cause?.code??'').slice(0,80),
+   code:String(error?.code??'').slice(0,80),
    message:String(error?.message||'unknown').slice(0,240),
-   cause:String(cause?.message||'').slice(0,240),
   };
-  console.warn('HHBA_CAPACITY_V5_SMOKE_ERROR',JSON.stringify(detail));
+  console.warn('HHBA_CAPACITY_V5_DO_SMOKE_ERROR',JSON.stringify(detail));
   return json({ok:false,error:'V5_ADMISSION_SMOKE_FAILED',debug:detail},503);
  }
 }
