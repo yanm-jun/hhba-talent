@@ -176,12 +176,12 @@ export async function runV5AdmissionTest(options,{fetchImpl=fetch,log=console.lo
  // Require repeated clean preflights after deployment propagation. A transient
  // Pages 404 must stop the run before any load traffic is sent.
  for(let probe=0;probe<3;probe++){
-  await preflight(options.baseUrl,options.headers,fetchImpl,{expectedCommitSha:options.expectedCommitSha,sleepImpl});
+  await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment,expectedCommitSha:options.expectedCommitSha,sleepImpl});
   if(probe<2)await sleepImpl(1500);
  }
  const results=[];
  for(const concurrency of options.stages){
-  const ready=await preflight(options.baseUrl,options.headers,fetchImpl,{expectedCommitSha:options.expectedCommitSha,sleepImpl});
+  const ready=await preflight(options.baseUrl,options.headers,fetchImpl,{waitForDeployment,expectedCommitSha:options.expectedCommitSha,sleepImpl});
   const result=await runStage({baseUrl:options.baseUrl,headers:options.headers,
    concurrency,durationSeconds:options.durationSeconds,requestIntervalMs:options.requestIntervalMs||1000,fetchImpl});
   results.push(result);log(JSON.stringify(result,null,2));
