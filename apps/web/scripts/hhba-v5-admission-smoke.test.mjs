@@ -23,7 +23,7 @@ test('Cloudflare Access headers must be configured as a pair',()=>{
  assert.deepEqual(accessHeaders({CF_ACCESS_CLIENT_ID:'id',CF_ACCESS_CLIENT_SECRET:'secret'}),{
   'CF-Access-Client-Id':'id','CF-Access-Client-Secret':'secret'});
 });
-test('each stage cleans up its four permits and every synthetic event',async()=>{
+test('each stage releases four permits without extra D1 telemetry writes',async()=>{
  const calls=[];
  const fakeFetch=async(input,init={})=>{
   const path=new URL(input).pathname;
@@ -36,9 +36,7 @@ test('each stage cleans up its four permits and every synthetic event',async()=>
    const admitted=calls.filter(x=>x.run_id===body.run_id).length<=4;
    return Response.json({ok:true,outcome:admitted?'ADMITTED':'CAPACITY',admitted});
   }
-  const stageCalls=calls.filter(x=>x.run_id===body.run_id).length;
-  return Response.json({ok:true,summary:{total:stageCalls,admitted:4,capacity_rejected:stageCalls-4},
-   released:4,deleted_events:stageCalls,remaining_occupied:0});
+  return Response.json({ok:true,released:4,remaining_occupied:0});
  };
  const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
  const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0});
@@ -47,4 +45,6 @@ test('each stage cleans up its four permits and every synthetic event',async()=>
  assert.equal(result.results[0].admitted,4);
  assert.equal(result.results[0].capacityRejected,result.results[0].requests-4);
  assert.equal(result.results[0].invariantOk,true);
+ assert.equal(result.results[0].cleanup.released,4);
+ assert.equal(result.results[0].cleanup.remaining_occupied,0);
 });
