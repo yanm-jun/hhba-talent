@@ -22,8 +22,10 @@ export async function onRequest({request,env}){
  const db=env?.HHBA_PNVS_AUTH_DB;
  if(!db?.prepare||env?.HHBA_V5_ADMISSION_ENABLED!=='1')return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
 
+ let phase='request_validation';
  try{
   if(request.method==='GET'){
+   phase='preflight_read';
    const row=await db.prepare(
     'SELECT COUNT(*) AS total,SUM(CASE WHEN lease_owner IS NOT NULL THEN 1 ELSE 0 END) AS occupied '+
     'FROM hhba_v5_admission_slots'
@@ -47,39 +49,35 @@ export async function onRequest({request,env}){
    const started=Date.now();
    const lease='capacity-test:'+body.run_id+':'+body.request_id;
    const testEnv={HHBA_PNVS_AUTH_DB:db,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'};
+   phase='admission_update';
    const permit=await v5AdmissionAcquire(testEnv,body.request_id,lease,{ttl:120000});
-   const outcome=permit?'ADMITTED':'CAPACITY';
-   await db.prepare(
-    'INSERT INTO hhba_capacity_v5_smoke_events(event_id,run_id,outcome,created_at_ms) VALUES(?,?,?,?)'
-   ).bind(body.request_id,body.run_id,outcome,Date.now()).run();
-   return json({ok:true,outcome,admitted:Boolean(permit),durationMs:Date.now()-started});
+   return json({ok:true,outcome:permit?'ADMITTED':'CAPACITY',
+    admitted:Boolean(permit),durationMs:Date.now()-started});
   }
   if(body.action==='cleanup'){
-   const summary=await db.prepare(
-    "SELECT COUNT(*) AS total,SUM(CASE WHEN outcome='ADMITTED' THEN 1 ELSE 0 END) AS admitted,"+
-    "SUM(CASE WHEN outcome='CAPACITY' THEN 1 ELSE 0 END) AS capacity_rejected "+
-    'FROM hhba_capacity_v5_smoke_events WHERE run_id=?'
-   ).bind(body.run_id).first();
    const prefix='capacity-test:'+body.run_id+':';
+   phase='cleanup_release';
    const released=await db.prepare(
     'UPDATE hhba_v5_admission_slots SET task_id=NULL,lease_owner=NULL,lease_until_ms=0 WHERE substr(lease_owner,1,?)=?'
    ).bind(prefix.length,prefix).run();
-   const deleted=await db.prepare(
-    'DELETE FROM hhba_capacity_v5_smoke_events WHERE run_id=?'
-   ).bind(body.run_id).run();
+   phase='cleanup_verify';
    const remaining=await db.prepare(
     'SELECT COUNT(*) AS occupied FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL'
    ).first();
-   return json({ok:true,summary:{
-    total:Number(summary?.total||0),admitted:Number(summary?.admitted||0),
-    capacity_rejected:Number(summary?.capacity_rejected||0)},
-    released:Number(released?.meta?.changes||0),
-    deleted_events:Number(deleted?.meta?.changes||0),
+   return json({ok:true,released:Number(released?.meta?.changes||0),
     remaining_occupied:Number(remaining?.occupied||0)});
   }
   return fail('UNKNOWN_ACTION',400);
  }catch(error){
-  console.warn('HHBA_CAPACITY_V5_SMOKE_ERROR',String(error?.message||'unknown').slice(0,160));
-  return fail('V5_ADMISSION_SMOKE_FAILED',503);
+  const cause=error?.cause;
+  const detail={
+   phase,
+   name:String(error?.name||'Error').slice(0,80),
+   code:String(error?.code??cause?.code??'').slice(0,80),
+   message:String(error?.message||'unknown').slice(0,240),
+   cause:String(cause?.message||'').slice(0,240),
+  };
+  console.warn('HHBA_CAPACITY_V5_SMOKE_ERROR',JSON.stringify(detail));
+  return json({ok:false,error:'V5_ADMISSION_SMOKE_FAILED',debug:detail},503);
  }
 }
