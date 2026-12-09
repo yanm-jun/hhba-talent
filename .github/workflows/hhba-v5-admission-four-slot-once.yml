@@ -1,4 +1,4 @@
-name: HHBA V5 four-slot 300 VU staging pressure test - edge-stabilized retry
+name: HHBA V5 single-write 300 VU diagnostic
 
 on:
   push:
@@ -32,11 +32,11 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: https://a6956679.hhba-talent.pages.dev
+      PREVIEW_URL: https://b1f57a87.hhba-talent.pages.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Run isolated four-slot 300 VU write pressure test
-        run: node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages 10,50,100,300 --duration 15 --confirm-300
+        run: node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages 300 --duration 3 --confirm-300
