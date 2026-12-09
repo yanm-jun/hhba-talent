@@ -1,85 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
 import {onRequest} from '../functions/api/_ops/capacity-v5-admission.js';
+import {V5AdmissionCoordinator} from '../../../services/match-background/admission-do.mjs';
 
 const branch='chore/hhba-capacity-smoke-20261208';
 const host='https://a1b2c3d4.hhba-talent.pages.dev';
-const globalMigration=readFileSync(new URL('../d1/20261202_v5_global_admission.sql',import.meta.url),'utf8');
-
+class MemoryKV{
+ constructor(){this.values=new Map();this.writes=0;}
+ get(key){const value=this.values.get(key);return value===undefined?undefined:structuredClone(value);}
+ put(key,value){this.values.set(key,structuredClone(value));this.writes++;}
+}
 function fixture(){
- const sqlite=new DatabaseSync(':memory:');
- sqlite.exec(globalMigration);
- const db={prepare(sql){
-  const statement=sqlite.prepare(sql);
-  const bound=args=>({
-   async run(){const r=statement.run(...args);return {meta:{changes:Number(r.changes)}};},
-   async first(){return statement.get(...args)||null;},
-   async all(){return {results:statement.all(...args)};},
-  });
-  return {
-   bind(...args){return bound(args);},
-   async run(...args){const r=statement.run(...args);return {meta:{changes:Number(r.changes)}};},
-   async first(...args){return statement.get(...args)||null;},
-   async all(...args){return {results:statement.all(...args)};},
-  };
- }};
- return {sqlite,env:{CF_PAGES_BRANCH:branch,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_PNVS_AUTH_DB:db}};
+ const kv=new MemoryKV();
+ const coordinator=new V5AdmissionCoordinator({storage:{kv}},{HHBA_V5_GLOBAL_ACTIVE_LIMIT:'4'});
+ const service={fetch:request=>coordinator.fetch(request)};
+ const env={CF_PAGES_BRANCH:branch,HHBA_V5_ADMISSION_ENABLED:'1',HHBA_V5_MATCH_BACKGROUND:service,
+  HHBA_PNVS_AUTH_DB:{prepare(){throw Error('D1 must not be touched by the DO smoke route');}}};
+ return {kv,coordinator,env};
 }
 const post=(body,env)=>onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission',{
  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),
 }),env});
+const id=n=>String(n).padStart(8,'0')+'-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-test('the synthetic write route is invisible outside its dedicated preview branch and host',async()=>{
- const {sqlite,env}=fixture();
+test('the synthetic DO route is invisible outside its dedicated preview branch and host',async()=>{
+ const {env}=fixture();
  const wrongBranch=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env:{...env,CF_PAGES_BRANCH:'main'}});
  const wrongHost=await onRequest({request:new Request('https://hhba.work/api/_ops/capacity-v5-admission'),env});
  assert.equal(wrongBranch.status,404);
  assert.equal(wrongHost.status,404);
- sqlite.close();
 });
 
-test('preflight requires all 64 preview admission slots to be empty',async()=>{
- const {sqlite,env}=fixture();
+test('preflight verifies the isolated four-permit DO coordinator is empty',async()=>{
+ const {env}=fixture();
  const response=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env});
  assert.equal(response.status,200);
  const payload=await response.json();
+ assert.equal(payload.mode,'v5-admission-do-smoke');
  assert.equal(payload.globalActiveLimit,4);
+ assert.equal(payload.totalSlots,4);
  assert.equal(payload.occupiedSlots,0);
- sqlite.prepare('UPDATE hhba_v5_admission_slots SET task_id=?,lease_owner=?,lease_until_ms=? WHERE slot_id=1')
-  .run('held-task','held-lease',Date.now()+60000);
+ const held=await post({action:'claim',run_id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',request_id:id(1)},env);
+ assert.equal(held.status,200);
  const busy=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env});
  assert.equal(busy.status,409);
- sqlite.close();
 });
 
-test('300 concurrent synthetic requests admit exactly four and cleanup releases all four leases',async()=>{
- const {sqlite,env}=fixture();
+test('300 concurrent synthetic requests admit exactly four and cleanup releases all four DO leases',async()=>{
+ const {kv,env}=fixture();
  const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const responses=await Promise.all(Array.from({length:300},(_,i)=>post({
-  action:'claim',run_id,request_id:String(i+1).padStart(8,'0')+'-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  action:'claim',run_id,request_id:id(i+1),
  },env)));
  assert.ok(responses.every(r=>r.status===200));
  const payloads=await Promise.all(responses.map(r=>r.json()));
  assert.equal(payloads.filter(x=>x.outcome==='ADMITTED').length,4);
  assert.equal(payloads.filter(x=>x.outcome==='CAPACITY').length,296);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,4);
+ assert.equal(kv.writes,4,'rejected claims must not write to durable storage');
  const cleanup=await post({action:'cleanup',run_id},env);
  assert.equal(cleanup.status,200);
  const result=await cleanup.json();
  assert.equal(result.released,4);
  assert.equal(result.remaining_occupied,0);
- assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM hhba_v5_admission_slots WHERE lease_owner IS NOT NULL').get().n,0);
- sqlite.close();
+ assert.equal(kv.writes,5,'one scoped cleanup write releases the four active permits');
 });
 
 test('cleanup is scoped to its run id and invalid requests fail closed',async()=>{
- const {sqlite,env}=fixture();
+ const {env}=fixture();
  const runA='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const runB='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
- const a=await post({action:'claim',run_id:runA,request_id:'11111111-1111-4111-8111-111111111111'},env);
- const b=await post({action:'claim',run_id:runB,request_id:'22222222-2222-4222-8222-222222222222'},env);
+ const a=await post({action:'claim',run_id:runA,request_id:id(1)},env);
+ const b=await post({action:'claim',run_id:runB,request_id:id(2)},env);
  assert.equal(a.status,200);
  assert.equal(b.status,200);
  const cleanup=await post({action:'cleanup',run_id:runA},env);
@@ -90,7 +81,14 @@ test('cleanup is scoped to its run id and invalid requests fail closed',async()=
  const resultB=await cleanupB.json();
  assert.equal(resultB.released,1);
  assert.equal(resultB.remaining_occupied,0);
- const invalid=await post({action:'claim',run_id:'not-a-uuid',request_id:'33333333-3333-4333-8333-333333333333'},env);
+ const invalid=await post({action:'claim',run_id:'not-a-uuid',request_id:id(3)},env);
  assert.equal(invalid.status,400);
- sqlite.close();
+});
+
+test('missing DO service binding fails closed without falling back to D1',async()=>{
+ const response=await onRequest({request:new Request(host+'/api/_ops/capacity-v5-admission'),env:{
+  CF_PAGES_BRANCH:branch,HHBA_V5_ADMISSION_ENABLED:'1',
+  HHBA_PNVS_AUTH_DB:{prepare(){throw Error('unexpected D1 fallback');}},
+ }});
+ assert.equal(response.status,503);
 });
