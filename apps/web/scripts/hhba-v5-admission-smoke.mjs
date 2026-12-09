@@ -11,7 +11,7 @@ export function validatePreviewUrl(value){
  let url;try{url=new URL(value);}catch{throw Error('A valid preview URL is required.');}
  if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash)
   throw Error('Only a clean HTTPS HHBA preview origin is allowed.');
- if(!/^(?:[a-f0-9]{8}|chore-hhba-capacity-smoke-20261208)\.hhba-talent\.pages\.dev$/i.test(url.hostname))
+ if(!/^(?:[a-f0-9]{8}|chore-hhba-capacity-smoke-20)\.hhba-talent\.pages\.dev$/i.test(url.hostname))
   throw Error('Target must be the dedicated HHBA capacity-test Pages preview.');
  return url.origin;
 }
