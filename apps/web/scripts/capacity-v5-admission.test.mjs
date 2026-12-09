@@ -68,7 +68,9 @@ test('300 concurrent synthetic requests admit exactly four and cleanup releases 
 });
 
 test('edge coalescing bounds coordinator fan-in during a full-pool burst',async()=>{
- const {kv,env,get serviceCalls}=fixture();
+ const fixtureData=fixture();
+ const {kv,env}=fixtureData;
+ const serviceCalls=fixtureData.serviceCalls;
  const run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const responses=await Promise.all(Array.from({length:500},(_,i)=>post({
   action:'claim',run_id,request_id:id(i+1000),
