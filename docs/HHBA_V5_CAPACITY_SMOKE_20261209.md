@@ -1,6 +1,6 @@
 # HHBA V5 isolated capacity smoke
 
-This is a synthetic test of the V5 global D1 admission-slot write path only.
+This is a synthetic test of the V5 global admission coordinator only. The current candidate backend is a preview-only SQLite-backed Durable Object; production remains on its existing D1 path until the DO design passes staging acceptance.
 
 - Preview Pages branch: \`chore/hhba-capacity-smoke-20261208\`.
 - Preview D1 binding: \`HHBA_PNVS_AUTH_DB\` -> \`hhba-pnvs-auth-staging-20261103\`.
@@ -10,7 +10,7 @@ This is a synthetic test of the V5 global D1 admission-slot write path only.
 - Each stage has a unique run ID.
 - After the preview route first becomes reachable, the harness waits 30 seconds and requires three consecutive clean preflight checks before sending load. A transient Pages 404 stops the run; it is never counted as a capacity rejection. Cleanup releases only `capacity-test:<run-id>:%` leases and verifies that all 64 slots are free.
 - The route is hidden unless both the exact preview branch and a Pages preview hostname match. It requires the preview D1 binding and \`HHBA_V5_ADMISSION_ENABLED=1\`.
-- No task rows, user accounts, resumes, R2 objects, payment, credits, AI provider, background Workflow, or production database are accessed.
+- No D1, task rows, user accounts, resumes, R2 objects, payment, credits, AI provider, background Workflow, or production database are accessed by the pressure-test route.
 - 300 VU requires the explicit \`--confirm-300\` guard. Any non-200 response, invalid outcome, cleanup mismatch, or P95 above 5 seconds stops later stages.
 
 ## Observed run — 2026-12-09
@@ -25,3 +25,19 @@ This is a synthetic test of the V5 global D1 admission-slot write path only.
 - An earlier over-instrumented attempt added a second D1 write per request for test telemetry and produced 503s. That telemetry write was removed; the final test exercises the same single admission UPDATE used by the production helper.
 
 Important limitation: this verifies D1 admission contention and rejection behavior, not the full paid V5 research pipeline, R2 checkpoint encryption, provider throughput, or Workflow throughput. Preview V5 paid execution remains disabled (\`HHBA_V5_ENABLED=0\`) and the storage secret is not configured. A preview background service binding exists, but this harness never calls it.
+
+
+## D1 baseline findings — 2026-12-09
+
+- The D1-backed baseline sustained 300 VU for 15 seconds: 4,501 requests, 300.1 requests/second, 0 failures, 4 permits granted, and 4,497 capacity rejections.
+- At 500 VU for 15 seconds, the same D1 write path returned 621 HTTP 503 responses (8.28%). The D1 error was `D1 DB is overloaded. Too many resources consumed within a 10 second window`.
+- D1 Insights recorded 6,879 executions of the admission UPDATE in the measurement window, averaging 0.0795 ms SQL duration and 5 rows read per execution. The query plan uses the `slot_id` integer primary key; this is not a full-table scan.
+- The D1 limits documentation states that each database is single-threaded and processes queries one at a time; once its queue fills, it returns overloaded errors. It recommends query optimization, spreading requests, or sharding.
+
+## Durable Object candidate — pending staging verification
+
+- The preview background Worker now exports a SQLite-backed `V5AdmissionCoordinator` class and routes the private `/v5/admission` service-binding path to one named object.
+- The coordinator has a fast in-memory rejection path: when all four permits are occupied, a capacity rejection does not perform a durable write.
+- Idempotent claims return the same slot for the same task/lease, preventing a retry from acquiring a second permit.
+- The 500-VU, 15-second test must pass with 0 failures, exactly four admitted leases, and cleanup to 0 occupied slots before this candidate can be considered for production.
+- This remains a preview-only change. Production's D1 admission path and V5 business flags are unchanged.
