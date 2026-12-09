@@ -1,4 +1,6 @@
 import {WorkflowEntrypoint} from 'cloudflare:workers';
+import {V5AdmissionCoordinator} from './admission-do.mjs';
+export {V5AdmissionCoordinator};
 import {driveV5Background} from './runner-v5.mjs';
 import {driveBackgroundMatch,scheduleWorkflowInstance,registerWatchdogInstance,inspectWatchdogInstances,restartRecoveredWorkflowOnAuthorizedStart} from './runner.mjs';
 import {STAGE_LANES,validStageLane,stageWorkflowId,startStageWorkflows,sendStageEvent} from './stages.mjs';
@@ -38,6 +40,11 @@ export default {async scheduled(event,env){
  if(url.origin!=='https://hhba-internal.invalid'||request.method!=='POST')return new Response('Not found',{status:404});
  // V5 uses the existing private service binding and Workflow storage, but
  // never runs the V4 stage fan-out or leases. The Pages API owns auth/tickets.
+ if(url.pathname==='/v5/admission'){
+  if(!env.V5_ADMISSION_DO)return Response.json({ok:false,error:'V5_ADMISSION_COORDINATOR_NOT_READY'},{status:503});
+  const id=env.V5_ADMISSION_DO.idFromName('hhba-v5-global-admission');
+  return env.V5_ADMISSION_DO.get(id).fetch(request);
+ }
  if(url.pathname==='/v5/ready')return Response.json({ok:!!env.MATCH_WORKFLOW&&!!env.MATCH_REGISTRY});
  if(url.pathname==='/v5/start'){
   if(!env.MATCH_WORKFLOW||!env.MATCH_REGISTRY)return Response.json({ok:false},{status:503});
