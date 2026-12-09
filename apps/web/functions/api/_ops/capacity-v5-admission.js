@@ -51,13 +51,19 @@ async function callCoordinator(env,body){
  });
  return data;
 }
-export async function onRequest({request,env}){
- if(!previewOnly(request,env))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
- const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
- if(env?.HHBA_V5_ADMISSION_ENABLED!=='1'||!env?.HHBA_V5_MATCH_BACKGROUND?.fetch)
-  return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
- let phase='request_validation';
+export async function onRequest(context){
+ let phase='context_validation';
  try{
+  const request=context?.request;
+  const env=context?.env;
+  if(!request||typeof request.url!=='string')return fail('V5_PREVIEW_REQUEST_CONTEXT_INVALID',503);
+  phase='preview_guard';
+  if(!previewOnly(request,env))return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
+  const branch=typeof env?.CF_PAGES_BRANCH==='string'?env.CF_PAGES_BRANCH:'';
+  phase='environment_guard';
+  if(env?.HHBA_V5_ADMISSION_ENABLED!=='1'||!env?.HHBA_V5_MATCH_BACKGROUND?.fetch)
+   return fail('V5_PREVIEW_ADMISSION_NOT_READY',503);
+  phase='request_validation';
   if(request.method==='GET'){
    phase='coordinator_preflight';
    const state=await callCoordinator(env,{action:'status'});
@@ -112,6 +118,7 @@ export async function onRequest({request,env}){
    name:String(error?.name||'Error').slice(0,80),
    code:String(error?.code??'').slice(0,80),
    message:String(error?.message||'unknown').slice(0,240),
+   stack:String(error?.stack||'').slice(0,1600),
   };
   console.warn('HHBA_CAPACITY_V5_DO_SMOKE_ERROR',JSON.stringify(detail));
   return json({ok:false,error:'V5_ADMISSION_SMOKE_FAILED',debug:detail},503);
