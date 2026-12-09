@@ -44,5 +44,8 @@ Important limitation: this verifies D1 admission contention and rejection behavi
 - Admission outcomes: 4 admitted, 7,497 capacity rejections; no over-admission.
 - Latency: P50 193.5 ms, P95 772.9 ms, P99 822.7 ms.
 - Cleanup: 4 permits released, 0 occupied permits remaining. The preview D1 admission table remained untouched.
-- The 500-VU DO test passes the current staging gate. It is not yet production acceptance; 750/1,000 VU and end-to-end V5 start/renew/release integration remain to be tested.
+- The 500-VU DO test passes the current staging gate. It is not yet production acceptance; higher-load and end-to-end V5 start/renew/release integration remain to be tested.
+- 750 VU for 10 seconds: 6,343 requests, 634.3 requests/second, 0 failures, 4 admitted, 6,339 capacity rejections, and cleanup to 0 occupied.
+- 750-VU latency: P50 146 ms, P95 2,365.2 ms, P99 3,213.6 ms. This passes the hard 5-second P95 guard but shows a noticeable long tail; do not treat 750 VU as a comfortable operating target yet.
+- Sampled DO telemetry during the 750-VU run recorded 640 DO invocations, mean handler duration 0.023 ms, mean CPU 0.0156 ms, and P95 wall time 1 ms. D1 Insights recorded no admission queries during the DO load window. The coordinator itself is not showing CPU or storage pressure in the sampled spans; the remaining tail needs to be separated across Pages, edge/network, and the load generator.
 - This remains a preview-only change. Production's D1 admission path and V5 business flags are unchanged.
