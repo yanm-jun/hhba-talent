@@ -79,7 +79,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hhba-v5-admission-preview-smoke-pinned-1000-${{ github.event_name }}-${{ github.ref }}
+  group: hhba-v5-admission-preview-smoke-edge-timing-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -101,9 +101,8 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      # Pin this diagnostic run to the last verified immutable preview deployment.
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://20f77dd1.hhba-talent.pages.dev' }}
-      HHBA_PREVIEW_COMMIT_SHA: ${{ github.event_name == 'push' && '306554fac51ce6f1c8aba439cbb1c80fab4a3a3c' || github.sha }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
+      HHBA_PREVIEW_COMMIT_SHA: ${{ github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1000'
       TEST_STAGES: ${{ github.event_name == 'push' && '1000' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
