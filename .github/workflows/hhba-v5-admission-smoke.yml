@@ -27,7 +27,7 @@ on:
         description: Concurrency stages
         required: true
         type: choice
-        options: ['10,50,100', '10,50,100,300', '500', '750', '500,750', '10,50,100,300,500,750']
+        options: ['10,50,100', '10,50,100,300', '500', '750', '1000', '500,750', '750,1000', '500,750,1000', '10,50,100,300,500,750,1000']
         default: '10,50,100'
       duration_seconds:
         description: Seconds per stage (3–15)
@@ -47,6 +47,11 @@ on:
         default: false
       confirm_750:
         description: Explicitly authorize the 750-user write-admission stage
+        required: true
+        type: boolean
+        default: false
+      confirm_1000:
+        description: Explicitly authorize the 1000-user write-admission stage
         required: true
         type: boolean
         default: false
@@ -78,11 +83,12 @@ jobs:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://912b27a9.hhba-talent.pages.dev' }}
-      TEST_STAGES: ${{ github.event_name == 'push' && '750' || github.event.inputs.stages || '10,50,100' }}
-      TEST_DURATION: ${{ github.event_name == 'push' && '10' || github.event.inputs.duration_seconds || '5' }}
+      TEST_STAGES: ${{ github.event_name == 'push' && '1000' || github.event.inputs.stages || '10,50,100' }}
+      TEST_DURATION: ${{ github.event_name == 'push' && '8' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
       CONFIRM_500: ${{ github.event.inputs.confirm_500 || 'false' }}
-      CONFIRM_750: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_750 || 'false' }}
+      CONFIRM_750: ${{ github.event.inputs.confirm_750 || 'false' }}
+      CONFIRM_1000: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_1000 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -95,4 +101,5 @@ jobs:
           if [ "$CONFIRM_300" = "true" ]; then ARGS+=(--confirm-300); fi
           if [ "$CONFIRM_500" = "true" ]; then ARGS+=(--confirm-500); fi
           if [ "$CONFIRM_750" = "true" ]; then ARGS+=(--confirm-750); fi
+          if [ "$CONFIRM_1000" = "true" ]; then ARGS+=(--confirm-1000); fi
           node apps/web/scripts/hhba-v5-admission-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" "${ARGS[@]}"
