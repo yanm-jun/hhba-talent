@@ -73,8 +73,8 @@ async function preflight(baseUrl,headers,fetchImpl,{waitForDeployment=false}={})
   if(!response.ok)throw Error('V5 admission preflight failed with HTTP '+response.status+' ('+(data?.error||'unknown')+').');
   if(data?.ok!==true||data?.environment!=='preview'||data?.branch!==TEST_BRANCH||
    data?.mode!=='v5-admission-write-smoke'||data?.readOnly!==false||
-   data?.globalActiveLimit!==2||data?.totalSlots!==64||data?.occupiedSlots!==0)
-   throw Error('Preview admission preflight did not match the expected isolated two-slot configuration.');
+   data?.globalActiveLimit!==4||data?.totalSlots!==64||data?.occupiedSlots!==0)
+   throw Error('Preview admission preflight did not match the expected isolated four-slot configuration.');
   return data;
  }
 }
@@ -130,7 +130,7 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
   }
   if(!cleanup.ok)cleanup={ok:false,error:String(lastError||'cleanup_failed')};
  }catch(error){cleanup={ok:false,error:String(error)};}
- const expectedAdmitted=2,expectedCapacity=Math.max(0,requests-expectedAdmitted);
+ const expectedAdmitted=4,expectedCapacity=Math.max(0,requests-expectedAdmitted);
  const invariantOk=cleanup.ok&&admitted===expectedAdmitted&&capacityRejected===expectedCapacity&&
   cleanup.summary?.total===requests&&cleanup.summary?.admitted===admitted&&
   cleanup.summary?.capacity_rejected===capacityRejected&&cleanup.released===admitted&&
