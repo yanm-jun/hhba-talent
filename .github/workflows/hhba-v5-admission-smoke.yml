@@ -20,6 +20,10 @@ on:
     branches: [chore/hhba-capacity-smoke-20261208]
     paths:
       - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
+      - 'apps/web/functions/_lib/v5-admission.js'
+      - 'apps/web/functions/_lib/v5-executor.js'
+      - 'apps/web/scripts/v5-global-admission.test.mjs'
+      - 'apps/web/scripts/v5-executor.test.mjs'
       - 'apps/web/scripts/*v5-admission-smoke*'
       - 'apps/web/scripts/capacity-v5-admission.test.mjs'
       - 'services/match-background/admission-do.mjs'
