@@ -104,9 +104,9 @@ jobs:
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
       HHBA_PREVIEW_COMMIT_SHA: ${{ github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1250'
-      TEST_STAGES: ${{ github.event_name == 'push' && '100' || github.event.inputs.stages || '10,50,100' }}
+      TEST_STAGES: ${{ github.event_name == 'push' && '300' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
-      CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
+      CONFIRM_300: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_300 || 'false' }}
       CONFIRM_500: ${{ github.event.inputs.confirm_500 || 'false' }}
       CONFIRM_600: ${{ github.event.inputs.confirm_600 || 'false' }}
       CONFIRM_750: ${{ github.event.inputs.confirm_750 || 'false' }}
