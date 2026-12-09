@@ -7,7 +7,7 @@ on:
       - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
       - 'apps/web/scripts/*v5-admission-smoke*'
       - 'apps/web/scripts/capacity-v5-admission.test.mjs'
-      - 'apps/web/d1/20261209_capacity_v5_smoke.sql'
+      - 'apps/web/d1/20261202_v5_global_admission.sql'
       - '.github/workflows/hhba-v5-admission-smoke.yml'
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ on:
         description: Dedicated HHBA capacity-test preview URL
         required: true
         type: string
-        default: 'https://52669946.hhba-talent.pages.dev'
+        default: 'https://0f0d5579.hhba-talent.pages.dev'
       stages:
         description: Concurrency stages
         required: true
