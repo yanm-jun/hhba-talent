@@ -101,8 +101,9 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
-      HHBA_PREVIEW_COMMIT_SHA: ${{ github.sha }}
+      # Pin this diagnostic run to the last verified immutable preview deployment.
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://20f77dd1.hhba-talent.pages.dev' }}
+      HHBA_PREVIEW_COMMIT_SHA: ${{ github.event_name == 'push' && '306554fac51ce6f1c8aba439cbb1c80fab4a3a3c' || github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1250'
       TEST_STAGES: ${{ github.event_name == 'push' && '300' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
