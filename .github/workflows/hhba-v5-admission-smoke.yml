@@ -36,7 +36,7 @@ on:
         description: Dedicated HHBA capacity-test preview URL
         required: true
         type: string
-        default: 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev'
+        default: 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev'
       stages:
         description: Concurrency stages
         required: true
@@ -101,7 +101,7 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev' }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
       TEST_STAGES: ${{ github.event_name == 'push' && '100' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
