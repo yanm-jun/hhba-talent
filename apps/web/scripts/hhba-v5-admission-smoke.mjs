@@ -62,7 +62,8 @@ export function parseOptions(argv,env={}){
  if(!Number.isInteger(durationSeconds)||durationSeconds<3||durationSeconds>15)throw Error('Duration must be 3–15 seconds.');
  const plannedRequests=stages.reduce((sum,n)=>sum+n*durationSeconds,0);
  if(plannedRequests>10000)throw Error('The plan exceeds the 10,000-request safety budget.');
- const expectedCommitSha=/^[a-f0-9]{40}$/i.test(String(env.GITHUB_SHA||''))?String(env.GITHUB_SHA).toLowerCase():null;
+ const expectedCommitValue=env.HHBA_PREVIEW_COMMIT_SHA||env.GITHUB_SHA;
+ const expectedCommitSha=/^[a-f0-9]{40}$/i.test(String(expectedCommitValue||''))?String(expectedCommitValue).toLowerCase():null;
  return {baseUrl,stages,durationSeconds,plannedRequests,headers:accessHeaders(env),expectedCommitSha};
 }
 function percentile(values,p){
