@@ -76,7 +76,7 @@ async function fetchJson(fetchImpl,url,options={}){
  let data=null,body='';
  if(response.ok){try{data=await response.json();}catch{}}
  else{
-  try{body=(await response.text()).slice(0,240);data=body?JSON.parse(body):null;}catch{}
+  try{body=(await response.text()).slice(0,2400);data=body?JSON.parse(body):null;}catch{}
  }
  return {response,data,body};
 }
@@ -120,7 +120,9 @@ async function runStage({baseUrl,headers,concurrency,durationSeconds,fetchImpl})
      failures++;const key='HTTP_'+response.status;errors[key]=(errors[key]||0)+1;
      if(errorSamples.length<10)errorSamples.push({requestId,status:response.status,
       contentType:response.headers.get('content-type'),cfRay:response.headers.get('cf-ray'),
-      server:response.headers.get('server'),body:(body||'').slice(0,600)});
+      cfErrorType:response.headers.get('cf-error-type'),cfErrorOrigin:response.headers.get('cf-error-origin'),
+      cfCacheStatus:response.headers.get('cf-cache-status'),cfMitigated:response.headers.get('cf-mitigated'),
+      server:response.headers.get('server'),body:(body||'').slice(0,2400)});
     }
     else if(data.outcome==='ADMITTED')admitted++;
     else if(data.outcome==='CAPACITY')capacityRejected++;
