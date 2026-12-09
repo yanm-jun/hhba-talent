@@ -29,22 +29,22 @@ test('each stage cleans up its two permits and every synthetic event',async()=>{
   const path=new URL(input).pathname;
   if(init.method==='GET')return Response.json({ok:true,environment:'preview',
    branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-write-smoke',
-   readOnly:false,totalSlots:64,occupiedSlots:0,globalActiveLimit:2,expectedAdmissions:2});
+   readOnly:false,totalSlots:64,occupiedSlots:0,globalActiveLimit:4,expectedAdmissions:4});
   const body=JSON.parse(init.body);
   if(body.action==='claim'){
    calls.push(body);
-   const admitted=calls.filter(x=>x.run_id===body.run_id).length<=2;
+   const admitted=calls.filter(x=>x.run_id===body.run_id).length<=4;
    return Response.json({ok:true,outcome:admitted?'ADMITTED':'CAPACITY',admitted});
   }
   const stageCalls=calls.filter(x=>x.run_id===body.run_id).length;
-  return Response.json({ok:true,summary:{total:stageCalls,admitted:2,capacity_rejected:stageCalls-2},
+  return Response.json({ok:true,summary:{total:stageCalls,admitted:4,capacity_rejected:stageCalls-4},
    released:2,deleted_events:stageCalls,remaining_occupied:0});
  };
  const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
  const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{}});
  assert.equal(result.results.length,1);
  assert.ok(result.results[0].requests>=30&&result.results[0].requests<=40);
- assert.equal(result.results[0].admitted,2);
- assert.equal(result.results[0].capacityRejected,result.results[0].requests-2);
+ assert.equal(result.results[0].admitted,4);
+ assert.equal(result.results[0].capacityRejected,result.results[0].requests-4);
  assert.equal(result.results[0].invariantOk,true);
 });
