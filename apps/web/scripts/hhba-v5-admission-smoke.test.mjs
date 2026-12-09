@@ -5,8 +5,8 @@ import {parseOptions,validatePreviewUrl,accessHeaders,runV5AdmissionTest,isStage
 const url='https://a1b2c3d4.hhba-talent.pages.dev';
 test('only the dedicated preview deployment or stable branch alias is accepted',()=>{
  assert.equal(validatePreviewUrl(url),'https://a1b2c3d4.hhba-talent.pages.dev');
- assert.equal(validatePreviewUrl('https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev'),
-  'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev');
+ assert.equal(validatePreviewUrl('https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev'),
+  'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev');
  for(const bad of ['https://hhba.work','https://hhba-talent.pages.dev','http://a1b2c3d4.hhba-talent.pages.dev',
   'https://other.pages.dev','https://a1b2c3d4.hhba-talent.pages.dev/path'])assert.throws(()=>validatePreviewUrl(bad));
 });
