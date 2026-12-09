@@ -1,4 +1,4 @@
-name: HHBA V5 four-slot 300 VU staging pressure test
+name: HHBA V5 four-slot 300 VU staging pressure test - edge-stabilized retry
 
 on:
   push:
