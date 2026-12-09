@@ -15,6 +15,12 @@ on:
   push:
     branches: [chore/hhba-capacity-smoke-20261208]
     paths:
+      - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
+      - 'apps/web/scripts/*v5-admission-smoke*'
+      - 'apps/web/scripts/capacity-v5-admission.test.mjs'
+      - 'services/match-background/admission-do.mjs'
+      - 'services/match-background/admission-do.test.mjs'
+      - 'services/match-background/worker-v5-preview.mjs'
       - '.github/workflows/hhba-v5-admission-smoke.yml'
   workflow_dispatch:
     inputs:
@@ -22,7 +28,7 @@ on:
         description: Dedicated HHBA capacity-test preview URL
         required: true
         type: string
-        default: 'https://912b27a9.hhba-talent.pages.dev'
+        default: 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev'
       stages:
         description: Concurrency stages
         required: true
@@ -87,7 +93,7 @@ jobs:
     env:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://912b27a9.hhba-talent.pages.dev' }}
+      PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20261208.hhba-talent.pages.dev' }}
       TEST_STAGES: ${{ github.event_name == 'push' && '600' || github.event.inputs.stages || '10,50,100' }}
       TEST_DURATION: ${{ github.event_name == 'push' && '15' || github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
