@@ -1,0 +1,46 @@
+name: HHBA authorized 300 VU preview load test
+
+on:
+  push:
+    branches:
+      - loadtest/hhba-authorized-300-20261209
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hhba-capacity-preview-load-test
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate load-test safety guards
+        run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
+
+  preview-load:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      PREVIEW_URL: https://d77d3368.hhba-talent.pages.dev
+      TEST_STAGES: 10,50,100,300
+      TEST_DURATION: 5
+      CONFIRM_300: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Re-run safety tests
+        run: node --test apps/web/scripts/hhba-capacity-smoke.test.mjs
+      - name: Run authorized read-only preview load test
+        shell: bash
+        run: node apps/web/scripts/hhba-capacity-smoke.mjs --url "$PREVIEW_URL" --stages "$TEST_STAGES" --duration "$TEST_DURATION" --confirm-300
