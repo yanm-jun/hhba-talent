@@ -112,7 +112,7 @@ test('Cloudflare Access headers must be configured as a pair',()=>{
 test('each stage releases four DO permits without extra persistent writes',async()=>{
  const calls=[];
  const fakeFetch=async(input,init={})=>{
-  const headers={'Server-Timing':'hhba-edge;dur=12.3'};
+  const headers={'Server-Timing':'hhba-edge;dur=12.3','cf-ray':'abc123-SJC','cf-cache-status':'DYNAMIC'};
   const path=new URL(input).pathname;
   if(init.method==='GET')return Response.json({ok:true,environment:'preview',
    branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-do-smoke',
@@ -137,4 +137,9 @@ test('each stage releases four DO permits without extra persistent writes',async
  assert.ok(result.results[0].maxInFlight>=1);
  assert.ok(result.results[0].serverLatencyMs.samples>0);
  assert.equal(result.results[0].serverLatencyMs.p95,12.3);
+ assert.equal(result.results[0].serverLatencyMs.missingSamples,0);
+ assert.equal(result.results[0].edgeOverheadMs.samples,result.results[0].requests);
+ assert.ok(result.results[0].edgeOverheadMs.p95>=0);
+ assert.equal(result.results[0].cfColoCounts.SJC,result.results[0].requests);
+ assert.equal(result.results[0].cacheStatusCounts.DYNAMIC,result.results[0].requests);
 });
