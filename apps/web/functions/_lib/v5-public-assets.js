@@ -173,8 +173,12 @@ export async function v5PublicAssetHints(env,profile,role,{now=Date.now()}={}){
  if(!terms.length)return [];
  const db=env.HHBA_JOB_JD_DB;
  const where=terms.map(()=>'instr(lower(title),lower(?))>0').join(' OR ');
+ // V4 official assets are historical hints: replica lag is acceptable because
+ // every result is rechecked and the CLOSED tombstone lookup below runs on primary.
+ // V5 source_status is safety-sensitive, so keep that read on the primary.
+ const v4ReadDb=typeof db.withSession==='function'?db.withSession('first-unconstrained'):db;
  const [v4,v5]=await Promise.all([
-  queryRows(db,`SELECT url,company,title,location,checked_at FROM hhba_v4_public_job_assets
+  queryRows(v4ReadDb,`SELECT url,company,title,location,checked_at FROM hhba_v4_public_job_assets
     WHERE kind='OFFICIAL' AND (${where}) ORDER BY checked_at DESC LIMIT 180`,terms),
   queryRows(db,`SELECT url,company,title,location,source_status,checked_at,last_seen_at
     FROM hhba_v5_public_source_hints WHERE (${where})
