@@ -16,20 +16,6 @@ on:
       - 'services/match-background/admission-do.test.mjs'
       - 'services/match-background/worker-v5-preview.mjs'
       - '.github/workflows/hhba-v5-admission-smoke.yml'
-  push:
-    branches: [chore/hhba-capacity-smoke-20261208]
-    paths:
-      - 'apps/web/functions/api/_ops/capacity-v5-admission.js'
-      - 'apps/web/functions/_lib/v5-admission.js'
-      - 'apps/web/functions/_lib/v5-executor.js'
-      - 'apps/web/scripts/v5-global-admission.test.mjs'
-      - 'apps/web/scripts/v5-executor.test.mjs'
-      - 'apps/web/scripts/*v5-admission-smoke*'
-      - 'apps/web/scripts/capacity-v5-admission.test.mjs'
-      - 'services/match-background/admission-do.mjs'
-      - 'services/match-background/admission-do.test.mjs'
-      - 'services/match-background/worker-v5-preview.mjs'
-      - '.github/workflows/hhba-v5-admission-smoke.yml'
   workflow_dispatch:
     inputs:
       preview_url:
@@ -94,7 +80,7 @@ jobs:
         run: node --test apps/web/scripts/capacity-v5-admission.test.mjs apps/web/scripts/hhba-v5-admission-smoke.test.mjs apps/web/scripts/v5-global-admission.test.mjs apps/web/scripts/v5-executor.test.mjs services/match-background/admission-do.test.mjs
 
   preview-write-load:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch'
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -104,13 +90,13 @@ jobs:
       PREVIEW_URL: ${{ github.event.inputs.preview_url || 'https://chore-hhba-capacity-smoke-20.hhba-talent.pages.dev' }}
       HHBA_PREVIEW_COMMIT_SHA: ${{ github.sha }}
       HHBA_SMOKE_INTERVAL_MS: '1000'
-      TEST_STAGES: ${{ github.event_name == 'push' && '1000' || github.event.inputs.stages || '10,50,100' }}
-      TEST_DURATION: ${{ github.event_name == 'push' && '5' || github.event.inputs.duration_seconds || '5' }}
+      TEST_STAGES: ${{ github.event.inputs.stages || '10,50,100' }}
+      TEST_DURATION: ${{ github.event.inputs.duration_seconds || '5' }}
       CONFIRM_300: ${{ github.event.inputs.confirm_300 || 'false' }}
       CONFIRM_500: ${{ github.event.inputs.confirm_500 || 'false' }}
       CONFIRM_600: ${{ github.event.inputs.confirm_600 || 'false' }}
       CONFIRM_750: ${{ github.event.inputs.confirm_750 || 'false' }}
-      CONFIRM_1000: ${{ github.event_name == 'push' && 'true' || github.event.inputs.confirm_1000 || 'false' }}
+      CONFIRM_1000: ${{ github.event.inputs.confirm_1000 || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
