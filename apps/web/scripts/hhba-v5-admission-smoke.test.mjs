@@ -138,8 +138,8 @@ test('each stage releases four DO permits without extra persistent writes',async
  assert.ok(result.results[0].serverLatencyMs.samples>0);
  assert.equal(result.results[0].serverLatencyMs.p95,12.3);
  assert.equal(result.results[0].serverLatencyMs.missingSamples,0);
- assert.equal(result.results[0].edgeOverheadMs.samples,result.results[0].requests);
- assert.ok(result.results[0].edgeOverheadMs.p95>=0);
+ assert.equal(result.results[0].clientOutsideEdgeMs.samples,result.results[0].requests);
+ assert.ok(result.results[0].clientOutsideEdgeMs.p95>=0);
  assert.equal(result.results[0].cfColoCounts.SJC,result.results[0].requests);
  assert.equal(result.results[0].cacheStatusCounts.DYNAMIC,result.results[0].requests);
 });
