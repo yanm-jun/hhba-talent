@@ -138,8 +138,34 @@ test('each stage releases four DO permits without extra persistent writes',async
  assert.ok(result.results[0].serverLatencyMs.samples>0);
  assert.equal(result.results[0].serverLatencyMs.p95,12.3);
  assert.equal(result.results[0].serverLatencyMs.missingSamples,0);
- assert.equal(result.results[0].edgeOverheadMs.samples,result.results[0].requests);
- assert.ok(result.results[0].edgeOverheadMs.p95>=0);
+ assert.equal(result.results[0].clientOutsideEdgeMs.samples,result.results[0].requests);
+ assert.ok(result.results[0].clientOutsideEdgeMs.p95>=0);
  assert.equal(result.results[0].cfColoCounts.SJC,result.results[0].requests);
  assert.equal(result.results[0].cacheStatusCounts.DYNAMIC,result.results[0].requests);
+});
+
+
+test('network exceptions preserve sanitized cause details and client-side scheduling metrics',async()=>{
+ const options={baseUrl:url,headers:{},stages:[10],durationSeconds:3,plannedRequests:30};
+ const fakeFetch=async(input,init={})=>{
+  if(init.method==='GET')return Response.json({ok:true,environment:'preview',
+   branch:'chore/hhba-capacity-smoke-20261208',mode:'v5-admission-do-smoke',
+   readOnly:false,totalSlots:4,occupiedSlots:0,globalActiveLimit:4});
+  const body=JSON.parse(init.body);
+  if(body.action==='claim'){
+   const cause=Object.assign(new Error('socket hang up'),{code:'ECONNRESET'});
+   throw new TypeError('fetch failed',{cause});
+  }
+  return Response.json({ok:true,released:0,remaining_occupied:0});
+ };
+ const result=await runV5AdmissionTest(options,{fetchImpl:fakeFetch,log:()=>{},settleMs:0});
+ const stage=result.results[0];
+ assert.ok(stage.failures>0);
+ assert.equal(stage.errors['TypeError:ECONNRESET'],stage.failures);
+ assert.equal(stage.errorSamples[0].name,'TypeError');
+ assert.equal(stage.errorSamples[0].message,'fetch failed');
+ assert.equal(stage.errorSamples[0].causeCode,'ECONNRESET');
+ assert.equal(stage.errorSamples[0].causeMessage,'socket hang up');
+ assert.equal(stage.requestStartLagMs.samples,stage.requests);
+ assert.equal(stage.clientOutsideEdgeMs.samples,0);
 });
